@@ -128,7 +128,9 @@ pub(super) fn render_track_row(
 
                 let has_tags = !rule.tags.is_empty();
                 let max_title_w = if has_tags { 160.0 } else { 220.0 };
-                let title_w = natural_title_w.min(max_title_w).max(40.0);
+                // The column is exactly as wide as the text, capped: padding a short name out to
+                // a floor width opened a gap before the trigger chip that longer names never had.
+                let title_w = natural_title_w.min(max_title_w);
 
                 let format = egui::TextFormat {
                     font_id: title_font,
@@ -369,5 +371,97 @@ mod tests {
         assert_eq!(rect_with_tags.height(), rect_manual.height(), "Card height must remain strictly fixed and identical for manual rules");
         assert!(rect_with_tags.height() > 0.0);
         assert!(intents.is_empty(), "rendering alone must not mutate rule state");
+    }
+
+    /// SPACING: a short rule name must not open a wider gap before the trigger chip than a long
+    /// one. The name column is the text's own width, so the row's gap stays the same everywhere.
+    #[test]
+    fn test_short_rule_names_keep_the_trigger_gap() {
+        let ctx = egui::Context::default();
+        crate::gui::theme::install_fonts(&ctx);
+        crate::gui::theme::apply_theme(
+            &ctx,
+            crate::config::AppTheme::Dark,
+            crate::config::UiSkin::Modern,
+            None,
+        );
+        let mut state = GuiState::new();
+        let tokens = Tokens::get(&ctx);
+        let loc = i18n::get(Language::English);
+
+        let mut gaps = Vec::new();
+        for name in ["A", "AB", "Rule name", "A much longer rule name"] {
+            let rule = Rule {
+                id: "r".into(),
+                name: name.into(),
+                trigger: Some(Trigger::Manual),
+                actions: vec![wait_action()],
+                ..Default::default()
+            };
+            let mut intents = Vec::new();
+            let mut texts: Vec<(String, Rect)> = Vec::new();
+            let mut out = ctx.run_ui(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.set_width(1000.0);
+                    let _ = render_track_row(
+                        ui,
+                        &mut state.icon_cache,
+                        loc,
+                        &rule,
+                        false,
+                        false,
+                        true,
+                        false,
+                        None,
+                        false,
+                        loc.rules_tip_drag_rule,
+                        &mut intents,
+                        &tokens,
+                    );
+                });
+            });
+            out.textures_delta.clear();
+            for clipped in &out.shapes {
+                text_rects(&clipped.shape, &mut texts);
+            }
+
+            let name_rect = texts
+                .iter()
+                .find(|(text, _)| text == name)
+                .map(|(_, rect)| *rect)
+                .expect("the name is painted");
+            let chip_text = texts
+                .iter()
+                .find(|(text, _)| text.contains(loc.rules_badge_manual))
+                .map(|(_, rect)| *rect)
+                .expect("the trigger chip is painted");
+            // The chip paints its label centred with 6 px of padding on the left.
+            let chip_left = chip_text.left() - 6.0;
+            gaps.push((name, chip_left - name_rect.right()));
+        }
+
+        let reference = gaps.last().expect("the rows were measured").1;
+        for (name, gap) in &gaps {
+            assert!(
+                (gap - reference).abs() < 1.0,
+                "the name {name:?} leaves a {gap} px gap before the trigger chip, but a long \
+                 name leaves {reference} px"
+            );
+        }
+    }
+
+    fn text_rects(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((
+                text.galley.text().to_string(),
+                Rect::from_min_size(text.pos, text.galley.size()),
+            )),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    text_rects(shape, out);
+                }
+            }
+            _ => {}
+        }
     }
 }
