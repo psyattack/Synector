@@ -1,5 +1,43 @@
 # Changelog
 
+## [3.4.0](https://github.com/psyattack/Synector/compare/v3.3.0...v3.4.0) - 2026-12-05
+
+### Added
+- Multiple Triggers per Rule: a rule now carries any number of trigger entries — hotkey, process, window, schedule, webhook, file, system event or resource threshold — and any of them starts the same pipeline, so one rule can answer a hotkey, a process start and a daily schedule at once. **ADD TRIGGER** adds a card, the entries are alternatives with no AND/OR combining, and cooldown, quota and the enable switch stay rule-wide. A rule without any trigger now runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call.
+- Share Dialog and Exchange Files: a new **SHARE** button in the rules list exports hand-picked rules, or hand-picked overlay and macro presets, to the clipboard or a file as a share package JSON, raw rules JSON or a `SYN1:` code, and imports any of those by content instead of by extension. The command line gains `--share-export`, `--library-export` (with `--presets` and `--code`) and a content-detecting `--rules-import-share`; imported rules are created disabled unless *Enable imported rules* (`--enable-imported`) is ticked, and the dialog shows the incoming counts and warnings before applying.
+- Rule Icons Inside the Rule: the custom icon is stored inside the rule as a small inline PNG (at most 64×64 pixels), so an exported rules file and a copied configuration directory keep it. Share exports leave it out unless *Include rule icons* (`--with-icons`) is ticked, because an icon makes a code several times larger. The automatic process icon now follows the triggered process when its icon changes and skips the write when nothing changed.
+- Global Pause and Bulk Management: a new **MANAGE** dialog next to **SHARE** pauses every trigger-driven run with one switch — schedules, hotkeys, process and window events, webhooks — while manual **TEST RUN** still works and restarting the daemon resumes execution. The same dialog lists rules, macro presets and overlay presets with checkboxes and deletes the selection after a second confirming click.
+- Exact-Time Schedules: daily, monthly and one-shot schedules accept *Exact time*, which runs the rule only within two seconds of its moment and skips an occurrence the daemon was not there for instead of catching up on the next start; a missed one-shot disables itself and is logged. The default keeps the catch-up behaviour.
+- Toast Stack: confirmations and failures are up to three toasts that stack at the bottom of the window, a repeated message restarts its toast, a click dismisses one, and hovering the stack spreads the cards and holds their countdowns.
+
+### Changed
+- Rule Format (breaking): the `trigger` key is replaced by a `triggers` list and the `manual` trigger variant is gone — omit `triggers` for a rule that runs only on demand. `custom_icon_path` is removed with no migration, so an icon has to be picked again, and a rule with an empty `actions` list is now rejected. Rules, files and share codes written by 3.3.0 and earlier are refused per rule, with the rule id and the offending keys named in the log, and share payloads are at version 2. Export your rules before upgrading and rewrite them with `"triggers": [...]`, an inline icon and at least one action.
+- Rules List and Editor: the per-rule share button is gone in favour of the **SHARE** dialog, Delete is red and asks for confirmation, and Reset stays in the editor footer instead of swapping places with Clone.
+
+### Fixed
+- Trim Working Set: picking a process for the action now applies it instead of doing nothing.
+- Rules List: a short rule name no longer leaves a gap before the trigger chip.
+- Settings: the block below the search field uses the same gap as the blocks themselves.
+
+<details><summary>Detailed Changelog</summary>
+
+### Added
+- **rules:** support several triggers per rule (by @psyattack in 4c42d4b)
+- **rules:** store rule icons inside the rule (by @psyattack in 38b5c64)
+- **rules:** require at least one action in a rule (by @psyattack in 8809bd8)
+- **engine:** add a global rules pause and bulk management (by @psyattack in 570d9cc)
+- **sharing:** add file exchange and the share dialog (by @psyattack in 001e397)
+- **rules:** add an exact-time mode to calendar schedules (by @psyattack in a88ca24)
+- **gui:** turn the toast into a spreadable stack (by @psyattack in 12d6b9d)
+
+### Fixed
+- **gui:** apply the process picker to trim working set (by @psyattack in b434c4a)
+- **gui:** stop padding short rule names before the trigger chip (by @psyattack in aa19e78)
+- **gui:** match the settings block gap below the search field (by @psyattack in 20c4579)
+
+</details>
+
+
 ## [3.3.0](https://github.com/psyattack/Synector/compare/v3.2.0...v3.3.0) - 2026-11-26
 
 ### Added
