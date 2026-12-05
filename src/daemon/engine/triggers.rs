@@ -5,7 +5,7 @@ use crate::daemon::watcher::{ProcessEvent, ProcessWatcher};
 use crate::models::{Action, ProcessMatchMode, ProcessTriggerEvent, ResourceLifetime, Rule, RuleCondition, RuleConditionItem, ScheduleType, SystemEventType, Trigger};
 
 use super::executions::ExecutionOrigin;
-use super::scheduler::Scheduler;
+use super::scheduler::{ScheduleDue, Scheduler};
 use super::DaemonEngine;
 
 impl DaemonEngine {
@@ -231,7 +231,7 @@ impl DaemonEngine {
                 days_of_week,
                 day_of_month,
                 target_datetime,
-                ..
+                exact_time,
             }) = &rule.trigger
             {
                 match schedule_type {
@@ -256,71 +256,98 @@ impl DaemonEngine {
                     }
                     ScheduleType::Daily => {
                         if let Some(t_str) = daily_time {
-                            if self.scheduler.daily_due(
+                            match self.scheduler.daily_due(
                                 rule,
                                 now_instant,
                                 now_local,
                                 t_str,
                                 days_of_week,
+                                *exact_time,
                             ) {
-                                let _ = self.trigger(
-                                    rule,
-                                    ExecutionOrigin::Schedule,
-                                    &format!("Daily Schedule {}", t_str),
-                                    0,
-                                    HashMap::new(),
-                                ).await;
+                                ScheduleDue::Due => {
+                                    let _ = self.trigger(
+                                        rule,
+                                        ExecutionOrigin::Schedule,
+                                        &format!("Daily Schedule {}", t_str),
+                                        0,
+                                        HashMap::new(),
+                                    ).await;
+                                }
+                                ScheduleDue::Missed => {
+                                    self.report_missed(
+                                        rule,
+                                        &now_local.format("%Y-%m-%d").to_string(),
+                                        &format!("daily schedule {t_str}"),
+                                    );
+                                }
+                                ScheduleDue::NotDue => {}
                             }
                         }
                     }
                     ScheduleType::Monthly => {
-                        if Scheduler::monthly_due(
+                        let target_day = day_of_month.unwrap_or(1).clamp(1, 31);
+                        let target_time_str = daily_time.as_deref().unwrap_or("12:00:00");
+                        match Scheduler::monthly_due(
                             rule,
                             now_local,
                             *day_of_month,
                             daily_time.as_deref(),
+                            *exact_time,
                         ) {
-                            let target_day = day_of_month.unwrap_or(1).clamp(1, 31);
-                            let target_time_str = daily_time.as_deref().unwrap_or("12:00:00");
-                            let _ = self.trigger(
-                                rule,
-                                ExecutionOrigin::Schedule,
-                                &format!("Monthly Schedule (Day {}, {})", target_day, target_time_str),
-                                0,
-                                HashMap::new(),
-                            ).await;
+                            ScheduleDue::Due => {
+                                let _ = self.trigger(
+                                    rule,
+                                    ExecutionOrigin::Schedule,
+                                    &format!("Monthly Schedule (Day {}, {})", target_day, target_time_str),
+                                    0,
+                                    HashMap::new(),
+                                ).await;
+                            }
+                            ScheduleDue::Missed => {
+                                self.report_missed(
+                                    rule,
+                                    &now_local.format("%Y-%m").to_string(),
+                                    &format!("monthly schedule (day {target_day}, {target_time_str})"),
+                                );
+                            }
+                            ScheduleDue::NotDue => {}
                         }
                     }
                     ScheduleType::OneShot => {
                         if let Some(target) = target_datetime {
-                            if Scheduler::oneshot_due(
+                            match Scheduler::oneshot_due(
                                 rule,
                                 &self.rule_last_triggered,
                                 now_local,
                                 target,
+                                *exact_time,
                             ) {
-                                let started = self.trigger(
-                                    rule,
-                                    ExecutionOrigin::Schedule,
-                                    &format!("One-Shot Schedule {}", target),
-                                    0,
-                                    HashMap::new(),
-                                ).await;
-                                // Only a run that actually started consumes the one-shot: a rule
-                                // that is waiting for its conditions must stay armed.
-                                if started.is_some() {
-                                    let mut disabled = false;
-                                    if let Some(stored) = self.config.rules.iter_mut().find(|r| r.id == rule.id) {
-                                        if stored.is_enabled {
-                                            stored.is_enabled = false;
-                                            disabled = true;
-                                        }
-                                    }
-                                    if disabled {
-                                        self.persist_rules();
-                                        self.refresh_live_rules();
+                                ScheduleDue::Due => {
+                                    let started = self.trigger(
+                                        rule,
+                                        ExecutionOrigin::Schedule,
+                                        &format!("One-Shot Schedule {}", target),
+                                        0,
+                                        HashMap::new(),
+                                    ).await;
+                                    // Only a run that actually started consumes the one-shot: a rule
+                                    // that is waiting for its conditions must stay armed.
+                                    if started.is_some() {
+                                        self.disable_one_shot_rule(&rule.id);
                                     }
                                 }
+                                ScheduleDue::Missed => {
+                                    self.log(
+                                        "INFO",
+                                        "RULE",
+                                        &format!(
+                                            "Rule '{}': exact-time one-shot schedule {} was missed; the rule is disabled",
+                                            rule.name, target
+                                        ),
+                                    );
+                                    self.disable_one_shot_rule(&rule.id);
+                                }
+                                ScheduleDue::NotDue => {}
                             }
                         }
                     }
@@ -332,6 +359,37 @@ impl DaemonEngine {
             }
         }
 
+    }
+
+    /// Logs a skipped exact-time occurrence once per period, so the ticks that keep seeing the
+    /// closed window do not flood the log.
+    fn report_missed(&mut self, rule: &Rule, period: &str, what: &str) {
+        if self.scheduler.first_miss(&rule.id, period) {
+            self.log(
+                "INFO",
+                "RULE",
+                &format!(
+                    "Rule '{}': exact-time {what} was missed; the run is skipped",
+                    rule.name
+                ),
+            );
+        }
+    }
+
+    /// Disables a one-shot rule that ran or whose exact-time window closed, and persists the
+    /// change once so a restart does not re-arm it.
+    fn disable_one_shot_rule(&mut self, rule_id: &str) {
+        let mut disabled = false;
+        if let Some(stored) = self.config.rules.iter_mut().find(|rule| rule.id == rule_id) {
+            if stored.is_enabled {
+                stored.is_enabled = false;
+                disabled = true;
+            }
+        }
+        if disabled {
+            self.persist_rules();
+            self.refresh_live_rules();
+        }
     }
 
     /// Samples the foreground window once and triggers matching `window_focus` rules. Returns

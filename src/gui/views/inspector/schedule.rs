@@ -236,6 +236,7 @@ pub(crate) fn render_schedule_trigger(
     days_of_week: &mut Vec<u8>,
     day_of_month: &mut Option<u8>,
     target_datetime: &mut Option<String>,
+    exact_time: &mut bool,
     t: &Tokens,
 ) {
     match schedule_type {
@@ -356,6 +357,7 @@ pub(crate) fn render_schedule_trigger(
                     *daily_time = Some(format!("{:02}:{:02}:{:02}", hour, min, sec));
                 }
             });
+            render_exact_time_switch(ui, exact_time, loc);
         }
 
         ScheduleType::Monthly => {
@@ -409,20 +411,121 @@ pub(crate) fn render_schedule_trigger(
                     *daily_time = Some(format!("{:02}:{:02}:{:02}", hour, min, sec));
                 }
             });
+            render_exact_time_switch(ui, exact_time, loc);
         }
 
         ScheduleType::OneShot => {
             render_datetime_picker(ui, loc, target_datetime, t, "oneshot_cal");
+            render_exact_time_switch(ui, exact_time, loc);
         }
 
         _ => {}
     }
 }
 
+/// The exact-time switch. Only Daily, Monthly and OneShot have a calendar moment to be exact
+/// about, so Interval and the App events never show it; the editor hides it the same way.
+fn render_exact_time_switch(ui: &mut Ui, exact_time: &mut bool, loc: &crate::i18n::Strings) {
+    ui.add_space(6.0);
+    ui.checkbox(exact_time, loc.inspector_schedule_exact_time)
+        .on_hover_text(loc.inspector_schedule_exact_time_tip);
+}
+
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// EXACT-SCHEDULE: the switch belongs to the three calendar types only; Interval has no
+    /// scheduled moment to be exact about and must not offer it.
+    #[test]
+    fn the_exact_time_switch_shows_only_for_calendar_schedules() {
+        let loc = crate::i18n::get(crate::i18n::Language::English);
+        for schedule_type in [
+            ScheduleType::Daily,
+            ScheduleType::Monthly,
+            ScheduleType::OneShot,
+        ] {
+            let texts = schedule_editor_texts(schedule_type);
+            assert!(
+                texts
+                    .iter()
+                    .any(|text| text.contains(loc.inspector_schedule_exact_time)),
+                "{schedule_type:?} must offer the exact-time switch: {texts:?}"
+            );
+        }
+
+        let texts = schedule_editor_texts(ScheduleType::Interval);
+        assert!(
+            !texts
+                .iter()
+                .any(|text| text.contains(loc.inspector_schedule_exact_time)),
+            "Interval must not offer the exact-time switch"
+        );
+    }
+
+    /// Renders the schedule editor for one type and returns every painted text run.
+    fn schedule_editor_texts(schedule_type: ScheduleType) -> Vec<String> {
+        let ctx = egui::Context::default();
+        crate::gui::theme::install_fonts(&ctx);
+        crate::gui::theme::apply_theme(
+            &ctx,
+            crate::config::AppTheme::Dark,
+            crate::config::UiSkin::Modern,
+            None,
+        );
+        let t = crate::gui::theme::Tokens::get(&ctx);
+        let loc = crate::i18n::get(crate::i18n::Language::English);
+        let mut interval = 60u64;
+        let mut daily = Some("12:00:00".to_string());
+        let mut days = Vec::new();
+        let mut day_of_month = Some(1);
+        let mut target = Some("2026-12-31 23:59".to_string());
+        let mut exact = false;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(520.0, 900.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    render_schedule_trigger(
+                        ui,
+                        loc,
+                        schedule_type,
+                        &mut interval,
+                        &mut daily,
+                        &mut days,
+                        &mut day_of_month,
+                        &mut target,
+                        &mut exact,
+                        &t,
+                    );
+                });
+            },
+        );
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    fn collect_text(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
 
     #[test]
     fn test_interval_preset_tips_travel_with_the_entry() {

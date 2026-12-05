@@ -138,6 +138,24 @@ never touches an unrelated process or a newer overlay. A rule that reacts to the
 }
 ```
 
+## Schedule timing
+
+A `schedule` trigger of type `daily`, `monthly` or `one_shot` accepts an optional `exact_time`
+boolean. It only applies to those three calendar types: `interval` counts from its last run and the
+App start/shutdown events have no scheduled moment, so both ignore it. The scheduler ticks once a
+second, so an occurrence is on time within two seconds of its target.
+
+- `"exact_time": false` (the default) keeps the catch-up behaviour: the rule fires on the first tick
+  after its time, even when the daemon starts or wakes later. A Daily rule at `09:00` started at
+  `13:00` runs once at start-up, and a OneShot whose time is in the past runs on the next tick.
+- `"exact_time": true` runs the rule only inside that two-second window. A missed Daily waits for
+  its next configured day, a missed Monthly for its next month, and a missed OneShot is disabled and
+  logged instead of firing; the skipped occurrence neither runs the pipeline nor consumes quota.
+
+```json
+{ "$trigger_type": "schedule", "schedule_type": "daily", "daily_time": "09:00:00", "exact_time": true }
+```
+
 ## Quotas
 
 A quota that resets on its own sets `quota_period`:

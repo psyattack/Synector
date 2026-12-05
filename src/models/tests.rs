@@ -377,6 +377,41 @@ fn test_manual_trigger_serde() {
     assert_eq!(deserialized, Trigger::Manual);
 }
 
+/// EXACT-SCHEDULE: the switch is optional in the file format, defaults to the old catch-up
+/// behaviour and round-trips once set.
+#[test]
+fn test_schedule_exact_time_defaults_off_and_round_trips() {
+    let json = r#"{"$trigger_type":"schedule","schedule_type":"daily","daily_time":"09:00:00"}"#;
+    let trigger: Trigger = serde_json::from_str(json).expect("a schedule without the switch");
+    assert!(
+        matches!(
+            &trigger,
+            Trigger::Schedule {
+                exact_time: false,
+                ..
+            }
+        ),
+        "an absent exact_time keeps the catch-up behaviour: {trigger:?}"
+    );
+
+    let with_switch = r#"{"$trigger_type":"schedule","schedule_type":"one_shot","target_datetime":"2026-12-31 23:59","exact_time":true}"#;
+    let trigger: Trigger = serde_json::from_str(with_switch).expect("an exact-time schedule");
+    assert!(
+        matches!(
+            &trigger,
+            Trigger::Schedule {
+                exact_time: true,
+                ..
+            }
+        ),
+        "exact_time=true is read: {trigger:?}"
+    );
+
+    let serialized = serde_json::to_string(&trigger).expect("must serialize");
+    let decoded: Trigger = serde_json::from_str(&serialized).expect("must deserialize");
+    assert_eq!(trigger, decoded, "the switch survives a round-trip");
+}
+
 #[test]
 fn test_global_hotkey_hold_mode_and_repeat_serde() {
     // Test optional field default: json without repeat_while_held defaults to false
@@ -1294,6 +1329,7 @@ fn test_schedule_per_type_validation() {
         daily_time: daily_time.map(str::to_string),
         days_of_week,
         day_of_month,
+        exact_time: false,
         target_datetime: target_datetime.map(str::to_string),
     };
 

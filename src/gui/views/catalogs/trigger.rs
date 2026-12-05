@@ -90,6 +90,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             interval_sec: 60,
             daily_time: None,
             days_of_week: Vec::new(),
+            exact_time: false,
             day_of_month: None,
             target_datetime: None,
         }),
@@ -108,6 +109,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             interval_sec: 0,
             daily_time: Some("12:00:00".into()),
             days_of_week: Vec::new(),
+            exact_time: false,
             day_of_month: None,
             target_datetime: None,
         }),
@@ -126,6 +128,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             interval_sec: 0,
             daily_time: None,
             days_of_week: Vec::new(),
+            exact_time: false,
             day_of_month: None,
             target_datetime: Some(default_oneshot_target()),
         }),
@@ -144,6 +147,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             interval_sec: 0,
             daily_time: Some("12:00:00".into()),
             days_of_week: Vec::new(),
+            exact_time: false,
             day_of_month: Some(1),
             target_datetime: None,
         }),
@@ -227,6 +231,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             interval_sec: 0,
             daily_time: None,
             days_of_week: Vec::new(),
+            exact_time: false,
             day_of_month: None,
             target_datetime: None,
         }),
@@ -526,6 +531,7 @@ mod tests {
                 days_of_week,
                 day_of_month,
                 target_datetime,
+                exact_time: _,
             }) = (item.constructor)()
             else {
                 continue;

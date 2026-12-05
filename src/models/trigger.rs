@@ -63,6 +63,10 @@ pub enum Trigger {
         daily_time: Option<String>, // "HH:MM:SS"
         #[serde(default)]
         days_of_week: Vec<u8>,      // 1 = Monday .. 7 = Sunday
+        /// Daily, Monthly and OneShot only: run at the scheduled moment instead of as soon as the
+        /// daemon notices the time has passed. A run missed outside the exact window is skipped.
+        #[serde(default)]
+        exact_time: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         day_of_month: Option<u8>,   // 1..31 for Monthly schedule
         #[serde(default)]
@@ -101,6 +105,7 @@ impl Trigger {
             days_of_week,
             day_of_month,
             target_datetime,
+            exact_time: _,
         } = self
         else {
             return Vec::new();

@@ -833,6 +833,8 @@ pub struct Strings {
     // New Actions & Scheduling
     pub inspector_sched_tab_monthly: &'static str,
     pub inspector_sched_day_of_month: &'static str,
+    pub inspector_schedule_exact_time: &'static str,
+    pub inspector_schedule_exact_time_tip: &'static str,
     pub rules_summary_trigger_monthly: &'static str,
 
     pub inspector_badge_trim_working_set: &'static str,

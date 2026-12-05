@@ -134,7 +134,7 @@ pub(crate) fn render_trigger_section(ui: &mut Ui, state: &mut GuiState, rule: &m
                         });
                     }
 
-                    Some(Trigger::Schedule { schedule_type, interval_sec, daily_time, days_of_week, day_of_month, target_datetime }) => {
+                    Some(Trigger::Schedule { schedule_type, interval_sec, daily_time, days_of_week, day_of_month, target_datetime, exact_time }) => {
                         match schedule_type {
                             ScheduleType::AppStartup | ScheduleType::AppShutdown => {
                                 let mut is_startup = *schedule_type == ScheduleType::AppStartup;
@@ -175,6 +175,7 @@ pub(crate) fn render_trigger_section(ui: &mut Ui, state: &mut GuiState, rule: &m
                                     days_of_week,
                                     day_of_month,
                                     target_datetime,
+                                    exact_time,
                                     t,
                                 );
                             }

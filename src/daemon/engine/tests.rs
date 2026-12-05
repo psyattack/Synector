@@ -364,6 +364,7 @@ async fn test_schedule_trigger_interval() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![Action::Notification {
@@ -410,6 +411,7 @@ async fn test_schedule_trigger_daily_with_seconds() {
             daily_time: Some(time_str),
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![Action::Notification {
@@ -455,6 +457,7 @@ async fn test_schedule_trigger_oneshot_with_seconds() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: Some(dt_str),
         }),
         actions: vec![Action::Notification {
@@ -495,6 +498,7 @@ async fn test_schedule_trigger_interval_with_start_datetime() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: Some(future_str),
         }),
         actions: vec![Action::Notification {
@@ -542,6 +546,7 @@ async fn test_execute_shutdown_rules() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![Action::Notification {
@@ -1238,6 +1243,7 @@ async fn test_emulate_rule_trigger_interval() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![
@@ -1287,6 +1293,7 @@ async fn test_schedule_trigger_monthly_catch_up() {
             daily_time: Some("00:00:00".into()),
             days_of_week: Vec::new(),
             day_of_month: Some(1),
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![Action::Notification {
@@ -1325,6 +1332,7 @@ async fn test_schedule_interval_persisted_timestamp() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![Action::Notification {
@@ -1625,6 +1633,7 @@ async fn test_schedule_trigger_daily_catch_up() {
             daily_time: Some("00:00:00".into()),
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![Action::Notification {
@@ -2264,6 +2273,7 @@ async fn test_daily_schedule_with_cooldown_still_fires() {
             daily_time: Some("00:00:00".into()),
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         ..notify_rule("daily_cooldown_rule", "Daily Cooldown Rule")
@@ -2295,6 +2305,7 @@ async fn test_interval_schedule_with_cooldown_fires_after_the_first_interval() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         ..notify_rule("interval_cooldown_rule", "Interval Cooldown Rule")
@@ -2402,6 +2413,7 @@ async fn test_execution_ids_are_unique_across_the_spawn_paths() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![timer_wait(30.0)],
@@ -2727,6 +2739,7 @@ async fn test_recurring_execution_stops_when_its_rule_disappears() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         ..notify_rule("recurring_live_rule", "Recurring Live Rule")
@@ -2761,6 +2774,7 @@ async fn test_oneshot_schedule_stays_armed_when_the_run_is_rejected() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: Some(past.format("%Y-%m-%d %H:%M:%S").to_string()),
         }),
         conditions: vec![RuleConditionItem::new(RuleCondition::ProcessRunning {
@@ -2783,6 +2797,41 @@ async fn test_oneshot_schedule_stays_armed_when_the_run_is_rejected() {
     assert!(
         !engine.config.rules[0].is_enabled,
         "a one-shot disables itself only after a run actually started"
+    );
+}
+
+/// EXACT-SCHEDULE: a one-shot whose exact-time window closed while the daemon was away is
+/// disabled like a completed one and reported, instead of catching up on the next start.
+#[tokio::test]
+async fn test_exact_oneshot_schedule_is_disabled_when_its_window_is_missed() {
+    let past = chrono::Local::now() - chrono::Duration::minutes(5);
+    let mut config = AppConfig::default();
+    config.rules.push(Rule {
+        trigger: Some(Trigger::Schedule {
+            schedule_type: ScheduleType::OneShot,
+            interval_sec: 0,
+            daily_time: None,
+            days_of_week: Vec::new(),
+            exact_time: true,
+            day_of_month: None,
+            target_datetime: Some(past.format("%Y-%m-%d %H:%M:%S").to_string()),
+        }),
+        ..notify_rule("exact_missed_oneshot", "Exact Missed OneShot")
+    });
+    let mut engine = DaemonEngine::new(config);
+
+    engine.tick_schedule().await;
+
+    assert!(
+        !engine.config.rules[0].is_enabled,
+        "an exact-time one-shot past its window disables itself"
+    );
+    assert!(
+        engine
+            .logs
+            .iter()
+            .any(|log| log.category == "RULE" && log.message.contains("was missed")),
+        "the skipped one-shot is reported"
     );
 }
 
@@ -3409,6 +3458,7 @@ async fn test_stopping_an_idle_recurring_loop_records_no_abort() {
             daily_time: None,
             days_of_week: Vec::new(),
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         }),
         actions: vec![timer_wait(0.01)],

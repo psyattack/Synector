@@ -305,6 +305,7 @@ mod tests {
             daily_time: None,
             days_of_week: vec![],
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         });
         let errors = validate_rules(&[daily]);

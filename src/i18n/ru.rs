@@ -834,6 +834,8 @@ pub static STRINGS: Strings = Strings {
     // New Actions & Scheduling
     inspector_sched_tab_monthly: "ЕЖЕМЕСЯЧНО",
     inspector_sched_day_of_month: "ДЕНЬ МЕСЯЦА",
+    inspector_schedule_exact_time: "Точное время",
+    inspector_schedule_exact_time_tip: "Запускать только в назначенный момент. Если демон в этот момент не работал, запуск пропускается, а не догоняется при старте или пробуждении.",
     rules_summary_trigger_monthly: "{}-ГО ЧИСЛА В {}",
 
     inspector_badge_trim_working_set: "RAM",

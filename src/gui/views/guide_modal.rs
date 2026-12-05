@@ -513,7 +513,7 @@ fn render_triggers_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
         doc_paragraph(ui, "Триггер определяет событие, инициирующее правило. Выбрать нужный триггер можно через встроенную Библиотеку Триггеров с мгновенным поиском по ключевым словам:", t);
 
         doc_table_row(ui, "PROCESSES", "Process — запуск или завершение .exe (событие выбирается в триггере) с режимами Exact / Wildcard / Regex и опцией Single Instance; Window — получение или потеря фокуса окном процесса.", t);
-        doc_table_row(ui, "SCHEDULE & TIME", "Interval (каждые N секунд), Daily (время и выбранные дни недели), One-Shot (точная дата и время) и Monthly (заданный день месяца).", t);
+        doc_table_row(ui, "SCHEDULE & TIME", "Interval (каждые N секунд), Daily (время и выбранные дни недели), One-Shot (точная дата и время) и Monthly (заданный день месяца). У Daily, Monthly и One-Shot есть переключатель «Точное время»: пропущенный запуск не догоняется.", t);
         doc_table_row(ui, "SYSTEM & HARDWARE", "Manual (ручной запуск), Global Hotkey (клавиши и кнопки мыши, Hold/repeat), Resource (порог CPU/RAM с выдержкой), File Watcher (папка или отдельный файл) и Webhook.", t);
         doc_table_row(ui, "EVENTS & LIFECYCLE", "Запуск и завершение Synector, блокировка/разблокировка сеанса, сон/пробуждение, питание от сети/батареи, простой/активность пользователя, подключение/отключение устройств, включение/выключение монитора и подключение/отключение сети.", t);
 
@@ -570,7 +570,7 @@ fn render_triggers_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
         doc_paragraph(ui, "A trigger defines the origin event that initiates a rule. Choose triggers conveniently from the built-in Trigger Catalog with instant search:", t);
 
         doc_table_row(ui, "PROCESSES", "Process — start or exit of an executable (the firing event is chosen in the trigger) with Exact / Wildcard / Regex matching and Single Instance; Window — a process window gains or loses focus.", t);
-        doc_table_row(ui, "SCHEDULE & TIME", "Interval (every N seconds), Daily (time plus selected weekdays), One-Shot (exact date and time), and Monthly (selected day of month).", t);
+        doc_table_row(ui, "SCHEDULE & TIME", "Interval (every N seconds), Daily (time plus selected weekdays), One-Shot (exact date and time), and Monthly (selected day of month). Daily, Monthly and One-Shot also offer exact time: a run missed while the daemon was not running is skipped.", t);
         doc_table_row(ui, "SYSTEM & HARDWARE", "Manual (on-demand), Global Hotkey (keys and mouse buttons with Hold/repeat), Resource (CPU/RAM threshold sustained for a duration), File Watcher (folder or single file), and Webhook.", t);
         doc_table_row(ui, "EVENTS & LIFECYCLE", "Synector startup and shutdown, session lock/unlock, sleep/resume, AC/battery power, user idle/active, device connect/disconnect, display on/off, and network connect/disconnect.", t);
 

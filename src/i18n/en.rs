@@ -834,6 +834,8 @@ pub static STRINGS: Strings = Strings {
     // New Actions & Scheduling
     inspector_sched_tab_monthly: "MONTHLY",
     inspector_sched_day_of_month: "DAY OF MONTH",
+    inspector_schedule_exact_time: "Exact time",
+    inspector_schedule_exact_time_tip: "Run only at the scheduled moment. A run the daemon was not there for is skipped instead of being caught up when it starts or wakes.",
     rules_summary_trigger_monthly: "DAY {} AT {}",
 
     inspector_badge_trim_working_set: "RAM",

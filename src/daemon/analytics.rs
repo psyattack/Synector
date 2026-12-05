@@ -310,6 +310,7 @@ mod tests {
             daily_time: None,
             days_of_week: vec![],
             day_of_month: None,
+            exact_time: false,
             target_datetime: None,
         };
         assert_eq!(source_for_run(Some(&schedule), Some(ExecutionOrigin::Schedule)), RunSource::Schedule);

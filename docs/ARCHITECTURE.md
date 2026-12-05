@@ -276,7 +276,11 @@ and every iteration goes through the normal quota check. Infinite macros
 (`Action::Macro { infinite: true }`) are rejected by the CLI validator unless the trigger is a
 global hotkey, because another trigger offers no manual cancellation path. Schedule triggers are
 admitted by the scheduler rather than by scanning every rule on each tick, and a one-shot schedule is
-consumed only when its run actually starts.
+consumed only when its run actually starts. Daily, Monthly and OneShot schedules accept
+`exact_time`: the default keeps the catch-up behaviour (a rule started or woken after its moment runs
+on the next tick), while the exact mode only runs inside a two-second window after the target and
+otherwise skips the occurrence — a missed OneShot is disabled and logged, a Daily waits for its next
+day and a Monthly for its next month, and nothing is stamped or counted for the skipped run.
 
 Action handlers are asynchronous, one module per family under `src/daemon/actions/`, dispatched by an
 exhaustive match so a new `Action` variant cannot silently no-op. Helper subprocesses run through the
