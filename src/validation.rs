@@ -63,6 +63,11 @@ pub(crate) fn validate_rules(rules: &[Rule]) -> Vec<String> {
                 display_id(rule)
             ));
         }
+        if let Some(icon) = &rule.custom_icon {
+            for message in crate::models::rule_icon_errors(icon) {
+                errors.push(format!("rule #{number} ({}): {message}", display_id(rule)));
+            }
+        }
         if let Some(message) = rule.tag_color_error() {
             errors.push(format!(
                 "rule #{number} ({}): {message}",

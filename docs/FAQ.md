@@ -288,7 +288,8 @@ the key is held; repeat-while-held without hold mode loops until the hotkey is p
 
 `SYN1:` codes carry a checksum and are decoded with bounds on code length and payload size. Imported
 rules are created disabled by default; review them before enabling. A share code can contain scripts,
-webhook actions and other powerful steps, so only import codes from people you trust. See
+webhook actions and other powerful steps, and it can carry rule icons inline (small PNGs) when the
+export opts in, so only import codes from people you trust. Overlay images are not included. See
 [ARCHITECTURE.md#sharing-and-backup](ARCHITECTURE.md#sharing-and-backup).
 
 ### How do I export or import rules as a file?
@@ -299,7 +300,10 @@ library side, hand-picked overlay and macro presets — as a share package JSON,
 available from the command line: `--rules-export` (raw rules), `--share-export` (package),
 `--library-export` (library, optionally `--presets`), and `--rules-import-share <file>`; add `--code`
 to write a `SYN1:` file instead of JSON. Imported rules are disabled by default — tick *Enable
-imported rules* in the dialog or pass `--enable-imported` on the CLI.
+imported rules* in the dialog or pass `--enable-imported` on the CLI. A rule's custom icon travels
+inside the rule, so raw exports and copied config directories keep it; share codes and packages
+include it only when you tick *Include rule icons* (or pass `--with-icons`), because it makes the
+code several times larger. Overlay images and button icons are sender-local and are not included.
 
 ### How do I pause everything or delete several rules at once?
 

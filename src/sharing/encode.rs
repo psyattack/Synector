@@ -152,21 +152,44 @@ fn brotli_compress_with_dictionary(json: &[u8]) -> Result<Vec<u8>, ShareError> {
     Ok(compressed)
 }
 
+/// Options for one share export.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ShareExportOptions {
+    /// Package each rule's inline icon. Off by default: an icon is cosmetic and multiplies the
+    /// code size (a 48×48 PNG adds several kilobytes even after Brotli).
+    pub include_icons: bool,
+}
+
 /// Builds the payload for the given rules and returns notices about dependencies and risks.
 ///
-/// Sender-local data is stripped here: runtime counters never leave the machine, and custom
-/// icon, overlay image and button icon paths (which point at the sender's disk) are dropped
-/// with a warning.
+/// Runtime counters never leave the machine. Rule icons are left out unless the export asks for
+/// them ([`ShareExportOptions::include_icons`]); overlay image and button icon paths point at the
+/// sender's disk and are always dropped with a warning.
 pub fn build_payload(
+    rules: Vec<Rule>,
+    library_overlays: &[OverlayDefinition],
+    library_presets: &[MacroPreset],
+) -> (SharePayload, Vec<ShareWarning>) {
+    build_payload_with(
+        rules,
+        library_overlays,
+        library_presets,
+        ShareExportOptions::default(),
+    )
+}
+
+/// [`build_payload`] with explicit options, used by the export commands that can opt into icons.
+pub fn build_payload_with(
     mut rules: Vec<Rule>,
     library_overlays: &[OverlayDefinition],
     library_presets: &[MacroPreset],
+    options: ShareExportOptions,
 ) -> (SharePayload, Vec<ShareWarning>) {
     let mut warnings = Vec::new();
 
     for rule in &mut rules {
         rule.clear_quota_runtime();
-        if rule.custom_icon_path.take().is_some() {
+        if !options.include_icons && rule.custom_icon.take().is_some() {
             push_warning(&mut warnings, ShareWarning::CustomIconDropped);
         }
         if strip_rule_overlay_assets(rule) {
@@ -268,16 +291,40 @@ mod tests {
         assert_eq!(decoded.rules.len(), 1);
         assert_eq!(decoded.rules[0].id, rule.id);
         assert_eq!(decoded.rules[0].name, rule.name);
-        assert!(decoded.rules[0].custom_icon_path.is_none());
+        assert!(
+            decoded.rules[0].custom_icon.is_none(),
+            "icons are opt-in for share exports"
+        );
         assert_eq!(decoded.app_version, env!("CARGO_PKG_VERSION"));
         assert!(!decoded.created_at.is_empty());
         assert_eq!(decoded, payload, "decoding must restore the payload exactly");
     }
 
     #[test]
+    fn test_share_export_can_include_rule_icons() {
+        let rule = sample_rule("icon_share_rule");
+        let icon = rule.custom_icon.clone().expect("the sample rule has an icon");
+
+        let (payload, warnings) = build_payload_with(
+            vec![rule],
+            &[],
+            &[],
+            ShareExportOptions { include_icons: true },
+        );
+        assert!(
+            !warnings.contains(&ShareWarning::CustomIconDropped),
+            "{warnings:?}"
+        );
+        assert_eq!(payload.rules[0].custom_icon.as_ref(), Some(&icon));
+
+        let decoded = decode_and_decompress(&encode(&payload)).expect("decode");
+        assert_eq!(decoded.rules[0].custom_icon.as_ref(), Some(&icon));
+    }
+
+    #[test]
     fn test_share_code_strips_default_fields_losslessly() {
         let mut rule = sample_rule("defaults_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.trigger = Some(Trigger::Process {
             process_name: "game.exe".into(),
             match_mode: ProcessMatchMode::Exact,
@@ -374,7 +421,7 @@ mod tests {
         let library_overlays = vec![overlay("overlay_alpha"), overlay("overlay_unused")];
 
         let mut rule = sample_rule("deps_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![
             Action::Macro {
                 preset_id: Some("preset_alpha".into()),
@@ -405,7 +452,7 @@ mod tests {
     #[test]
     fn test_build_payload_warns_about_missing_dependencies_and_sensitive_actions() {
         let mut rule = sample_rule("risky_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![
             Action::Macro {
                 preset_id: Some("missing_preset".into()),
@@ -465,6 +512,9 @@ mod tests {
                 rule.name = format!("Workflow {i}");
                 rule.description =
                     "Launches the game, trims memory and shows a notification".into();
+                // The dictionary seeds JSON text; an already-compressed icon would only add
+                // incompressible bytes and blur the comparison this test makes.
+                rule.custom_icon = None;
                 rule
             })
             .collect();

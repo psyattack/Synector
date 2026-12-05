@@ -76,6 +76,21 @@ pub(crate) mod fixtures {
 
     use super::SharePayload;
 
+    /// A valid inline icon for payload fixtures, encoded with the same codec the rule uses.
+    pub(crate) fn sample_icon() -> crate::models::RuleIcon {
+        use base64::prelude::*;
+        use image::ImageEncoder;
+        let pixel = image::RgbaImage::from_pixel(1, 1, image::Rgba([0x66, 0x99, 0xCC, 0xFF]));
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(pixel.as_raw(), 1, 1, image::ExtendedColorType::Rgba8)
+            .expect("encode the sample icon");
+        crate::models::RuleIcon {
+            png: BASE64_STANDARD.encode(&png),
+            name: "game.exe".into(),
+        }
+    }
+
     pub(crate) fn sample_rule(id: &str) -> Rule {
         Rule {
             id: id.into(),
@@ -96,7 +111,7 @@ pub(crate) mod fixtures {
                 run_hidden: true,
                 lifetime: crate::models::ResourceLifetime::UntilTriggerProcessExit,
             }],
-            custom_icon_path: Some("C:\\games\\game.exe".into()),
+            custom_icon: Some(sample_icon()),
             auto_process_icon: true,
             ..Default::default()
         }
@@ -241,7 +256,7 @@ mod tests {
             "cooldown_seconds",
             "stop_on_error",
             "auto_process_icon",
-            "custom_icon_path",
+            "custom_icon",
             "last_executed_at",
             "quota_period",
             "quota_window_start",

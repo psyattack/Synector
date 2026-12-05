@@ -1,6 +1,55 @@
+use base64::prelude::*;
+
 /// Longest wait a rule may express, in seconds. A day-long pipeline is already an authoring
 /// mistake, and an unbounded `seconds` is what makes `Duration::from_secs_f64` panic.
 pub const MAX_WAIT_SECONDS: f64 = 86_400.0;
+
+/// Longest edge of an inline rule icon, in pixels. The card draws 18–26 px and the inspector
+/// tile 38 px, so anything larger than this is an import mistake, not a display need.
+pub const MAX_RULE_ICON_DIMENSION: u32 = 64;
+
+/// Upper bound for the decoded PNG of an inline rule icon. A 48×48 RGBA capture is under
+/// 9.4 KB even for noisy pixels, so this ceiling only rejects hand-written payloads.
+pub const MAX_RULE_ICON_PNG_BYTES: usize = 12 * 1024;
+
+/// Bound for the base64 field before it is decoded, so a corrupt rule cannot make the loader
+/// allocate an arbitrarily large buffer.
+const MAX_RULE_ICON_BASE64_CHARS: usize = MAX_RULE_ICON_PNG_BYTES.div_ceil(3) * 4;
+
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// Structural checks for an inline rule icon: base64, PNG signature, IHDR dimensions and the
+/// byte ceiling. Headers are read directly, so validation never decodes pixel data.
+pub fn rule_icon_errors(icon: &super::rule::RuleIcon) -> Vec<&'static str> {
+    let mut errors = Vec::new();
+    if icon.png.len() > MAX_RULE_ICON_BASE64_CHARS {
+        errors.push("custom_icon.png is larger than the icon limit");
+        return errors;
+    }
+    let Ok(bytes) = base64::prelude::BASE64_STANDARD.decode(icon.png.as_bytes()) else {
+        errors.push("custom_icon.png is not valid base64");
+        return errors;
+    };
+    if bytes.len() > MAX_RULE_ICON_PNG_BYTES {
+        errors.push("custom_icon.png is larger than the icon limit");
+        return errors;
+    }
+    let png = bytes.len() >= 24
+        && bytes[..8] == PNG_SIGNATURE
+        && &bytes[12..16] == b"IHDR";
+    if !png {
+        errors.push("custom_icon.png is not a PNG image");
+        return errors;
+    }
+    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    if width == 0 || height == 0 {
+        errors.push("custom_icon.png has no pixels");
+    } else if width > MAX_RULE_ICON_DIMENSION || height > MAX_RULE_ICON_DIMENSION {
+        errors.push("custom_icon.png is larger than 64x64 pixels");
+    }
+    errors
+}
 
 /// Fallible conversion of a rule-authored second count into a [`std::time::Duration`].
 ///
@@ -172,6 +221,9 @@ fn check_rule_keys(value: &serde_json::Value, path: &str, errors: &mut Vec<Unkno
     }
     if let Some(actions) = object.get("actions") {
         check_action_list(actions, &format!("{path}.actions"), errors);
+    }
+    if let Some(icon) = object.get("custom_icon").and_then(serde_json::Value::as_object) {
+        check_keys(icon, ICON_KEYS, &format!("{path}.custom_icon"), errors);
     }
     if let Some(tags) = object.get("tags").and_then(serde_json::Value::as_array) {
         for (index, tag) in tags.iter().enumerate() {
@@ -423,7 +475,7 @@ const RULE_KEYS: &[&str] = &[
     "trigger",
     "conditions",
     "actions",
-    "custom_icon_path",
+    "custom_icon",
     "auto_process_icon",
     "last_executed_at",
     "quota_window_start",
@@ -433,6 +485,7 @@ const RULE_KEYS: &[&str] = &[
 const QUOTA_PERIOD_KEYS: &[&str] = &["custom"];
 const CUSTOM_QUOTA_KEYS: &[&str] = &["value", "unit"];
 const TAG_KEYS: &[&str] = &["name", "color", "icon"];
+const ICON_KEYS: &[&str] = &["png", "name"];
 const CONDITION_ITEM_KEYS: &[&str] = &["operator", "condition"];
 const ELSE_IF_KEYS: &[&str] = &["conditions", "actions"];
 

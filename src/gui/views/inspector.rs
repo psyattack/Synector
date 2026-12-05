@@ -738,7 +738,10 @@ mod tests {
         state.editing_rule = Some(Rule {
             id: "rule_custom_icon".into(),
             name: "Custom icon".into(),
-            custom_icon_path: Some(r"C:\icons\probe.ico".into()),
+            custom_icon: Some(crate::models::RuleIcon {
+                png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0ibeeY/AAX/Ast5DvLLAAAAAElFTkSuQmCC".into(),
+                name: "probe.ico".into(),
+            }),
             ..Default::default()
         });
 
@@ -868,7 +871,7 @@ mod tests {
             state
                 .editing_rule
                 .as_ref()
-                .is_some_and(|rule| rule.custom_icon_path.is_none()),
+                .is_some_and(|rule| rule.custom_icon.is_none()),
             "clicking the hovered icon tile must reset the custom icon"
         );
     }

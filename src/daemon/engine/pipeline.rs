@@ -531,7 +531,9 @@ impl DaemonEngine {
         self.rule_last_triggered.insert(rule.id.clone(), Instant::now());
         self.log("TRIGGER", "RULE", &format!("Rule '{}' triggered by {}", rule.name, context_name));
 
-        if rule.auto_process_icon && rule.custom_icon_path.is_none() {
+        // The automatic process icon rewrites the rule's inline icon on every run. Identical
+        // pixels are dropped by the handler, so an unchanged process icon costs no write.
+        if rule.auto_process_icon {
             let exe_path = if pid > 0 {
                 ProcessWatcher::get_process_image_path(pid)
             } else {

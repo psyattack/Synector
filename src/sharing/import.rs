@@ -46,9 +46,6 @@ pub fn prepare_import(
         rule.clear_quota_runtime();
         rule.is_enabled = enable;
         rule.normalize();
-        if rule.custom_icon_path.take().is_some() {
-            push_warning(&mut warnings, ShareWarning::CustomIconDropped);
-        }
         if strip_rule_overlay_assets(rule) {
             push_warning(&mut warnings, ShareWarning::OverlayAssetDropped);
         }
@@ -292,8 +289,9 @@ fn rule_fingerprint(
     clone.id.clear();
     clone.clear_quota_runtime();
     clone.is_enabled = false;
-    // Icon paths are sender-local and never shared, so they must not affect identity.
-    clone.custom_icon_path = None;
+    // The icon is presentation, not automation identity: two copies that differ only by their
+    // icon are still the same rule and must not import twice.
+    clone.custom_icon = None;
     // A clashing rule id makes import append this marker; it is not part of the rule content.
     if let Some(name) = clone.name.strip_suffix(" (Imported)") {
         clone.name = name.to_string();
@@ -602,7 +600,7 @@ mod tests {
         local_variant.name = "Local variant".into();
 
         let mut rule = sample_rule("dep_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![Action::Overlay {
             overlay_id: "overlay_shared".into(),
             custom_overlay: None,
@@ -639,7 +637,7 @@ mod tests {
     fn test_prepare_import_keeps_identical_library_items() {
         let local_overlay = overlay("overlay_same");
         let mut rule = sample_rule("same_overlay_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![Action::Overlay {
             overlay_id: "overlay_same".into(),
             custom_overlay: None,
@@ -672,7 +670,7 @@ mod tests {
     fn test_prepare_import_bundles_macro_presets() {
         let library_preset = preset("preset_shared");
         let mut rule = sample_rule("macro_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![Action::Macro {
             preset_id: Some("preset_shared".into()),
             operation: crate::models::MacroOperation::Run,
@@ -697,9 +695,12 @@ mod tests {
     }
 
     #[test]
-    fn test_prepare_import_strips_foreign_icon_paths() {
+    fn test_prepare_import_keeps_inline_icons() {
         let rule = sample_rule("icon_rule");
-        assert!(rule.custom_icon_path.is_some());
+        let icon = rule
+            .custom_icon
+            .clone()
+            .expect("the sample rule carries an icon");
         let prepared = prepare_import(
             SharePayload::rules_only(vec![rule]),
             &[],
@@ -708,8 +709,8 @@ mod tests {
             false,
         )
         .expect("prepare");
-        assert!(prepared.rules[0].custom_icon_path.is_none());
-        assert!(prepared.warnings.contains(&ShareWarning::CustomIconDropped));
+        assert_eq!(prepared.rules[0].custom_icon.as_ref(), Some(&icon));
+        assert!(prepared.warnings.is_empty());
     }
 
     #[test]
@@ -722,7 +723,7 @@ mod tests {
         shared_overlay.name = "Shared variant".into();
 
         let mut rule = sample_rule("deps_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![Action::Overlay {
             overlay_id: "overlay_shared".into(),
             custom_overlay: None,

@@ -15,18 +15,13 @@ use windows::core::PCWSTR;
 #[cfg(windows)]
 use windows::Win32::Foundation::CloseHandle;
 #[cfg(windows)]
-use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC,
-    BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
-};
-#[cfg(windows)]
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 #[cfg(windows)]
 use windows::Win32::UI::Shell::ExtractIconExW;
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
+use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
 
 /// Extractions kept in flight at once: the picker fills its list over a few frames
 /// instead of queueing every visible row's Win32 work in one paint.
@@ -34,6 +29,10 @@ const MAX_ICON_LOADS_IN_FLIGHT: usize = 8;
 
 /// Hard bound on the worker request channel.
 const ICON_REQUEST_QUEUE: usize = 16;
+
+/// Decoded inline rule icons kept in GPU memory. Icons are content-addressed, so an entry
+/// survives edits until the rule's icon actually changes; the cap bounds a long editing session.
+const RULE_ICON_CACHE_LIMIT: usize = 256;
 
 struct IconLoadResult {
     key: String,
@@ -65,6 +64,8 @@ impl IconLoadRequest {
 
 pub struct ProcessIconCache {
     cache: HashMap<String, Option<TextureHandle>>,
+    /// Inline rule icons, keyed by content hash: the same icon is decoded and uploaded once.
+    rule_icons: HashMap<String, Option<TextureHandle>>,
     pending: HashSet<String>,
     requests: SyncSender<IconLoadRequest>,
     results: Receiver<IconLoadResult>,
@@ -85,6 +86,7 @@ impl ProcessIconCache {
             .spawn(move || icon_worker(request_rx, result_tx));
         Self {
             cache: HashMap::new(),
+            rule_icons: HashMap::new(),
             pending: HashSet::new(),
             requests,
             results,
@@ -126,6 +128,27 @@ impl ProcessIconCache {
             self.cache.insert(key.clone(), loaded);
         }
         self.cache.get(&key).and_then(|opt| opt.as_ref())
+    }
+
+    /// Texture for an inline rule icon. The key is the icon's content hash, so the same icon is
+    /// decoded and uploaded once even while the user edits the rule. A failed decode is cached as
+    /// `None` so a broken icon paints the default glyph instead of retrying every frame.
+    pub fn get_rule_icon(
+        &mut self,
+        ctx: &Context,
+        icon: &crate::models::RuleIcon,
+    ) -> Option<&TextureHandle> {
+        let key = crate::rule_icon::content_hash(icon);
+        if !self.rule_icons.contains_key(&key) {
+            if self.rule_icons.len() >= RULE_ICON_CACHE_LIMIT {
+                self.rule_icons.clear();
+            }
+            let texture = crate::rule_icon::decode_png(icon)
+                .ok()
+                .map(|rgba| ctx.load_texture(format!("rule_icon_{key}"), color_image(rgba), TextureOptions::LINEAR));
+            self.rule_icons.insert(key.clone(), texture);
+        }
+        self.rule_icons.get(&key).and_then(|opt| opt.as_ref())
     }
 
     /// Moves finished worker results into GPU textures. A failed load is stored as
@@ -203,12 +226,8 @@ fn load_process_image(pid: u32, name: &str) -> Option<ColorImage> {
     }
 }
 
-/// Executables, libraries and shortcuts are binary containers: their icons come from
-/// the shell extractor and the file bytes are never fed to the image decoder.
-fn is_shell_icon_container(extension: &str) -> bool {
-    matches!(extension, "exe" | "dll" | "lnk")
-}
-
+/// Loads a display texture source from a file: shell containers and `.ico` go through the
+/// shared Win32 extractor, image containers through the decoder, with one shell fallback.
 fn load_path_image(path: &str) -> Option<ColorImage> {
     let path_buf = Path::new(path);
     if !path_buf.exists() {
@@ -220,78 +239,48 @@ fn load_path_image(path: &str) -> Option<ColorImage> {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let shell_only = is_shell_icon_container(&ext);
+    let shell_only = crate::rule_icon::is_shell_icon_container(&ext);
 
-    #[cfg(windows)]
-    {
-        if shell_only || ext == "ico" {
-            if let Some(color_image) = extract_icon_from_file_path(path) {
-                return Some(color_image);
-            }
-            if shell_only {
-                return None;
-            }
+    if shell_only || ext == "ico" {
+        if let Some(rgba) = crate::rule_icon::shell_icon_rgba(path) {
+            return Some(color_image(rgba));
+        }
+        if shell_only {
+            return None;
         }
     }
 
     if let Ok(img) = image::open(path_buf) {
-        let rgba = img.to_rgba8();
-        let final_img = if rgba.width() > 64 || rgba.height() > 64 {
-            image::imageops::thumbnail(&rgba, 64, 64)
-        } else {
-            rgba
-        };
-        let size = [final_img.width() as usize, final_img.height() as usize];
-        let pixels = final_img.into_raw();
-        return Some(ColorImage::from_rgba_unmultiplied(size, &pixels));
+        return Some(color_image(img.to_rgba8()));
     }
 
-    #[cfg(windows)]
-    {
-        // A single shell extraction fallback for non-container paths whose image
-        // decoding failed; there is deliberately no second attempt.
-        if !shell_only && ext != "ico" {
-            return extract_icon_from_file_path(path);
-        }
+    // A single shell extraction fallback for non-container paths whose image decoding failed;
+    // there is deliberately no second attempt.
+    if !shell_only && ext != "ico" {
+        return crate::rule_icon::shell_icon_rgba(path).map(color_image);
     }
 
     None
 }
 
-#[cfg(windows)]
-fn extract_icon_from_file_path(path: &str) -> Option<ColorImage> {
-    unsafe {
-        let path_w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-        let mut large_icon = HICON::default();
-        let mut small_icon = HICON::default();
-        let count = ExtractIconExW(PCWSTR(path_w.as_ptr()), 0, Some(&mut large_icon), Some(&mut small_icon), 1);
-        if count > 0 {
-            let hicon = if !large_icon.is_invalid() {
-                if !small_icon.is_invalid() {
-                    let _ = DestroyIcon(small_icon);
-                }
-                large_icon
-            } else if !small_icon.is_invalid() {
-                small_icon
-            } else {
-                return None;
-            };
-
-            let result = hicon_to_color_image(hicon);
-            let _ = DestroyIcon(hicon);
-            return result;
-        }
-    }
-    None
+/// The 64 px display texture shared by every icon source; larger bitmaps are thumbnailed once.
+fn color_image(rgba: image::RgbaImage) -> ColorImage {
+    let final_img = if rgba.width() > 64 || rgba.height() > 64 {
+        image::imageops::thumbnail(&rgba, 64, 64)
+    } else {
+        rgba
+    };
+    let (width, height) = final_img.dimensions();
+    ColorImage::from_rgba_unmultiplied([width as usize, height as usize], final_img.as_raw())
 }
 
 #[cfg(windows)]
 fn extract_process_icon(pid: u32, name: &str) -> Option<ColorImage> {
     unsafe {
         let hicon = get_process_hicon(pid, name)?;
-        let result = hicon_to_color_image(hicon);
+        let rgba = crate::rule_icon::hicon_to_rgba(hicon);
         let _ = DestroyIcon(hicon);
-        result
+        rgba.map(color_image)
     }
 }
 
@@ -343,178 +332,38 @@ unsafe fn get_process_hicon(pid: u32, name: &str) -> Option<HICON> {
     None
 }
 
-#[cfg(windows)]
-unsafe fn hicon_to_color_image(hicon: HICON) -> Option<ColorImage> {
-    let mut icon_info: ICONINFO = std::mem::zeroed();
-    if GetIconInfo(hicon, &mut icon_info).is_err() {
-        return None;
-    }
-
-    let hdc_screen = GetDC(None);
-    let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
-
-    let hbm = if !icon_info.hbmColor.is_invalid() {
-        icon_info.hbmColor
-    } else {
-        icon_info.hbmMask
-    };
-
-    let mut bm: BITMAP = std::mem::zeroed();
-    if GetObjectW(
-        hbm.into(),
-        std::mem::size_of::<BITMAP>() as i32,
-        Some(&mut bm as *mut _ as *mut _),
-    ) == 0
-    {
-        if !icon_info.hbmColor.is_invalid() {
-            let _ = DeleteObject(icon_info.hbmColor.into());
-        }
-        if !icon_info.hbmMask.is_invalid() {
-            let _ = DeleteObject(icon_info.hbmMask.into());
-        }
-        let _ = DeleteDC(hdc_mem);
-        ReleaseDC(None, hdc_screen);
-        return None;
-    }
-
-    let width = bm.bmWidth;
-    let height = if icon_info.hbmColor.is_invalid() {
-        bm.bmHeight / 2
-    } else {
-        bm.bmHeight
-    };
-
-    if width <= 0 || height <= 0 {
-        if !icon_info.hbmColor.is_invalid() {
-            let _ = DeleteObject(icon_info.hbmColor.into());
-        }
-        if !icon_info.hbmMask.is_invalid() {
-            let _ = DeleteObject(icon_info.hbmMask.into());
-        }
-        let _ = DeleteDC(hdc_mem);
-        ReleaseDC(None, hdc_screen);
-        return None;
-    }
-
-    let mut bmi: BITMAPINFO = std::mem::zeroed();
-    bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-    bmi.bmiHeader.biWidth = width;
-    bmi.bmiHeader.biHeight = -height; // Top-down DIB
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB.0;
-
-    let mut buf = vec![0u8; (width * height * 4) as usize];
-
-    let lines = GetDIBits(
-        hdc_mem,
-        hbm,
-        0,
-        height as u32,
-        Some(buf.as_mut_ptr() as *mut _),
-        &mut bmi,
-        DIB_RGB_COLORS,
-    );
-
-    if lines == 0 {
-        if !icon_info.hbmColor.is_invalid() {
-            let _ = DeleteObject(icon_info.hbmColor.into());
-        }
-        if !icon_info.hbmMask.is_invalid() {
-            let _ = DeleteObject(icon_info.hbmMask.into());
-        }
-        let _ = DeleteDC(hdc_mem);
-        ReleaseDC(None, hdc_screen);
-        return None;
-    }
-
-    // Convert BGRA to RGBA
-    for pixel in buf.as_chunks_mut::<4>().0 {
-        let b = pixel[0];
-        let r = pixel[2];
-        pixel[0] = r;
-        pixel[2] = b;
-    }
-
-    // If icon has 0 alpha everywhere (common in 24-bit/16-bit Win32 icons), extract mask or set to 255
-    let has_alpha = buf.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
-    if !has_alpha {
-        let mut mask_applied = false;
-        if !icon_info.hbmMask.is_invalid() {
-            let mut mask_bmi: BITMAPINFO = std::mem::zeroed();
-            mask_bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-            mask_bmi.bmiHeader.biWidth = width;
-            mask_bmi.bmiHeader.biHeight = -height;
-            mask_bmi.bmiHeader.biPlanes = 1;
-            mask_bmi.bmiHeader.biBitCount = 32;
-            mask_bmi.bmiHeader.biCompression = BI_RGB.0;
-            let mut mask_buf = vec![0u8; (width * height * 4) as usize];
-            let mask_lines = GetDIBits(
-                hdc_mem,
-                icon_info.hbmMask,
-                0,
-                height as u32,
-                Some(mask_buf.as_mut_ptr() as *mut _),
-                &mut mask_bmi,
-                DIB_RGB_COLORS,
-            );
-            if mask_lines > 0 {
-                for (pixel, mask_pixel) in buf.as_chunks_mut::<4>().0.iter_mut().zip(mask_buf.as_chunks::<4>().0.iter()) {
-                    // AND mask bit is 0 for opaque content, non-zero for transparent
-                    pixel[3] = if mask_pixel[0] == 0 { 255 } else { 0 };
-                }
-                mask_applied = true;
-            }
-        }
-        if !mask_applied {
-            for pixel in buf.as_chunks_mut::<4>().0 {
-                pixel[3] = 255;
-            }
-        }
-    }
-
-    // Clean up GDI handles
-    if !icon_info.hbmColor.is_invalid() {
-        let _ = DeleteObject(icon_info.hbmColor.into());
-    }
-    if !icon_info.hbmMask.is_invalid() {
-        let _ = DeleteObject(icon_info.hbmMask.into());
-    }
-    let _ = DeleteDC(hdc_mem);
-    ReleaseDC(None, hdc_screen);
-
-    let img = image::RgbaImage::from_raw(width as u32, height as u32, buf)?;
-    let final_img = if width > 64 || height > 64 {
-        image::imageops::thumbnail(&img, 64, 64)
-    } else {
-        img
-    };
-
-    let (w, h) = final_img.dimensions();
-    Some(ColorImage::from_rgba_unmultiplied(
-        [w as usize, h as usize],
-        final_img.as_raw(),
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_shell_icon_containers_are_not_decoded_as_images() {
-        for extension in ["exe", "dll", "lnk"] {
-            assert!(
-                is_shell_icon_container(extension),
-                "{extension} must be extracted through the shell"
-            );
-        }
-        for extension in ["png", "ico", "bmp", "jpg"] {
-            assert!(
-                !is_shell_icon_container(extension),
-                "{extension} may use the image decoder"
-            );
-        }
+    fn test_inline_rule_icon_is_decoded_once_and_failures_are_cached() {
+        let ctx = Context::default();
+        let mut cache = ProcessIconCache::new();
+        let icon = crate::models::RuleIcon {
+            png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0ibeeY/AAX/Ast5DvLLAAAAAElFTkSuQmCC".into(),
+            name: "probe.ico".into(),
+        };
+
+        assert!(
+            cache.get_rule_icon(&ctx, &icon).is_some(),
+            "a valid inline icon must decode"
+        );
+        assert_eq!(cache.rule_icons.len(), 1);
+        let _ = cache.get_rule_icon(&ctx, &icon);
+        assert_eq!(cache.rule_icons.len(), 1, "the same icon must not decode twice");
+
+        let broken = crate::models::RuleIcon {
+            png: "not base64".into(),
+            ..icon
+        };
+        assert!(cache.get_rule_icon(&ctx, &broken).is_none());
+        assert!(
+            cache
+                .rule_icons
+                .contains_key(&crate::rule_icon::content_hash(&broken)),
+            "a failed decode must be cached as None"
+        );
     }
 
     #[test]

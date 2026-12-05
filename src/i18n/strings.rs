@@ -540,6 +540,7 @@ pub struct Strings {
     // Toasts
     pub toast_config_saved: &'static str,
     pub toast_rule_saved: &'static str,
+    pub toast_icon_capture_failed: &'static str,
     pub toast_rule_deleted: &'static str,
     pub toast_rule_cloned: &'static str,
     pub toast_test_execution: &'static str,
@@ -1211,6 +1212,8 @@ pub struct Strings {
     pub share_library_select_all: &'static str,
     pub share_library_clear: &'static str,
     pub share_export_select_entries: &'static str,
+    pub share_export_include_icons: &'static str,
+    pub share_export_include_icons_tip: &'static str,
     pub share_dialog_save_title: &'static str,
     pub share_dialog_open_title: &'static str,
     pub share_dialog_filter: &'static str,

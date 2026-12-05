@@ -80,7 +80,7 @@ pub(crate) fn render_rule_editor(ui: &mut Ui, state: &mut GuiState, rule: &mut R
                             let icon_box_size = vec2(38.0, 38.0);
                             let (icon_rect, icon_resp) = ui.allocate_exact_size(icon_box_size, Sense::click());
                             let is_hovered = icon_resp.hovered();
-                            let has_custom_icon = rule.custom_icon_path.is_some();
+                            let has_custom_icon = rule.custom_icon.is_some();
 
                             {
                                 let p = ui.painter();
@@ -96,8 +96,8 @@ pub(crate) fn render_rule_editor(ui: &mut Ui, state: &mut GuiState, rule: &mut R
                             }
 
                             let mut rendered = false;
-                            if let Some(path) = &rule.custom_icon_path {
-                                if let Some(tex) = state.icon_cache.get_icon_from_path(ui.ctx(), path) {
+                            if let Some(icon) = &rule.custom_icon {
+                                if let Some(tex) = state.icon_cache.get_rule_icon(ui.ctx(), icon) {
                                     let size = tex.size_vec2();
                                     let max_dim = size.x.max(size.y).max(1.0);
                                     let scale = 26.0 / max_dim;
@@ -112,11 +112,11 @@ pub(crate) fn render_rule_editor(ui: &mut Ui, state: &mut GuiState, rule: &mut R
                                 ui.painter().text(icon_rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::new(18.0, theme::phosphor()), if is_hovered { t.accent_ink } else { t.ink_strong });
                             }
 
-                            let icon_tooltip = match &rule.custom_icon_path {
-                                Some(p) => {
-                                    let fname = std::path::Path::new(p).file_name().unwrap_or_default().to_string_lossy();
-                                    format!("{}: {}\n{}", loc.inspector_icon_custom_label, fname, loc.inspector_icon_reset_tip)
+                            let icon_tooltip = match &rule.custom_icon {
+                                Some(icon) if !icon.name.is_empty() => {
+                                    format!("{}: {}\n{}", loc.inspector_icon_custom_label, icon.name, loc.inspector_icon_reset_tip)
                                 }
+                                Some(_) => format!("{}\n{}", loc.inspector_icon_custom_label, loc.inspector_icon_reset_tip),
                                 None => format!("{}\n{}", loc.inspector_icon_default_label, loc.inspector_icon_browse_tip),
                             };
                             let icon_resp = icon_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(icon_tooltip);
@@ -152,17 +152,26 @@ pub(crate) fn render_rule_editor(ui: &mut Ui, state: &mut GuiState, rule: &mut R
 
                             if icon_resp.clicked() {
                                 if has_custom_icon {
-                                    rule.custom_icon_path = None;
+                                    rule.custom_icon = None;
                                 } else if let Some(picked) = rfd::FileDialog::new()
                                     .set_title(loc.inspector_dialog_icon_title)
                                     .add_filter(loc.inspector_dialog_filter_image_exe, &["exe", "ico", "png", "jpg", "jpeg", "dll"])
                                     .pick_file()
                                 {
-                                    rule.custom_icon_path = Some(picked.to_string_lossy().to_string());
+                                    match crate::rule_icon::capture_from_path(&picked) {
+                                        Ok(icon) => {
+                                            rule.custom_icon = Some(icon);
+                                            // A manual icon is the user's choice: leaving the
+                                            // automatic process icon on would overwrite it on the
+                                            // next run.
+                                            rule.auto_process_icon = false;
+                                        }
+                                        Err(_) => state.set_toast(loc.toast_icon_capture_failed),
+                                    }
                                 }
                             }
-                            if icon_resp.secondary_clicked() && rule.custom_icon_path.is_some() {
-                                rule.custom_icon_path = None;
+                            if icon_resp.secondary_clicked() && rule.custom_icon.is_some() {
+                                rule.custom_icon = None;
                             }
 
                             // Name Input taking the remaining width: no trailing control reserves

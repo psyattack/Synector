@@ -192,6 +192,7 @@ mod tests {
             "version": 1,
             "rules": [
                 {"id": "rule_good", "name": "Good", "actions": [{"$action_type": "notification", "title": "Good", "message": "tick"}]},
+                {"id": "rule_old_icon", "name": "Old icon", "custom_icon_path": "C:\\icons\\old.ico", "actions": [{"$action_type": "notification", "title": "Old", "message": "tick"}]},
                 {"id": "rule_typo", "name": "Typo", "max_execution": 5}
             ]
         }"#;

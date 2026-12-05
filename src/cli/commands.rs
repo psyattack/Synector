@@ -61,6 +61,7 @@ pub(super) fn dispatch(args: &[String]) -> i32 {
         command,
         value,
         presets,
+        include_icons,
     } = match resolve_invocation(args, json_output) {
         Ok(invocation) => invocation,
         Err(exit_code) => return exit_code,
@@ -91,10 +92,15 @@ pub(super) fn dispatch(args: &[String]) -> i32 {
         Command::Reset => cmd_reset(value, json_output),
         Command::List => cmd_list(json_output),
         Command::Export => cmd_export(Some(value).filter(|value| !value.is_empty()), json_output),
-        Command::Share => cmd_share(Some(value).filter(|value| !value.is_empty()), json_output),
+        Command::Share => cmd_share(
+            Some(value).filter(|value| !value.is_empty()),
+            include_icons,
+            json_output,
+        ),
         Command::ShareExport => cmd_share_export(
             Some(value).filter(|value| !value.is_empty()),
             code,
+            include_icons,
             json_output,
         ),
         Command::LibraryExport => cmd_library_export(

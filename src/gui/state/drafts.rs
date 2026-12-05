@@ -37,7 +37,7 @@ impl GuiState {
             stop_on_error: true,
             trigger: Some(crate::models::Trigger::Manual),
             actions: Vec::new(),
-            custom_icon_path: None,
+            custom_icon: None,
             auto_process_icon: false,
             conditions: Vec::new(),
             last_executed_at: None,

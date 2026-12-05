@@ -33,7 +33,10 @@ fn test_rule_clone_with_new_id() {
             title: "Alert".into(),
             message: "Starting".into(),
         }],
-        custom_icon_path: Some("C:\\game.exe".into()),
+        custom_icon: Some(RuleIcon {
+            png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0ibeeY/AAX/Ast5DvLLAAAAAElFTkSuQmCC".into(),
+            name: "game.exe".into(),
+        }),
         auto_process_icon: true,
         conditions: vec![],
         last_executed_at: None,
@@ -54,7 +57,7 @@ fn test_rule_clone_with_new_id() {
     assert_eq!(cloned.actions, original.actions);
     assert_eq!(cloned.execution_count, 0); // reset to 0
     assert!(cloned.quota_window_start.is_none()); // runtime anchor reset
-    assert_eq!(cloned.custom_icon_path, Some("C:\\game.exe".into()));
+    assert_eq!(cloned.custom_icon, original.custom_icon);
     assert!(cloned.auto_process_icon);
     assert!(cloned.stop_on_error);
 }
@@ -186,7 +189,7 @@ fn test_new_actions_and_conditions_serde() {
                 else_actions: vec![],
             },
         ],
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: true,
         conditions: vec![
             RuleConditionItem::new(RuleCondition::WindowFocused {
@@ -1314,6 +1317,34 @@ fn test_validate_rule_keys_rejects_typos() {
     assert!(rendered.contains("close_on_exit"), "{rendered}");
     assert!(rendered.contains("actions[0]"), "{rendered}");
     assert!(rendered.contains("tags[0]"), "{rendered}");
+}
+
+#[test]
+fn test_validate_rule_keys_checks_inline_icon_keys() {
+    let mut value = serde_json::json!({
+        "id": "icon_rule",
+        "name": "Icon Rule",
+        "actions": [{ "$action_type": "notification", "title": "t", "message": "m" }],
+        "custom_icon": { "png": "AAAA", "name": "game.exe" }
+    });
+    assert!(
+        validate_rule_keys(&value).is_ok(),
+        "{:?}",
+        validate_rule_keys(&value)
+    );
+
+    value["custom_icon"]["path"] = serde_json::json!("C:\\game.exe");
+    let errors = validate_rule_keys(&value).expect_err("a nested typo must be reported");
+    assert!(errors.iter().any(|error| error.key == "path"), "{errors:?}");
+
+    // The path field is gone with no migration: an old rule is rejected, not silently upgraded.
+    value["custom_icon"] = serde_json::json!({ "png": "AAAA" });
+    value["custom_icon_path"] = serde_json::json!("C:\\game.exe");
+    let errors = validate_rule_keys(&value).expect_err("the removed path field must be rejected");
+    assert!(
+        errors.iter().any(|error| error.key == "custom_icon_path"),
+        "{errors:?}"
+    );
 }
 
 #[test]

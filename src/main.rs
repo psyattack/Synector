@@ -13,6 +13,7 @@ pub mod i18n;
 mod ipc;
 pub mod logging;
 pub mod models;
+mod rule_icon;
 pub mod sharing;
 pub mod single_instance;
 pub mod shortcut;

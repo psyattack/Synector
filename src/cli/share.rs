@@ -15,7 +15,7 @@ use super::rules_io::{import_share_offline, read_input};
 use super::target::{current_config, daemon_took_over_after_snapshot, import_share_via_daemon};
 
 /// Prints a `SYN1:` share code for one rule (by id or name) or for every rule.
-pub(super) fn cmd_share(selector: Option<&str>, json_output: bool) -> i32 {
+pub(super) fn cmd_share(selector: Option<&str>, include_icons: bool, json_output: bool) -> i32 {
     let cfg = match current_config() {
         Ok((cfg, _)) => cfg,
         Err(err) => return fail_with(json_output, &err),
@@ -37,7 +37,12 @@ pub(super) fn cmd_share(selector: Option<&str>, json_output: bool) -> i32 {
     }
 
     let count = rules.len();
-    let (payload, warnings) = crate::sharing::build_payload(rules, &cfg.overlays, &cfg.macro_presets);
+    let (payload, warnings) = crate::sharing::build_payload_with(
+        rules,
+        &cfg.overlays,
+        &cfg.macro_presets,
+        crate::sharing::ShareExportOptions { include_icons },
+    );
     let warning_texts: Vec<String> = warnings
         .iter()
         .map(share_warning_text_cli)
@@ -71,7 +76,12 @@ pub(super) fn cmd_share(selector: Option<&str>, json_output: bool) -> i32 {
 }
 
 /// Exports all rules and the library entries they reference as a share package (or a code).
-pub(super) fn cmd_share_export(output: Option<&str>, code: bool, json_output: bool) -> i32 {
+pub(super) fn cmd_share_export(
+    output: Option<&str>,
+    code: bool,
+    include_icons: bool,
+    json_output: bool,
+) -> i32 {
     let (cfg, _) = match current_config() {
         Ok(value) => value,
         Err(err) => return fail_with(json_output, &err),
@@ -79,8 +89,12 @@ pub(super) fn cmd_share_export(output: Option<&str>, code: bool, json_output: bo
     if cfg.rules.is_empty() {
         return fail_with(json_output, "no rules configured to share");
     }
-    let (payload, warnings) =
-        crate::sharing::build_payload(cfg.rules.clone(), &cfg.overlays, &cfg.macro_presets);
+    let (payload, warnings) = crate::sharing::build_payload_with(
+        cfg.rules.clone(),
+        &cfg.overlays,
+        &cfg.macro_presets,
+        crate::sharing::ShareExportOptions { include_icons },
+    );
     let format = if code {
         ShareFileFormat::Code
     } else {
@@ -373,7 +387,7 @@ fn share_warning_text_cli(warning: &crate::sharing::ShareWarning) -> String {
         W::SensitiveScript => "contains scripts that run code when executed".to_string(),
         W::SensitiveAdminProcess => "starts processes with administrator rights".to_string(),
         W::SensitiveWebhook => "sends HTTP requests and may contain tokens".to_string(),
-        W::CustomIconDropped => "custom icon is not included".to_string(),
+        W::CustomIconDropped => "custom icons are not included (use --with-icons)".to_string(),
         W::OverlayAssetDropped => "overlay images and icons are not included".to_string(),
         W::MissingRule(id) => {
             format!("rule \"{id}\" is missing; overlay buttons that use it will not work")
@@ -407,9 +421,13 @@ mod tests {
             "ov".into()
         ))
         .contains("ov"));
+        assert!(
+            share_warning_text_cli(&crate::sharing::ShareWarning::OverlayAssetDropped)
+                .contains("overlay")
+        );
         assert_eq!(
             share_warning_text_cli(&crate::sharing::ShareWarning::CustomIconDropped),
-            "custom icon is not included"
+            "custom icons are not included (use --with-icons)"
         );
     }
 

@@ -373,10 +373,13 @@ impl GuiState {
                         loc.share_export_select_entries.to_string()
                     });
                 }
-                Ok(crate::sharing::build_payload(
+                Ok(crate::sharing::build_payload_with(
                     rules,
                     &modal.library_overlays,
                     &modal.library_presets,
+                    crate::sharing::ShareExportOptions {
+                        include_icons: modal.include_icons,
+                    },
                 ))
             }
             ShareExportScope::Library => {
@@ -631,6 +634,8 @@ pub(crate) struct ShareModalState {
     pub(crate) staged_import: Option<StagedShareImport>,
     pub(crate) import_error: Option<String>,
     pub(crate) enable_imported: bool,
+    /// Carry each exported rule's inline icon. Off by default: icons multiply the code size.
+    pub(crate) include_icons: bool,
     pub(crate) error: Option<String>,
     pub(crate) notice: Option<String>,
 }
@@ -654,6 +659,7 @@ impl ShareModalState {
             staged_import: None,
             import_error: None,
             enable_imported: false,
+            include_icons: false,
             error: None,
             notice: None,
         }
@@ -802,6 +808,52 @@ mod tests {
                 .is_some_and(|error| !error.is_empty()),
             "an unrecognized input must be reported"
         );
+    }
+
+    #[test]
+    fn test_share_dialog_icons_are_opt_in() {
+        let icon = crate::models::RuleIcon {
+            png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0ibeeY/AAX/Ast5DvLLAAAAAElFTkSuQmCC".into(),
+            name: "probe.ico".into(),
+        };
+        let rule = crate::models::Rule {
+            id: "icon_rule".into(),
+            name: "Icon rule".into(),
+            trigger: Some(crate::models::Trigger::Manual),
+            actions: vec![crate::models::Action::Notification {
+                title: "Icon rule".into(),
+                message: "tick".into(),
+            }],
+            custom_icon: Some(icon.clone()),
+            ..Default::default()
+        };
+        let mut state = GuiState::new();
+        state.open_share_modal();
+        {
+            let modal = state.share_modal.as_mut().expect("the dialog is open");
+            modal.rules = vec![rule];
+            modal.selected_rules = ["icon_rule".to_string()].into_iter().collect();
+            modal.scope = ShareExportScope::Rules;
+            modal.format = ShareFileFormat::PackageJson;
+            assert!(!modal.include_icons, "icons are off by default");
+        }
+
+        let (without, warnings) = state
+            .share_export_payload(ShareExportScope::Rules, ShareFileFormat::PackageJson)
+            .expect("a rules payload");
+        assert!(without.rules[0].custom_icon.is_none());
+        assert!(warnings.contains(&crate::sharing::ShareWarning::CustomIconDropped));
+
+        state
+            .share_modal
+            .as_mut()
+            .expect("the dialog is open")
+            .include_icons = true;
+        let (with, warnings) = state
+            .share_export_payload(ShareExportScope::Rules, ShareFileFormat::PackageJson)
+            .expect("a rules payload");
+        assert_eq!(with.rules[0].custom_icon.as_ref(), Some(&icon));
+        assert!(!warnings.contains(&crate::sharing::ShareWarning::CustomIconDropped));
     }
 
     #[test]

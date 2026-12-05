@@ -411,6 +411,12 @@ impl<T: Serialize> SectionSpec<T> {
 /// sections do, so a crash or a full disk never leaves the previous file truncated. Exports from
 /// the CLI and the GUI share this one writer.
 pub(crate) fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    write_bytes_atomic(path, text.as_bytes())
+}
+
+/// Byte-for-byte variant of [`write_text_atomic`], used for derived binary assets such as the
+/// `.ico` materialised for Windows shortcuts.
+pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
@@ -419,7 +425,7 @@ pub(crate) fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> 
     let tmp = PathBuf::from(tmp_name);
     {
         let mut file = fs::File::create(&tmp)?;
-        file.write_all(text.as_bytes())?;
+        file.write_all(bytes)?;
         file.sync_all()?;
     }
     // Antivirus and indexers can hold a fresh file open for a moment on Windows; a short retry

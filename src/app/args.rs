@@ -77,6 +77,7 @@ pub(crate) enum Argument {
     EnableImported,
     Presets,
     Code,
+    WithIcons,
 }
 
 /// One process spelling and who owns it.
@@ -340,6 +341,12 @@ pub(crate) const ARGS: &[ArgSpec] = &[
     ArgSpec {
         spelling: crate::arg_spellings::CODE,
         argument: Argument::Code,
+        claims: &[Surface::RuleCli],
+        arity: Arity::Switch,
+    },
+    ArgSpec {
+        spelling: crate::arg_spellings::WITH_ICONS,
+        argument: Argument::WithIcons,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },

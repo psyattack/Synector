@@ -83,8 +83,8 @@ pub(super) fn render_track_row(
                 ui.painter().rect_stroke(icon_rect, t.chip_corner(), t.hairline(), egui::StrokeKind::Inside);
 
                 let mut loaded_texture = false;
-                if let Some(path) = &rule.custom_icon_path {
-                    if let Some(tex) = icons.get_icon_from_path(ui.ctx(), path) {
+                if let Some(icon) = &rule.custom_icon {
+                    if let Some(tex) = icons.get_rule_icon(ui.ctx(), icon) {
                         let size = tex.size_vec2();
                         let max_dim = size.x.max(size.y).max(1.0);
                         let scale = 18.0 / max_dim;

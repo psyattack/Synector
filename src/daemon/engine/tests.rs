@@ -434,7 +434,7 @@ async fn test_schedule_trigger_interval() {
             message: "Tick".into(),
         }],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     });
@@ -481,7 +481,7 @@ async fn test_schedule_trigger_daily_with_seconds() {
             message: "Alarm".into(),
         }],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     });
@@ -527,7 +527,7 @@ async fn test_schedule_trigger_oneshot_with_seconds() {
             message: "Fired".into(),
         }],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     });
@@ -568,7 +568,7 @@ async fn test_schedule_trigger_interval_with_start_datetime() {
             message: "Tick".into(),
         }],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     });
@@ -616,7 +616,7 @@ async fn test_execute_shutdown_rules() {
             message: "Closing".into(),
         }],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     });
@@ -808,7 +808,7 @@ async fn test_rule_delay_does_not_block_engine() {
             },
         ],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     });
@@ -856,7 +856,7 @@ async fn test_concurrent_delays_do_not_block_each_other() {
             timeout_policy: crate::models::WaitTimeoutPolicy::Abort,
         }],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     };
@@ -875,7 +875,7 @@ async fn test_concurrent_delays_do_not_block_each_other() {
             timeout_policy: crate::models::WaitTimeoutPolicy::Abort,
         }],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     };
@@ -924,7 +924,7 @@ async fn test_rule_execution_tracking_concurrent_and_step() {
             },
         ],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     };
@@ -1105,7 +1105,7 @@ async fn test_overlay_rule_execution_tracking_and_stop() {
             },
         ],
         execution_count: 0,
-        custom_icon_path: None,
+        custom_icon: None,
         auto_process_icon: false,
         ..Default::default()
     };

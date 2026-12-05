@@ -144,6 +144,12 @@ fn render_export_tab(
         .collect();
     widgets::cells(ui, &mut modal.format, &format_options);
 
+    if modal.scope == ShareExportScope::Rules {
+        ui.add_space(4.0);
+        ui.checkbox(&mut modal.include_icons, loc.share_export_include_icons)
+            .on_hover_text(loc.share_export_include_icons_tip);
+    }
+
     ui.add_space(6.0);
     widgets::hrule(ui);
     match modal.scope {

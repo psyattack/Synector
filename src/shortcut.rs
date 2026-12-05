@@ -214,9 +214,11 @@ fn wide_buffer_to_string(buffer: &[u16]) -> String {
 }
 
 pub fn resolve_rule_icon_path(rule: &Rule, default_exe: &str) -> String {
-    if let Some(custom) = &rule.custom_icon_path {
-        if Path::new(custom).exists() {
-            return custom.clone();
+    // A Windows shortcut takes an icon *file*, so the inline PNG is materialised in the derived
+    // shortcut-icon cache. A rule without one still falls back to the process or action exe.
+    if let Some(icon) = &rule.custom_icon {
+        if let Some(path) = crate::rule_icon::shortcut_icon_file(icon) {
+            return path;
         }
     }
 
@@ -286,6 +288,21 @@ mod tests {
         };
         let icon = resolve_rule_icon_path(&rule, "C:\\Synector.exe");
         assert_eq!(icon, "C:\\Synector.exe");
+    }
+
+    #[test]
+    fn test_resolve_rule_icon_path_materialises_the_inline_icon() {
+        let rule = Rule {
+            name: "Test Rule".into(),
+            custom_icon: Some(crate::models::RuleIcon {
+                png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0ibeeY/AAX/Ast5DvLLAAAAAElFTkSuQmCC".into(),
+                name: "probe.ico".into(),
+            }),
+            ..Default::default()
+        };
+        let icon = resolve_rule_icon_path(&rule, "C:\\Synector.exe");
+        assert!(icon.ends_with(".ico"), "{icon}");
+        assert!(Path::new(&icon).exists(), "the shortcut icon must exist: {icon}");
     }
 
     #[test]

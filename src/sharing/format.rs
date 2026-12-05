@@ -87,7 +87,7 @@ pub enum ShareWarning {
     SensitiveAdminProcess,
     /// A rule performs an HTTP webhook request (headers/payload may contain secrets).
     SensitiveWebhook,
-    /// A sender-local custom icon path is not carried by the code.
+    /// A rule's custom icon was left out of the export.
     CustomIconDropped,
     /// Absolute image or button icon paths inside an overlay are sender-local and were dropped.
     OverlayAssetDropped,

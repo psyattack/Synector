@@ -408,13 +408,18 @@ content-equal entry is reused, duplicate rules are skipped, colliding rule ids g
 bundled overlay button and toggle targets are re-pointed at the final imported rule ids. A target
 that neither the code nor the local rules provide is reported as a warning.
 
-Sender-local data never travels: runtime counters are reset, and custom icon paths plus overlay image
-and button icon paths are dropped with a notice. A truncated or altered code fails the checksum
-instead of decoding to garbage, and the comparison accumulates every differing byte. Decoding is
-bounded (4 MiB of code, 8 MiB of decompressed payload, 500 rules, 500 overlays and 500 presets), so a
-hostile code cannot exhaust memory. Export compresses on a worker thread and copies the code to the
-clipboard or writes it to a chosen file; import is one daemon-owned `ImportShare` request that
-applies rules plus library entries and creates the rules disabled by default.
+Runtime counters never travel, and overlay image and button icon paths are sender-local, so they are
+dropped with a notice. A rule's custom icon is inline data (`custom_icon`, a base64 PNG capped at
+64×64 pixels and 12 KB), so a config copy and an exported rules file keep it; a share export drops
+it by default and carries it only when the caller sets `ShareExportOptions::include_icons`
+(`--with-icons` or the **Include rule icons** switch), because one icon multiplies the code size.
+`auto_process_icon` rewrites that inline icon from the triggered process and skips the write when
+the encoded pixels are unchanged. A truncated or altered code fails the checksum instead of decoding
+to garbage, and the comparison accumulates every differing byte. Decoding is bounded (4 MiB of code,
+8 MiB of decompressed payload, 500 rules, 500 overlays and 500 presets), so a hostile code cannot
+exhaust memory. Export compresses on a worker thread and copies the code to the clipboard or writes
+it to a chosen file; import is one daemon-owned `ImportShare` request that applies rules plus
+library entries and creates the rules disabled by default.
 
 `src/sharing/files.rs` is the one file layer behind the CLI and the share dialog: it renders the
 payload as raw rules JSON (the `--rules-export` shape), as package JSON or as a `SYN1:` code, builds

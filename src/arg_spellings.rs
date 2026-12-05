@@ -60,6 +60,7 @@ pub(crate) const DRY_RUN: &str = "--dry-run";
 pub(crate) const ENABLE_IMPORTED: &str = "--enable-imported";
 pub(crate) const PRESETS: &str = "--presets";
 pub(crate) const CODE: &str = "--code";
+pub(crate) const WITH_ICONS: &str = "--with-icons";
 
 /// Every spelling this module declares, in one place, for the uniqueness gate.
 #[cfg(test)]
@@ -70,7 +71,7 @@ const ALL: &[&str] = &[
     RULES_REFERENCE, RULES_TEMPLATE, RULES_VALIDATE, RULES_APPLY, RULES_SYNC, RULES_DELETE,
     RULES_ENABLE, RULES_DISABLE, RULES_RESET, RULES_LIST, RULES_EXPORT, RULES_SHARE,
     RULES_IMPORT_SHARE, SHARE_EXPORT, LIBRARY_EXPORT, JSON, DRY_RUN, ENABLE_IMPORTED, PRESETS,
-    CODE,
+    CODE, WITH_ICONS,
 ];
 
 #[cfg(test)]

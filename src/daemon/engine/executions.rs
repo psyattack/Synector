@@ -752,16 +752,32 @@ impl DaemonEngine {
                     }
                 }
                 ActionCompletionEvent::SetRuleCustomIcon { rule_id, icon_path } => {
+                    let Ok(icon) = crate::rule_icon::capture_from_path(std::path::Path::new(&icon_path)) else {
+                        self.log(
+                            "DEBUG",
+                            "RULE",
+                            &format!("Rule '{rule_id}': the process icon is unavailable"),
+                        );
+                        continue;
+                    };
                     let mut updated_name = None;
-                    if let Some(r) = self.config.rules.iter_mut().find(|r| r.id == rule_id) {
-                        if r.custom_icon_path.is_none() {
-                            r.custom_icon_path = Some(icon_path.clone());
-                            updated_name = Some(r.name.clone());
+                    if let Some(rule) = self.config.rules.iter_mut().find(|rule| rule.id == rule_id) {
+                        // Identical pixels are not a change: persisting rules.json and waking
+                        // the GUI for an unchanged process icon serves nobody.
+                        if rule.custom_icon.as_ref().map(|current| current.png.as_str())
+                            != Some(icon.png.as_str())
+                        {
+                            rule.custom_icon = Some(icon);
+                            updated_name = Some(rule.name.clone());
                         }
                     }
                     if let Some(name) = updated_name {
                         self.persist_rules();
-                        self.log("INFO", "RULE", &format!("Set custom icon for rule '{}' from process: {}", name, icon_path));
+                        self.log(
+                            "INFO",
+                            "RULE",
+                            &format!("Updated the icon of rule '{name}' from its process"),
+                        );
                     }
                 }
                 ActionCompletionEvent::RunOutcome { outcome } => {

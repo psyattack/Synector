@@ -25,7 +25,7 @@ mod import;
 mod payload;
 
 pub use decode::decode_and_decompress;
-pub use encode::{build_payload, compress_and_encode};
+pub use encode::{build_payload, build_payload_with, compress_and_encode, ShareExportOptions};
 pub use files::{
     detect_and_parse, library_payload, render as render_share_file, ParsedShare, ShareFileFormat,
 };

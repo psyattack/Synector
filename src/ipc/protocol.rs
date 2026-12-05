@@ -179,7 +179,10 @@ mod tests {
             cooldown_seconds: 0.0,
             trigger: None,
             actions: vec![],
-            custom_icon_path: Some("C:\\test.ico".into()),
+            custom_icon: Some(crate::models::RuleIcon {
+                png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0ibeeY/AAX/Ast5DvLLAAAAAElFTkSuQmCC".into(),
+                name: "test.ico".into(),
+            }),
             auto_process_icon: true,
             ..Default::default()
         }]);

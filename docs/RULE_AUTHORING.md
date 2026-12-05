@@ -39,6 +39,10 @@ Flags:
 - `--enable-imported` makes `--rules-import-share` enable the imported rules. Without it, imported
   rules are created disabled.
 - `--code` makes `--share-export` and `--library-export` write a `SYN1:` code instead of package JSON.
+- `--with-icons` makes `--rules-share` and `--share-export` carry each rule's inline icon. Share
+  exports drop icons by default: an icon is cosmetic and a 48×48 PNG adds several kilobytes even
+  after Brotli, so a code can grow by an order of magnitude. `--rules-export` and the config
+  directory keep icons either way.
 - `--presets <id,id,...>` limits `--library-export` to the named overlay and macro preset ids; an
   unknown id is an error, and without the flag the whole library is exported.
 - A path of `-` reads the rule file or share code from stdin.
@@ -75,6 +79,17 @@ Runtime state is not part of the file format: the daemon keeps `execution_count`
 `last_executed_at` and the custom quota window anchor in `runtime.json`, writes those fields zeroed
 in `rules.json`, and preserves the live values when an existing rule is updated. Counters included
 in a rule file are therefore ignored.
+
+`custom_icon` is the optional rule icon, stored inline as
+`{"png": "<base64 PNG>", "name": "game.ico"}` so a rule file, an exported rules file and a copied
+config directory carry the icon with the rule. `png` must be a PNG of at most 64×64 pixels and
+12 KB decoded; `name` is the display name shown by the Rule Builder and is never a path. Share
+codes and packages leave the icon out unless the export opts in (`--with-icons`, the **Include rule
+icons** switch in the share dialog), because an icon multiplies the code size. There is no path
+field: a rule that still carries the removed `custom_icon_path` is rejected like any other removed
+key and the icon has to be picked again. With `auto_process_icon` the daemon captures the icon of
+the triggered process and rewrites `custom_icon` when the pixels change, so a rule keeps up with
+application updates; picking an icon manually turns that toggle off in the Rule Builder.
 
 Keys are checked against the model before deserialization. An unknown key — a typo such as
 `max_execution`, or a field removed from the format — is reported with its JSON path:
@@ -344,6 +359,8 @@ Invoke-RestMethod http://127.0.0.1:48123/api/v1/trigger/backup
   rule file);
 - at least one action is required: an empty `actions` array is rejected because every runtime path
   skips a rule with nothing to run;
+- `custom_icon.png` must be a base64 PNG of at most 64×64 pixels and 12 KB decoded, and its nested
+  keys are `png` and `name` only;
 - an infinite macro requires a global-hotkey trigger.
 
 Non-blocking warnings cover rules that are valid but likely not what the author intended: no trigger,
@@ -412,15 +429,16 @@ reset commands return a small object with `ok` plus the affected rule ids, count
 
 `--rules-share [<id>]` prints one compact `SYN1:` code. With no selector it exports every configured
 rule; with an id or rule name it exports that rule only. The code bundles the macro presets and
-overlays the exported rules reference, resets sender-local runtime counters and drops custom icon,
-overlay image and button icon paths (with a warning). `--json` returns
+overlays the exported rules reference, resets sender-local runtime counters, drops overlay image and
+button icon paths, and by default leaves rule icons out as well — add `--with-icons` to carry them.
+Both omissions are reported as warnings. `--json` returns
 `{"ok": true, "rules": N, "bytes": N, "code": "SYN1:...", "warnings": [...]}`.
 
 `--share-export [<file>]` writes the same package as pretty JSON (rules plus the library entries
 they reference) and `--library-export [<file>]` writes a library-only package, either with the whole
 library or with `--presets <id,id,...>`; both accept `--code` to write the compact `SYN1:` text
-instead. With a file they print a one-line summary (or a JSON envelope with `--json`); without one
-they print the exchange content to stdout.
+instead, and `--share-export` accepts `--with-icons`. With a file they print a one-line summary (or
+a JSON envelope with `--json`); without one they print the exchange content to stdout.
 
 `--rules-import-share <code|file|->` decodes a code from the argument, a file or stdin, verifies its
 SHA-256 checksum and bounded payload, and imports the rules plus the library entries they need. A

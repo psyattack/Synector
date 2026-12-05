@@ -107,7 +107,7 @@ mod tests {
     fn test_build_payload_strips_overlay_asset_paths() {
         let library_overlay = asset_overlay("overlay_assets");
         let mut rule = sample_rule("asset_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![Action::Overlay {
             overlay_id: "overlay_assets".into(),
             custom_overlay: None,
@@ -146,7 +146,7 @@ mod tests {
 
         // An overlay embedded directly in the rule is stripped too.
         let mut embedded_rule = sample_rule("embedded_asset_rule");
-        embedded_rule.custom_icon_path = None;
+        embedded_rule.custom_icon = None;
         embedded_rule.actions = vec![Action::Overlay {
             overlay_id: "embedded_overlay".into(),
             custom_overlay: Some(Box::new(asset_overlay("embedded_overlay"))),
@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn test_prepare_import_strips_overlay_asset_paths() {
         let mut rule = sample_rule("incoming_asset_rule");
-        rule.custom_icon_path = None;
+        rule.custom_icon = None;
         rule.actions = vec![Action::Overlay {
             overlay_id: "incoming_assets".into(),
             custom_overlay: None,

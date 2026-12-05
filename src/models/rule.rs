@@ -46,6 +46,18 @@ impl RuleTag {
     }
 }
 
+/// An icon stored inside the rule, so the rule travels as one document: a small PNG encoded as
+/// base64 plus the source file name for the inspector tooltip. The source path is not kept.
+#[derive(schemars::JsonSchema, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RuleIcon {
+    /// Base64 PNG. The shared validator caps it at [`super::MAX_RULE_ICON_DIMENSION`] pixels
+    /// square and [`super::MAX_RULE_ICON_PNG_BYTES`] decoded bytes.
+    pub png: String,
+    /// File name shown in the inspector; never a path.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+}
+
 #[derive(schemars::JsonSchema, Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Rule {
     pub id: String,
@@ -74,7 +86,7 @@ pub struct Rule {
     #[schemars(length(min = 1))]
     pub actions: Vec<Action>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub custom_icon_path: Option<String>,
+    pub custom_icon: Option<RuleIcon>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub auto_process_icon: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,7 +113,7 @@ impl Default for Rule {
             trigger: Some(Trigger::Manual),
             conditions: Vec::new(),
             actions: Vec::new(),
-            custom_icon_path: None,
+            custom_icon: None,
             auto_process_icon: false,
             last_executed_at: None,
             quota_window_start: None,
@@ -149,7 +161,6 @@ impl Rule {
         cloned.is_enabled = false;
         cloned.clear_quota_runtime();
         cloned.stop_on_error = self.stop_on_error;
-        cloned.custom_icon_path = self.custom_icon_path.clone();
         cloned.auto_process_icon = self.auto_process_icon;
 
         // Ensure cloned overlay actions get their own fresh unique IDs so they don't collide with original rule

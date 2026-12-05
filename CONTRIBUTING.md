@@ -85,6 +85,7 @@ cargo run -- --status        # print daemon status over IPC and exit
 | Share codes | `src/sharing/` (facade `src/sharing.rs`; stages `format`, `payload`, `encode`, `decode`, `import`, `assets`, `files` — the last one is the exchange-file layer shared by the CLI and the GUI) |
 | Clipboard access | `src/clipboard.rs` (`copy_text_to_clipboard`, `read_text`) |
 | Desktop shortcut generation | `src/shortcut.rs` (`.lnk` for direct rule launch; a same-named foreign shortcut is never overwritten) |
+| Rule icon capture and codec | `src/rule_icon.rs` (file/process capture, inline PNG decoding, the derived shortcut `.ico`) |
 | Autostart registration | `src/autorun.rs` |
 | Updates and self-replacement | `src/updater/` (facade `src/updater.rs`) |
 | Logging | `src/logging.rs` |

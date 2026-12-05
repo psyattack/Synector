@@ -32,6 +32,8 @@ pub const USAGE: &str = r#"Synector - rule authoring from the command line
   --enable-imported           With --rules-import-share: enable the imported rules (default: disabled)
   --presets <id,id,...>       With --library-export: export only these overlay/macro preset ids
   --code                      With --share-export or --library-export: write a SYN1: code
+  --with-icons                With --rules-share or --share-export: include each rule's icon
+                              (share exports drop icons by default because they inflate the code)
   --help                      Print this help
 
 A rule file is one rule object, an array of rules, or {"rules": [...]}. Every rule
@@ -57,6 +59,7 @@ const MODIFIER_FLAGS: &[&str] = &[
     flags::DRY_RUN,
     flags::ENABLE_IMPORTED,
     flags::CODE,
+    flags::WITH_ICONS,
 ];
 
 /// Modifier flags that take a value.
@@ -170,6 +173,8 @@ pub(super) struct Invocation {
     pub(super) value: Option<String>,
     /// The `--presets` list, when the invocation carries one.
     pub(super) presets: Option<String>,
+    /// `--with-icons`: carry rule icons in the share code or package.
+    pub(super) include_icons: bool,
 }
 
 /// True when argv contains a `--rules*` spelling that matches no command while no known flag is
@@ -294,11 +299,22 @@ pub(super) fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             flags::LIBRARY_EXPORT
         ));
     }
+    if has_flag(args, flags::WITH_ICONS)
+        && !matches!(command, Command::Share | Command::ShareExport)
+    {
+        return Err(format!(
+            "{} is only valid with {} or {}",
+            flags::WITH_ICONS,
+            flags::RULES_SHARE,
+            flags::SHARE_EXPORT
+        ));
+    }
 
     Ok(Invocation {
         command,
         value,
         presets,
+        include_icons: has_flag(args, flags::WITH_ICONS),
     })
 }
 
@@ -410,6 +426,24 @@ mod tests {
         ])));
         assert!(!has_unresolved_rule_command(&cli_args(&["--json"])));
         assert!(!has_unresolved_rule_command(&cli_args(&[])));
+    }
+
+    #[test]
+    fn test_with_icons_is_a_share_modifier() {
+        let invocation =
+            parse_invocation(&cli_args(&["--rules-share", "--with-icons"])).expect("valid");
+        assert!(invocation.include_icons);
+        let plain = parse_invocation(&cli_args(&["--rules-share"])).expect("valid");
+        assert!(!plain.include_icons);
+
+        let message = parse_invocation(&cli_args(&[
+            "--rules-apply",
+            "rules.json",
+            "--with-icons",
+        ]))
+        .expect_err("--with-icons does not apply to apply");
+        assert!(message.contains("--with-icons"), "{message}");
+        assert!(message.contains("--rules-share"), "{message}");
     }
 
     #[test]
@@ -541,6 +575,8 @@ mod tests {
   --enable-imported           With --rules-import-share: enable the imported rules (default: disabled)
   --presets <id,id,...>       With --library-export: export only these overlay/macro preset ids
   --code                      With --share-export or --library-export: write a SYN1: code
+  --with-icons                With --rules-share or --share-export: include each rule's icon
+                              (share exports drop icons by default because they inflate the code)
   --help                      Print this help
 
 A rule file is one rule object, an array of rules, or {"rules": [...]}. Every rule
