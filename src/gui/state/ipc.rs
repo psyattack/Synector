@@ -55,6 +55,7 @@ pub(super) enum IpcJobKind {
     StopRuleExecution { rule_id: String },
     ImportShare,
     SetAutorun { enabled: bool },
+    SetRulesPaused { paused: bool },
     StartUpdate,
     KillProcess { pid: u32, name: String },
     /// Result of an inline step test; stored in egui temp data under the view's own id.
@@ -87,6 +88,7 @@ impl IpcJobKind {
             Self::StopRuleExecution { rule_id } => format!("StopRuleExecution '{rule_id}'"),
             Self::ImportShare => "ImportShare".into(),
             Self::SetAutorun { enabled } => format!("SetAutorun ({enabled})"),
+            Self::SetRulesPaused { paused } => format!("SetRulesPaused ({paused})"),
             Self::StartUpdate => "StartUpdate".into(),
             Self::KillProcess { pid, .. } => format!("KillProcess #{pid}"),
             Self::TestStep { test_id, .. } => format!("TestStep #{test_id}"),
@@ -515,6 +517,15 @@ impl GuiState {
         self.enqueue_ipc(IpcJobKind::SetAutorun { enabled: enable }, IpcRequest::SetAutorun(enable), None);
     }
 
+    /// Pauses or resumes trigger-driven rule execution; manual test runs keep working.
+    pub fn set_rules_paused(&mut self, paused: bool) {
+        self.enqueue_ipc(
+            IpcJobKind::SetRulesPaused { paused },
+            IpcRequest::SetRulesPaused(paused),
+            None,
+        );
+    }
+
     pub(super) fn apply_ipc_result(&mut self, job: IpcJobResult) {
         let IpcJobResult { kind, result } = job;
         match &kind {
@@ -597,6 +608,9 @@ impl GuiState {
             IpcJobKind::TestRunRule { rule_id } => self.apply_test_run_result(rule_id, result),
             IpcJobKind::ImportShare => self.apply_import_result(result),
             IpcJobKind::SetAutorun { enabled } => self.apply_autorun_result(*enabled, result),
+            IpcJobKind::SetRulesPaused { paused } => {
+                self.apply_rules_paused_result(*paused, result)
+            }
             IpcJobKind::StartUpdate => self.apply_start_update_result(result),
             IpcJobKind::KillProcess { pid, name } => self.apply_kill_process_result(*pid, name, result),
             IpcJobKind::TestStep {
@@ -633,6 +647,30 @@ impl GuiState {
                 crate::logging::warn(
                     "GUI",
                     &format!("SetAutorun was not applied: {}", failure.diagnostic()),
+                );
+                self.set_toast(self.mutation_failure_toast(&failure));
+            }
+        }
+        self.daemon_sync.force();
+    }
+
+    fn apply_rules_paused_result(&mut self, paused: bool, result: Result<IpcResponse, String>) {
+        match Self::mutation_failure(result) {
+            None => {
+                let msg = if paused {
+                    self.loc().toast_rules_paused
+                } else {
+                    self.loc().toast_rules_resumed
+                };
+                self.set_toast(msg);
+            }
+            Some(failure) => {
+                crate::logging::warn(
+                    "GUI",
+                    &format!(
+                        "SetRulesPaused was not applied: {}",
+                        failure.diagnostic()
+                    ),
                 );
                 self.set_toast(self.mutation_failure_toast(&failure));
             }

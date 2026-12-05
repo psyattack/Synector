@@ -289,7 +289,7 @@ impl GuiState {
     /// Opens the share dialog with the current rules and library snapshotted and everything
     /// selected.
     pub fn open_share_modal(&mut self) {
-        let (rules, overlays, presets) = self.share_baseline();
+        let (rules, overlays, presets) = self.rules_and_library_snapshot();
         self.share_modal = Some(ShareModalState::new(rules, overlays, presets));
         self.share_modal_open = true;
     }
@@ -326,9 +326,11 @@ impl GuiState {
         }
     }
 
-    /// The rules and library the dialog's preview resolves against: the daemon snapshot when it is
-    /// reachable, the on-disk sections otherwise.
-    fn share_baseline(&self) -> (Vec<Rule>, Vec<OverlayDefinition>, Vec<MacroPreset>) {
+    /// The rules and library the dialogs (share and manage) resolve against: the daemon snapshot
+    /// when it is reachable, the on-disk sections otherwise.
+    pub(super) fn rules_and_library_snapshot(
+        &self,
+    ) -> (Vec<Rule>, Vec<OverlayDefinition>, Vec<MacroPreset>) {
         match &self.daemon_state {
             Some(state) => (
                 state.config.rules.clone(),
@@ -513,7 +515,7 @@ impl GuiState {
 
     /// Parses exchange text into a preview; nothing is applied until the user confirms.
     pub fn stage_share_import_text(&mut self, text: &str) {
-        let (rules, overlays, presets) = self.share_baseline();
+        let (rules, overlays, presets) = self.rules_and_library_snapshot();
         let staged = (|| -> Result<StagedShareImport, String> {
             let parsed = crate::sharing::detect_and_parse(text).map_err(|error| {
                 format!(

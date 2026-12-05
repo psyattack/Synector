@@ -13,6 +13,68 @@ use super::*;
 use chrono::{Datelike, Timelike};
 
 #[tokio::test]
+async fn test_global_pause_skips_trigger_runs_but_not_user_runs() {
+    let mut config = AppConfig::default();
+    let rule = Rule {
+        id: "paused_rule".into(),
+        name: "Paused rule".into(),
+        trigger: Some(Trigger::GlobalHotkey {
+            key_combination: "Ctrl+Shift+F10".into(),
+            hold_mode: false,
+            repeat_while_held: false,
+        }),
+        actions: vec![Action::Wait {
+            mode: Default::default(),
+            seconds: 0.0,
+            condition: None,
+            timeout_sec: 1.0,
+            timeout_policy: Default::default(),
+        }],
+        ..Default::default()
+    };
+    config.rules.push(rule.clone());
+    let mut engine = DaemonEngine::new(config);
+
+    engine.rules_paused = true;
+    assert!(
+        StateProjector::new(&engine).project().rules_paused,
+        "the GUI must see the pause in the state snapshot"
+    );
+    let triggered = engine
+        .trigger(&rule, ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new())
+        .await;
+    assert!(triggered.is_none(), "a paused engine must skip trigger runs");
+    assert!(
+        engine.logs.iter().any(|log| log.message.contains("all rules are paused")),
+        "the skip must be explained in the log"
+    );
+
+    // A user-invoked run still executes while everything trigger-driven is paused, and a rule
+    // call issued by it stays part of that run.
+    let manual = engine
+        .trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
+        .await;
+    if let Some(handle) = manual {
+        let _ = handle.await;
+    }
+    let called = engine
+        .trigger(&rule, ExecutionOrigin::RuleInvocation, "Rule Call", 0, HashMap::new())
+        .await;
+    if let Some(handle) = called {
+        let _ = handle.await;
+    }
+
+    engine.rules_paused = false;
+    let resumed = engine
+        .trigger(&rule, ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new())
+        .await;
+    if let Some(handle) = resumed {
+        let _ = handle.await;
+    }
+    engine.drain_action_events();
+}
+
+#[tokio::test]
 async fn test_owned_overlay_lifecycle() {
     let mut config = AppConfig::default();
     let overlay_id = "companion_overlay_hud".to_string();

@@ -1113,6 +1113,7 @@ mod tests {
         let mut state = GuiState::new();
         state.daemon_state = Some(crate::ipc::DaemonState {
             autorun_enabled: true,
+            rules_paused: false,
             uptime_secs: 100,
             daemon_memory_bytes: 1000,
             active_rules_count: 0,

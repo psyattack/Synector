@@ -149,6 +149,16 @@ impl ExecutionOrigin {
     pub(super) fn is_user_invoked(self) -> bool {
         matches!(self, Self::Manual | Self::Test)
     }
+
+    /// True for runs an external trigger started. The global pause silences exactly these; a rule
+    /// call stays part of the run that issued it (which is user-invoked while everything automatic
+    /// is paused).
+    pub(super) fn is_trigger_driven(self) -> bool {
+        matches!(
+            self,
+            Self::Schedule | Self::SystemEvent | Self::Webhook | Self::Hotkey | Self::Process
+        )
+    }
 }
 
 /// Outcome of a rule-to-rule call request.

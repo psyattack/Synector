@@ -10,6 +10,7 @@ mod analytics;
 mod drafts;
 mod filter;
 mod ipc;
+mod manage;
 pub(crate) mod library_write;
 mod modals;
 mod overlay_studio;
@@ -37,6 +38,7 @@ pub use self::modals::{
     RuleSortMode, TriggerCatalogState,
 };
 pub(crate) use self::drafts::PendingRuleDelete;
+pub(crate) use self::manage::ManageModalState;
 pub(crate) use self::share::{
     ShareExportScope, ShareExportTarget, ShareModalState, ShareTab, StagedShareImport,
 };
@@ -105,6 +107,10 @@ pub struct GuiState {
     pub(crate) share_modal: Option<ShareModalState>,
     /// Whether the share dialog is open or still closing its animation.
     pub(crate) share_modal_open: bool,
+    /// The manage dialog; `None` when it is closed.
+    pub(crate) manage_modal: Option<ManageModalState>,
+    /// Whether the manage dialog is open or still closing its animation.
+    pub(crate) manage_modal_open: bool,
     /// The header global search results panel. It is shown while the header field holds a query
     /// and is open; applying a result closes it or opens the target surface.
     pub(crate) search_overlay_open: bool,
@@ -211,6 +217,8 @@ impl GuiState {
             show_settings_modal: false,
             share_modal: None,
             share_modal_open: false,
+            manage_modal: None,
+            manage_modal_open: false,
             search_overlay_open: false,
             analytics: None,
             analytics_log_level: Default::default(),

@@ -111,8 +111,9 @@ a `Frame` carries a literal corner radius instead of a skin helper.
 The main window has no navigation tabs: the rules list is the only page, and the header owns the one
 rules search field, centered between the wordmark and the window caption buttons. Every other search
 field reuses the same outlined chrome, with widths and heights per call site. The analytics and
-settings surfaces are dialogs opened from two glyph buttons right of the field; opening one joins
-`GuiState::is_modal_open()` and surrenders the search focus.
+settings surfaces are dialogs opened from two glyph buttons right of the field; the rules-list
+toolbar opens the share and manage dialogs. Every dialog joins `GuiState::is_modal_open()` on open,
+surrenders the search focus and uses the shared `Modal` open/close transition.
 
 Typing a query opens the global search overlay instead of a plain dropdown: a scrim `Area` covers
 everything below the header while a results panel groups matches by the surface that can consume
@@ -265,6 +266,11 @@ sharing, validation and the GUI.
 - **Runtime counters:** `execution_count`, `last_executed_at` and the quota window anchor live in
   `runtime.json`, are zeroed in `rules.json`, and are preserved across ordinary rule updates; a
   changed `quota_period` or a newly enabled limit starts a fresh counter.
+- **Global pause:** `IpcRequest::SetRulesPaused` flips a runtime-only `DaemonEngine::rules_paused`
+  mirrored as `DaemonState::rules_paused`. While it is set, `trigger` skips the trigger-driven
+  origins (schedule, system event, webhook, hotkey, process) with a log line; manual/test runs and
+  the rule calls they issue still execute. It is not persisted, so a daemon restart resumes
+  trigger-driven execution.
 
 Pipelines support waits, inline checks and branching: `Action::Wait` delays by timer or by a system
 condition with a timeout and an abort-or-continue policy; `Action::Check` halts the remaining steps

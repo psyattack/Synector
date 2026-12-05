@@ -25,6 +25,7 @@ use views::overlay_modal::{render_overlay_modal, render_overlay_presets_modal};
 use views::process_picker_modal::render_process_picker_modal;
 use views::rules_view::render_rules_view;
 use views::script_modal::render_script_editor_canvas;
+use views::manage_modal::render_manage_modal;
 use views::settings_modal::render_settings_modal;
 use views::share_modal::render_share_modal;
 use views::toast::render_toasts;
@@ -343,6 +344,7 @@ impl App for SynectorApp {
         // 8.3. Header dialogs: the analytics dashboard and the settings page
         render_settings_modal(&ctx, &mut self.state);
         render_share_modal(&ctx, &mut self.state);
+        render_manage_modal(&ctx, &mut self.state);
         render_analytics_modal(&ctx, &mut self.state);
 
         // 9. Centered Changelog & Release Notes Modal

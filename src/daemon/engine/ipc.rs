@@ -175,6 +175,20 @@ impl DaemonEngine {
                 IpcResponse::Ok
             }
 
+            IpcRequest::SetRulesPaused(paused) => {
+                self.rules_paused = paused;
+                self.log(
+                    "INFO",
+                    "RULE",
+                    if paused {
+                        "All rules paused"
+                    } else {
+                        "Rules resumed"
+                    },
+                );
+                IpcResponse::Ok
+            }
+
             IpcRequest::SetAutorun(enable) => {
                 match crate::autorun::set_autorun(crate::autorun::APP_NAME, enable) {
                     Ok(()) => {

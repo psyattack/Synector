@@ -153,14 +153,14 @@ fn render_export_tab(
                 .iter()
                 .map(|rule| (rule.id.as_str(), rule.name.as_str()))
                 .collect();
-            render_selected_list(
+            widgets::checkbox_list(
                 ui,
                 loc.share_scope_rules,
                 loc.toast_copy_all_empty,
-                loc,
-                t,
                 &rows,
                 &mut modal.selected_rules,
+                loc.share_library_select_all,
+                loc.share_library_clear,
             );
         }
         ShareExportScope::Library => {
@@ -172,14 +172,14 @@ fn render_export_tab(
                     .iter()
                     .map(|overlay| (overlay.id.as_str(), overlay.name.as_str()))
                     .collect();
-                render_selected_list(
+                widgets::checkbox_list(
                     ui,
                     loc.share_library_overlays,
                     loc.share_library_empty,
-                    loc,
-                    t,
                     &overlay_rows,
                     &mut modal.selected_overlays,
+                    loc.share_library_select_all,
+                    loc.share_library_clear,
                 );
                 ui.add_space(4.0);
                 let preset_rows: Vec<(&str, &str)> = modal
@@ -187,14 +187,14 @@ fn render_export_tab(
                     .iter()
                     .map(|preset| (preset.id.as_str(), preset.name.as_str()))
                     .collect();
-                render_selected_list(
+                widgets::checkbox_list(
                     ui,
                     loc.share_library_presets,
                     loc.share_library_empty,
-                    loc,
-                    t,
                     &preset_rows,
                     &mut modal.selected_presets,
+                    loc.share_library_select_all,
+                    loc.share_library_clear,
                 );
             }
         }
@@ -230,53 +230,6 @@ fn render_export_tab(
         ui.label(egui::RichText::new(notice).size(11.0).color(t.good));
     }
 }
-
-/// A heading, select-all/clear controls and the full checkbox list: the rule list and the two
-/// library lists are the same widget with a different row source. The list has no height limit of
-/// its own — the dialog page scrolls.
-fn render_selected_list(
-    ui: &mut egui::Ui,
-    heading: &str,
-    empty: &str,
-    loc: &'static Strings,
-    t: &Tokens,
-    rows: &[(&str, &str)],
-    selected: &mut std::collections::BTreeSet<String>,
-) {
-    if rows.is_empty() {
-        widgets::hud(ui, heading, t.muted);
-        widgets::hud(ui, empty, t.faint);
-        return;
-    }
-
-    ui.horizontal(|ui| {
-        widgets::hud(ui, heading, t.muted);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::compact_button(ui, loc.share_library_clear, Kind::Secondary, 22.0).clicked() {
-                selected.clear();
-            }
-            if widgets::compact_button(ui, loc.share_library_select_all, Kind::Secondary, 22.0)
-                .clicked()
-            {
-                *selected = rows.iter().map(|(id, _)| (*id).to_string()).collect();
-            }
-        });
-    });
-    // The compact checkbox keeps each row at the desktop line height instead of the skin's full
-    // control height; the row gap is tightened as well.
-    let previous_row_gap = ui.spacing().item_spacing.y;
-    ui.spacing_mut().item_spacing.y = 2.0;
-    for (id, name) in rows {
-        let mut on = selected.contains(*id);
-        if widgets::checkbox(ui, &mut on, *name).changed() {
-            if on {
-                selected.insert((*id).to_string());
-            } else {
-                selected.remove(*id);
-            }
-        }
-    }
-    ui.spacing_mut().item_spacing.y = previous_row_gap;}
 
 fn render_import_tab(
     ui: &mut egui::Ui,

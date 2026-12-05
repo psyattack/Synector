@@ -35,6 +35,9 @@ pub enum IpcRequest {
     GetProcesses,
     KillProcess { pid: u32, force: bool },
     SetAutorun(bool),
+    /// Global execution pause: while set, trigger-driven runs are skipped and only user-invoked
+    /// runs (manual/test) still execute. The pause is runtime-only and does not persist.
+    SetRulesPaused(bool),
     UpdateWindowState(crate::config::WindowState),
     ShutdownDaemon,
     ImportRules(Vec<Rule>),
@@ -97,6 +100,8 @@ pub struct ActiveRuleExecutionState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DaemonState {
     pub autorun_enabled: bool,
+    #[serde(default)]
+    pub rules_paused: bool,
     pub uptime_secs: u64,
     pub daemon_memory_bytes: u64,
     pub active_rules_count: usize,
@@ -359,6 +364,7 @@ mod tests {
             update_status: Some("75%".to_string()),
             pending_open_update_modal: true,
             pending_auto_start_update: true,
+            rules_paused: false,
         };
 
         let state_json = serde_json::to_string(&state).unwrap();

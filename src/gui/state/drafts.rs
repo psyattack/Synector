@@ -717,6 +717,7 @@ mod tests {
         };
         state.daemon_state = Some(DaemonState {
             autorun_enabled: false,
+            rules_paused: false,
             uptime_secs: 0,
             daemon_memory_bytes: 0,
             active_rules_count: 0,

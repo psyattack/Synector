@@ -467,6 +467,7 @@ impl GuiState {
             || self.show_analytics_modal
             || self.show_settings_modal
             || self.share_modal_open
+            || self.manage_modal_open
             || self.delete_confirm_open
             || self.macro_editor.is_some()
             || self.overlay_studio.is_some()

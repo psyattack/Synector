@@ -562,6 +562,7 @@ mod tests {
         state.language = crate::i18n::Language::English;
         state.daemon_state = Some(crate::ipc::DaemonState {
             autorun_enabled: true,
+            rules_paused: false,
             uptime_secs: 0,
             daemon_memory_bytes: 0,
             active_rules_count: 0,

@@ -43,6 +43,7 @@ impl<'a> StateProjector<'a> {
 
         DaemonState {
             autorun_enabled: crate::autorun::is_autorun_enabled(crate::autorun::APP_NAME),
+            rules_paused: self.engine.rules_paused,
             uptime_secs: self.engine.start_time.elapsed().as_secs(),
             daemon_memory_bytes: crate::daemon::telemetry::daemon_memory_bytes(),
             active_rules_count: active_rules,

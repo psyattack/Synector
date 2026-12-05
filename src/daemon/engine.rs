@@ -37,6 +37,9 @@ pub(crate) use pipeline::{run_step_loop, PipelineObserver};
 
 pub struct DaemonEngine {
     pub config: AppConfig,
+    /// Global execution pause: trigger-driven runs are skipped while set, user-invoked runs are
+    /// not. Runtime-only: a daemon restart resumes rules.
+    rules_paused: bool,
     start_time: Instant,
     logs: Vec<LogItem>,
     watcher: ProcessWatcher,
@@ -100,6 +103,7 @@ impl DaemonEngine {
         let live_rules = std::sync::Arc::new(std::sync::RwLock::new(config.rules.clone()));
         Self {
             config,
+            rules_paused: false,
             start_time: Instant::now(),
             logs: Vec::new(),
             watcher: ProcessWatcher::new(),

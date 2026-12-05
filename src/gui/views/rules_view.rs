@@ -166,6 +166,13 @@ pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
                 if widgets::button(ui, loc.rules_btn_share, Kind::Secondary, 0.0).clicked() {
                     state.open_share_modal();
                 }
+
+                ui.add_space(4.0);
+
+                // Manage dialog: global pause and bulk deletion of rules and presets.
+                if widgets::button(ui, loc.rules_btn_manage, Kind::Secondary, 0.0).clicked() {
+                    state.open_manage_modal();
+                }
             });
         });
 
@@ -381,6 +388,7 @@ mod tests {
         let mut state = GuiState::new();
         state.daemon_state = Some(crate::ipc::DaemonState {
             autorun_enabled: false,
+            rules_paused: false,
             uptime_secs: 0,
             daemon_memory_bytes: 0,
             active_rules_count: 0,

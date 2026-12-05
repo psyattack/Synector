@@ -36,6 +36,7 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
   - [How do I trigger Synector from another program?](#how-do-i-trigger-synector-from-another-program)
   - [Why does a hotkey not respond?](#why-does-a-hotkey-not-respond)
   - [Are share codes safe?](#are-share-codes-safe)
+  - [How do I pause everything or delete several rules at once?](#how-do-i-pause-everything-or-delete-several-rules-at-once)
   - [How do I export or import rules as a file?](#how-do-i-export-or-import-rules-as-a-file)
   - [PowerShell does not show CLI output](#powershell-does-not-show-cli-output)
 - [Troubleshooting](#troubleshooting)
@@ -299,6 +300,16 @@ available from the command line: `--rules-export` (raw rules), `--share-export` 
 `--library-export` (library, optionally `--presets`), and `--rules-import-share <file>`; add `--code`
 to write a `SYN1:` file instead of JSON. Imported rules are disabled by default — tick *Enable
 imported rules* in the dialog or pass `--enable-imported` on the CLI.
+
+### How do I pause everything or delete several rules at once?
+
+Open the rules list and press **MANAGE** next to **SHARE**. The top switch pauses trigger-driven
+runs — schedules, hotkeys, process and window events, webhooks; the rules keep their own enabled
+flags, a manual **TEST RUN** still works, and the pause is runtime-only, so restarting the daemon
+resumes execution. Below the switch, check any rules, macro presets and overlay presets and press
+**DELETE SELECTED**; the action asks for a second, confirming click. Deleting a preset that a rule
+references leaves that rule pointing at a missing preset, so review the library lists before you
+confirm.
 
 ### PowerShell does not show CLI output
 

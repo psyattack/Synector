@@ -309,6 +309,20 @@ impl DaemonEngine {
         pid: u32,
         extra_ctx: HashMap<String, String>,
     ) -> Option<tokio::task::JoinHandle<()>> {
+        // The global pause silences trigger-driven runs only: a manual test, an explicit run or a
+        // rule call issued by one still executes so the user can try a rule while everything else
+        // is paused.
+        if self.rules_paused && origin.is_trigger_driven() {
+            self.log(
+                "INFO",
+                "RULE",
+                &format!(
+                    "Rule '{}' skipped: all rules are paused (triggered by {})",
+                    rule.name, context_name
+                ),
+            );
+            return None;
+        }
         match self.execute_rule_pipeline(rule, origin, context_name, pid, extra_ctx, None).await {
             Ok(handle) => handle,
             Err(RuleSkip::Conditions) => {

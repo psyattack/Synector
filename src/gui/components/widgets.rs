@@ -989,6 +989,54 @@ pub fn checkbox(ui: &mut Ui, checked: &mut bool, text: impl Into<egui::WidgetTex
     resp
 }
 
+/// A heading with select-all/clear controls and the full compact checkbox list used by the share
+/// and manage dialogs. The list has no height limit of its own: the dialog page scrolls.
+pub fn checkbox_list(
+    ui: &mut Ui,
+    heading: &str,
+    empty: &str,
+    rows: &[(&str, &str)],
+    selected: &mut std::collections::BTreeSet<String>,
+    select_all: &str,
+    clear: &str,
+) {
+    let t = Tokens::get(ui.ctx());
+    if rows.is_empty() {
+        hud(ui, heading, t.muted);
+        hud(ui, empty, t.faint);
+        return;
+    }
+
+    ui.horizontal(|ui| {
+        hud(ui, heading, t.muted);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if compact_button(ui, clear, Kind::Secondary, 22.0).clicked() {
+                selected.clear();
+            }
+            if compact_button(ui, select_all, Kind::Secondary, 22.0).clicked() {
+                *selected = rows.iter().map(|(id, _)| (*id).to_string()).collect();
+            }
+        });
+    });
+    // The compact checkbox keeps each row at the desktop line height; the row gap is tightened as
+    // well and restored afterwards so the controls that follow the list keep their rhythm.
+    let previous_row_gap = ui.spacing().item_spacing.y;
+    ui.spacing_mut().item_spacing.y = 2.0;
+
+    for (id, name) in rows {
+        let mut on = selected.contains(*id);
+        let resp = checkbox(ui, &mut on, *name);
+        if resp.changed() {
+            if on {
+                selected.insert((*id).to_string());
+            } else {
+                selected.remove(*id);
+            }
+        }
+    }
+    ui.spacing_mut().item_spacing.y = previous_row_gap;
+}
+
 /// A horizontal row for a checkbox with trailing inline controls (e.g. DragValue, buttons, notes),
 /// guaranteeing that the checkbox and all trailing controls are vertically centered on the exact same line.
 pub fn checkbox_row<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
