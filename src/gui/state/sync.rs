@@ -255,7 +255,7 @@ mod tests {
             result: Err("pipe closed".into()),
         });
         assert!(!state.is_daemon_connected);
-        let toast = state.toast.as_ref().expect("the outage is reported").0.clone();
+        let toast = state.toasts.last_message().expect("the outage is reported").to_string();
         assert_eq!(
             toast,
             format!("{}: pipe closed", crate::i18n::get(state.language).settings_daemon_offline)

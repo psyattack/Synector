@@ -48,6 +48,8 @@ pub struct Motion {
     pub modal_open: f32,
     /// A dialog closing.
     pub modal_close: f32,
+    /// A toast appearing and leaving.
+    pub toast: f32,
 }
 
 /// Geometry, density, stroke, elevation and motion metrics of one skin.
@@ -125,6 +127,7 @@ impl Metrics {
             drawer: 0.22,
             modal_open: 0.24,
             modal_close: 0.16,
+            toast: 0.18,
         },
     };
 
@@ -157,6 +160,7 @@ impl Metrics {
             drawer: 0.26,
             modal_open: 0.26,
             modal_close: 0.18,
+            toast: 0.20,
         },
     };
 

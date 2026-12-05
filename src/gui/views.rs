@@ -13,3 +13,4 @@ pub mod rule_summary;
 pub mod rules_view;
 pub mod script_modal;
 pub mod settings_modal;
+pub mod toast;

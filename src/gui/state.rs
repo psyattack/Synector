@@ -17,6 +17,7 @@ mod processes;
 mod share;
 mod shortcuts;
 mod sync;
+mod toasts;
 mod undo;
 mod updates;
 
@@ -25,6 +26,7 @@ use self::ipc::IpcGateway;
 use self::library_write::PendingLibraryWrite;
 use self::share::ShareExports;
 use self::sync::DaemonSync;
+use self::toasts::ToastStack;
 use self::updates::Updates;
 
 pub use self::analytics::AnalyticsLogFilter;
@@ -79,7 +81,7 @@ pub struct GuiState {
     pub(crate) follow_system_theme: bool,
     pub(crate) ui_skin: crate::config::UiSkin,
     pub(crate) accent: Option<String>,
-    pub(crate) toast: Option<(String, Instant)>,
+    pub(crate) toasts: ToastStack,
     pub(crate) is_daemon_connected: bool,
     pub(crate) has_connected_daemon: bool,
     pub(crate) failed_daemon_syncs: u32,
@@ -182,7 +184,7 @@ impl GuiState {
             follow_system_theme: settings.follow_system_theme,
             ui_skin: settings.ui_skin,
             accent: settings.accent,
-            toast: None,
+            toasts: ToastStack::default(),
             is_daemon_connected: false,
             has_connected_daemon: false,
             failed_daemon_syncs: 0,
@@ -280,7 +282,7 @@ impl GuiState {
     }
 
     pub fn set_toast(&mut self, msg: impl Into<String>) {
-        self.toast = Some((msg.into(), Instant::now()));
+        self.toasts.set(msg, Instant::now());
     }
 
     pub fn is_any_rule_executing(&self) -> bool {
@@ -305,7 +307,6 @@ mod tests {
     fn follow_system_theme_adopts_and_keeps_the_windows_palette() {
         let mut state = GuiState::new();
         state.theme = crate::config::AppTheme::Dark;
-        state.toast = None;
 
         state.set_follow_system_theme(true);
         assert!(state.follow_system_theme);
@@ -318,7 +319,7 @@ mod tests {
             ),
         }
         assert!(
-            state.toast.is_none(),
+            state.toasts.is_empty(),
             "an automatic palette switch is not a user edit"
         );
 

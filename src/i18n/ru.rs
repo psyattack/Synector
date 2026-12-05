@@ -550,6 +550,7 @@ pub static STRINGS: Strings = Strings {
     toast_import_success: "Успешно импортировано правил: {}",
     toast_import_invalid: "Ошибка импорта правила",
     toast_import_clipboard_err: "Не удалось прочитать буфер обмена",
+    toast_dismiss: "Закрыть",
 
     // Settings Updates (settings_modal.rs)
     settings_btn_check_updates: "ПРОВЕРИТЬ ОБНОВЛЕНИЯ",

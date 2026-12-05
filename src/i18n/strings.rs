@@ -548,6 +548,8 @@ pub struct Strings {
     pub toast_import_success: &'static str,
     pub toast_import_invalid: &'static str,
     pub toast_import_clipboard_err: &'static str,
+    /// Accessibility label of a toast: a click anywhere on the card dismisses it.
+    pub toast_dismiss: &'static str,
 
     // Settings Updates (settings_modal.rs)
     pub settings_btn_check_updates: &'static str,

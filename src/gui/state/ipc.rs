@@ -911,7 +911,7 @@ mod tests {
             result: Ok(IpcResponse::Pong),
         };
         state.apply_ipc_result(toggle);
-        let toast = state.toast.as_ref().expect("failure is reported").0.clone();
+        let toast = state.toasts.last_message().expect("failure is reported").to_string();
         assert_eq!(
             toast,
             crate::i18n::get(crate::i18n::Language::English).toast_request_failed_unexpected
@@ -924,7 +924,7 @@ mod tests {
             result: Ok(IpcResponse::Pong),
         });
         assert_eq!(
-            state.toast.as_ref().expect("failure is reported").0.as_str(),
+            state.toasts.last_message().expect("failure is reported"),
             crate::i18n::get(crate::i18n::Language::Russian).toast_request_failed_unexpected
         );
     }
@@ -1011,7 +1011,7 @@ mod tests {
             result: Ok(IpcResponse::Ok),
         });
         assert_eq!(
-            state.toast.as_ref().expect("success is reported").0,
+            state.toasts.last_message().expect("success is reported"),
             en.settings_mask_restart_required
         );
         assert!(state.settings_write_confirmed(3));
@@ -1026,7 +1026,7 @@ mod tests {
             result: Ok(IpcResponse::Ok),
         });
         assert_eq!(
-            state.toast.as_ref().expect("success is reported").0,
+            state.toasts.last_message().expect("success is reported"),
             en.toast_config_saved
         );
         assert!(state.settings_write_confirmed(4));
@@ -1050,7 +1050,7 @@ mod tests {
             "a failed write leaves the draft unsaved"
         );
         assert_eq!(
-            state.toast.as_ref().expect("failure is reported").0,
+            state.toasts.last_message().expect("failure is reported"),
             en.toast_settings_save_failed.replace("{}", "disk full")
         );
     }
@@ -1071,7 +1071,7 @@ mod tests {
         });
         assert!(state.selected_process.is_none(), "a confirmed kill clears the drawer");
         assert_eq!(
-            state.toast.as_ref().expect("success is reported").0,
+            state.toasts.last_message().expect("success is reported"),
             format!("{} game.exe #42", en.toast_process_terminated)
         );
 
@@ -1088,7 +1088,7 @@ mod tests {
             "a refused termination keeps the selection"
         );
         assert_eq!(
-            state.toast.as_ref().expect("failure is reported").0,
+            state.toasts.last_message().expect("failure is reported"),
             en.toast_request_failed.replace("{}", "denied")
         );
     }
@@ -1246,7 +1246,7 @@ mod tests {
         });
         assert!(state.library_writes.is_empty(), "the pending write is consumed");
         assert_eq!(
-            state.toast.as_ref().expect("success is reported").0,
+            state.toasts.last_message().expect("success is reported"),
             en.presets_saved_toast.replace("{}", "Preset X")
         );
 
@@ -1262,7 +1262,7 @@ mod tests {
             result: Err("denied".into()),
         });
         assert_eq!(
-            state.toast.as_ref().expect("failure is reported").0,
+            state.toasts.last_message().expect("failure is reported"),
             en.presets_delete_failed
         );
     }

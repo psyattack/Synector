@@ -515,7 +515,7 @@ mod tests {
         let draft = state.editing_rule.as_ref().expect("a failed save must keep the only draft");
         assert_eq!(draft.id, rule.id);
         assert!(state.is_creating_new_rule, "the editor stays in create mode");
-        let toast = state.toast.as_ref().expect("failure is reported").0.clone();
+        let toast = state.toasts.last_message().expect("failure is reported").to_string();
         assert_eq!(
             toast,
             crate::i18n::get(state.language).toast_request_failed.replace("{}", "Cannot connect to daemon pipe")
@@ -528,7 +528,7 @@ mod tests {
         });
         assert!(state.editing_rule.is_none());
         assert!(!state.is_creating_new_rule);
-        assert_eq!(state.toast.as_ref().unwrap().0, crate::i18n::get(state.language).toast_rule_saved);
+        assert_eq!(state.toasts.last_message(), Some(crate::i18n::get(state.language).toast_rule_saved));
     }
 
     #[test]
@@ -549,7 +549,7 @@ mod tests {
 
         assert!(!macro_events(&state, 0).is_empty(), "a failed preset save must keep the recording");
         assert!(state.pending_macro_saves.is_empty(), "no retry is queued");
-        let toast = state.toast.as_ref().expect("failure is reported").0.clone();
+        let toast = state.toasts.last_message().expect("failure is reported").to_string();
         assert_eq!(
             toast,
             crate::i18n::get(state.language).toast_request_failed.replace("{}", "daemon unavailable")

@@ -127,7 +127,7 @@ pub fn render_macro_presets_modal(ctx: &egui::Context, state: &mut GuiState) {
                                 }
                             }
                             state.show_macro_presets_modal = false;
-                            state.toast = Some((loc.presets_loaded_toast.replace("{}", &loaded.name), std::time::Instant::now()));
+                            state.set_toast(loc.presets_loaded_toast.replace("{}", &loaded.name));
                         }
                     }
 

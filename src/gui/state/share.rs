@@ -315,7 +315,7 @@ mod tests {
             result: Ok(IpcResponse::Pong),
         });
         assert_eq!(
-            state.toast.as_ref().expect("failure is reported").0.as_str(),
+            state.toasts.last_message().expect("failure is reported"),
             crate::i18n::get(crate::i18n::Language::Russian).toast_request_failed_unexpected
         );
     }

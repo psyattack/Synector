@@ -6,7 +6,7 @@ pub mod theme;
 pub mod views;
 
 use eframe::App;
-use egui::{Color32, CornerRadius, Stroke, Ui, vec2};
+use egui::Ui;
 use components::widgets;
 use state::GuiState;
 use theme::{Tokens, apply_theme};
@@ -26,6 +26,7 @@ use views::process_picker_modal::render_process_picker_modal;
 use views::rules_view::render_rules_view;
 use views::script_modal::render_script_editor_canvas;
 use views::settings_modal::render_settings_modal;
+use views::toast::render_toasts;
 use crate::config::{Settings, WindowState};
 
 /// Window geometry is streamed by every frame of a drag/resize; writing it that often would
@@ -164,52 +165,6 @@ impl SynectorApp {
         });
     }
 
-    fn render_toast(&self, ui: &mut Ui, t: &Tokens) {
-        if let Some((msg, time)) = &self.state.toast {
-            let elapsed = time.elapsed().as_secs_f32();
-            if elapsed < 3.0 {
-                // Smooth frame repainting during fade in/out
-                ui.ctx().request_repaint();
-
-                let alpha = if elapsed < 0.25 {
-                    (elapsed / 0.25).min(1.0)
-                } else if elapsed > 2.5 {
-                    ((3.0 - elapsed) / 0.5).max(0.0)
-                } else {
-                    1.0
-                };
-
-                let fill = Color32::from_black_alpha((alpha * 240.0) as u8);
-                let stroke = Stroke::new(1.0, Color32::from_white_alpha((alpha * 120.0) as u8));
-                let text_color = Color32::from_white_alpha((alpha * 255.0) as u8);
-
-                egui::Area::new(egui::Id::unique("app-toast"))
-                    .order(egui::Order::Tooltip)
-                    .anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -t.metrics().footer_h - 24.0))
-                    .interactable(false)
-                    .show(ui.ctx(), |ui| {
-                        egui::Frame::new()
-                            .fill(fill)
-                            .stroke(stroke)
-                            .corner_radius(CornerRadius::ZERO)
-                            .inner_margin(egui::Margin::symmetric(24, 10))
-                            .show(ui, |ui| {
-                                let galley = widgets::caps(
-                                    ui,
-                                    msg,
-                                    theme::HUD_SIZE,
-                                    theme::mono_bold(),
-                                    theme::HUD_SPACING,
-                                    text_color,
-                                );
-                                let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
-                                widgets::paint_centred(ui, rect, galley, text_color);
-                            });
-                    });
-            }
-        }
-    }
-
     /// Re-reads the Windows colour scheme while the interface follows it. A switch Windows made
     /// is applied silently as the new effective palette; nothing is written to `settings.json`,
     /// because only the preference and the explicit fallback live there.
@@ -344,8 +299,8 @@ impl App for SynectorApp {
                 // The rules list is the only page; analytics and settings are dialogs.
                 render_rules_view(ui, &mut self.state);
 
-                // Toast notification
-                self.render_toast(ui, &tokens);
+                // Toast notifications
+                render_toasts(ui.ctx(), &mut self.state, &tokens);
             });
 
         // 4. Sliding Inspector Drawer (slides in from right with cubic easing)

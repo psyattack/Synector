@@ -550,6 +550,7 @@ pub static STRINGS: Strings = Strings {
     toast_import_success: "Successfully imported {} rule(s)",
     toast_import_invalid: "Failed to import rule",
     toast_import_clipboard_err: "Could not read clipboard",
+    toast_dismiss: "Dismiss",
 
     // Settings Updates (settings_modal.rs)
     settings_btn_check_updates: "CHECK FOR UPDATES",

@@ -216,7 +216,7 @@ mod tests {
         let mut state = GuiState::new();
         state.language = crate::i18n::Language::English;
         state.apply_start_update_result(Ok(IpcResponse::Pong));
-        let toast = state.toast.as_ref().expect("failure is reported").0.clone();
+        let toast = state.toasts.last_message().expect("failure is reported").to_string();
         assert_eq!(toast, en.toast_update_failed_unexpected);
         assert!(!toast.contains("Pong"), "the response name stays in the log only: {toast}");
         assert!(!toast.contains("{}"), "the generic update toast must not keep a placeholder: {toast}");
@@ -224,7 +224,7 @@ mod tests {
         state.language = crate::i18n::Language::Russian;
         state.apply_start_update_result(Ok(IpcResponse::Pong));
         assert_eq!(
-            state.toast.as_ref().expect("failure is reported").0.as_str(),
+            state.toasts.last_message().expect("failure is reported"),
             ru.toast_update_failed_unexpected
         );
 
@@ -232,7 +232,7 @@ mod tests {
         state.language = crate::i18n::Language::English;
         state.apply_start_update_result(Ok(IpcResponse::Error("startup refused".into())));
         assert_eq!(
-            state.toast.as_ref().expect("failure is reported").0.as_str(),
+            state.toasts.last_message().expect("failure is reported"),
             en.toast_update_failed.replace("{}", "startup refused")
         );
     }
@@ -255,7 +255,7 @@ mod tests {
 
         assert!(state.available_update.is_none(), "the manual check found nothing");
         assert!(!state.show_changelog_modal, "the changelog must stop offering the release");
-        assert!(state.toast.is_some());
+        assert!(!state.toasts.is_empty());
     }
 
     #[test]

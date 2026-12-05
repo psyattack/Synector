@@ -121,6 +121,18 @@ presets. Applying a group keeps the query in the header for rules and transfers 
 own search field for every other surface. The overlay is not a `Modal`, so the header stays visible
 and editable; Escape closes the results first, then clears the query.
 
+Confirmations and failures are one toast stack at the bottom centre. `src/gui/state/toasts.rs` owns
+the bounded list and the timing, `src/gui/views/toast.rs` lays it out and paints it: a new message
+appears below the older ones and the newest three stay, each with its own three-second countdown,
+while a repeated message restarts its toast instead of stacking a duplicate. The stack hangs off the
+window bottom, so the newest toast keeps its slot when an older one leaves; at rest the cards overlap
+slightly, and hovering the stack spreads them to full spacing with a short transition and pauses every
+countdown. A click anywhere on a card dismisses it through the same exit as the auto-hide. The card is monochrome glass
+in both palettes on purpose and takes only its corner radius from the skin's popup radius, its
+elevation from the skin's shadow and its reveal duration from the skin's toast motion; with
+client-area animations disabled the toast appears and leaves instantly, and the hover spread is
+immediate.
+
 The analytics dashboard reads daemon-owned data. `src/daemon/analytics.rs` keeps a rolling 24-hour
 window bucketed by local wall-clock hour, per-source and per-rule counts, and the last two minutes of
 CPU/RAM samples; the one-second flush loop also samples the daemon's own CPU share, working set and

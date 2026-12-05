@@ -65,10 +65,7 @@ fn save_studio_overlay_preset(state: &mut GuiState, loc: &crate::i18n::Strings) 
     };
     let Some(base_id) = preset_slug(&name) else {
         crate::logging::warn("CONFIG", "Overlay preset save rejected: the name has no usable characters");
-        state.toast = Some((
-            loc.presets_save_invalid_name.to_string(),
-            std::time::Instant::now(),
-        ));
+        state.set_toast(loc.presets_save_invalid_name);
         return;
     };
 
@@ -93,6 +90,9 @@ pub fn render_overlay_presets_modal(ctx: &egui::Context, state: &mut GuiState) {
     let loc = state.loc();
     let mut save_requested = false;
     let mut delete_requested = None;
+    // The toast is raised after the modal body: the body holds the studio mutably, so the state
+    // cannot be borrowed again inside it.
+    let mut loaded_toast = None;
 
     let modal_res = Modal::new("overlay-presets-modal", is_open)
         .width_fraction(0.55)
@@ -169,7 +169,8 @@ pub fn render_overlay_presets_modal(ctx: &egui::Context, state: &mut GuiState) {
                             studio.overlay.draggable = loaded.draggable;
                             clamp_elements_to_canvas(&mut studio.overlay);
                             studio.show_presets_popover = false;
-                            state.toast = Some((loc.presets_loaded_toast.replace("{}", &loaded.name), std::time::Instant::now()));
+                            loaded_toast =
+                                Some(loc.presets_loaded_toast.replace("{}", &loaded.name));
                         }
                     }
 
@@ -184,6 +185,10 @@ pub fn render_overlay_presets_modal(ctx: &egui::Context, state: &mut GuiState) {
 
     if let Some(del_id) = delete_requested {
         state.request_delete_overlay_preset(&del_id);
+    }
+
+    if let Some(message) = loaded_toast {
+        state.set_toast(message);
     }
 
     if modal_res.is_some_and(|r| r.close_requested) {
