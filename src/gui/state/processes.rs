@@ -184,6 +184,9 @@ fn apply_process_to_action(action: &mut crate::models::Action, proc_name: &str) 
         crate::models::Action::ProcessTuning { target_process, .. } => {
             *target_process = Some(proc_name.to_string());
         }
+        crate::models::Action::TrimWorkingSet { target_process, .. } => {
+            *target_process = Some(proc_name.to_string());
+        }
         crate::models::Action::Wait { condition: Some(crate::models::WaitCondition::ProcessStarted { process_name, .. } | crate::models::WaitCondition::ProcessExited { process_name, .. } | crate::models::WaitCondition::WindowOpened { process_name, .. } | crate::models::WaitCondition::WindowClosed { process_name, .. }), .. } => {
             *process_name = proc_name.to_string();
         }
@@ -376,5 +379,110 @@ mod tests {
         ));
         assert!(rule.auto_process_icon, "a picked process keeps the auto icon on");
         assert_eq!(state.undo_stack.len(), 8, "each pick is one undo step");
+    }
+
+    /// Every action that offers the process picker writes the chosen process into its own field.
+    /// Trim Working Set was missing from the map, so its selection silently did nothing.
+    #[test]
+    fn test_picker_commit_writes_every_process_action_field() {
+        use crate::models::{
+            Action, AudioTarget, AudioVolumeAction, FirewallAction, ProcessMatchMode,
+            ProcessPriorityLevel, Rule, WaitCondition, WaitMode, WaitTimeoutPolicy,
+            WindowActionType,
+        };
+
+        let seed = "seed.exe";
+        let mut rule = Rule {
+            name: "Picker actions".to_string(),
+            ..Rule::default()
+        };
+        rule.actions = vec![
+            Action::KillProcess {
+                process_name: seed.to_string(),
+                kill_tree: false,
+                force: false,
+            },
+            Action::Window {
+                target_process: Some(seed.to_string()),
+                window_action: WindowActionType::Minimize,
+                x: None,
+                y: None,
+                width: None,
+                height: None,
+                transparency: None,
+            },
+            Action::ProcessTuning {
+                target_process: Some(seed.to_string()),
+                priority: Some(ProcessPriorityLevel::Normal),
+                affinity_mask: None,
+                trim_memory: false,
+            },
+            Action::Firewall {
+                process_name: seed.to_string(),
+                action: FirewallAction::Block,
+            },
+            Action::AudioControl {
+                target: AudioTarget::Process,
+                process_name: Some(seed.to_string()),
+                action_type: AudioVolumeAction::Mute,
+                volume_level: 50,
+                left_volume: None,
+                right_volume: None,
+            },
+            Action::TrimWorkingSet {
+                target_process: Some(seed.to_string()),
+                soft_limit_mb: None,
+                skip_if_focused: false,
+            },
+            Action::Wait {
+                mode: WaitMode::UntilCondition,
+                seconds: 0.0,
+                condition: Some(WaitCondition::ProcessStarted {
+                    process_name: seed.to_string(),
+                    match_mode: ProcessMatchMode::Exact,
+                }),
+                timeout_sec: 30.0,
+                timeout_policy: WaitTimeoutPolicy::Abort,
+            },
+        ];
+
+        let mut state = GuiState::new();
+        state.editing_rule = Some(rule);
+        let picked = |idx: usize| format!("picked{idx}.exe");
+        for idx in 0..state.editing_rule.as_ref().unwrap().actions.len() {
+            state.open_process_picker(ProcessPickerTarget::Action(idx));
+            state.apply_selected_process(&picked(idx));
+        }
+
+        let actions = &state.editing_rule.as_ref().unwrap().actions;
+        assert!(matches!(
+            &actions[0],
+            Action::KillProcess { process_name, .. } if *process_name == picked(0)
+        ));
+        assert!(matches!(
+            &actions[1],
+            Action::Window { target_process: Some(name), .. } if *name == picked(1)
+        ));
+        assert!(matches!(
+            &actions[2],
+            Action::ProcessTuning { target_process: Some(name), .. } if *name == picked(2)
+        ));
+        assert!(matches!(
+            &actions[3],
+            Action::Firewall { process_name, .. } if *process_name == picked(3)
+        ));
+        assert!(matches!(
+            &actions[4],
+            Action::AudioControl { process_name: Some(name), .. } if *name == picked(4)
+        ));
+        assert!(matches!(
+            &actions[5],
+            Action::TrimWorkingSet { target_process: Some(name), .. } if *name == picked(5)
+        ));
+        assert!(matches!(
+            &actions[6],
+            Action::Wait { condition: Some(WaitCondition::ProcessStarted { process_name, .. }), .. }
+                if *process_name == picked(6)
+        ));
     }
 }
