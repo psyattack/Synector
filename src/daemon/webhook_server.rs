@@ -21,9 +21,13 @@ fn bind_retry_delay(attempt: u32) -> Duration {
 /// daemon whose rules never use the trigger, so it only binds while an enabled `webhook` rule
 /// exists and is shut down again when the last one is removed or disabled.
 pub fn has_enabled_webhook_rules(rules: &[Rule]) -> bool {
-    rules
-        .iter()
-        .any(|rule| rule.is_enabled && matches!(rule.trigger, Some(Trigger::Webhook { .. })))
+    rules.iter().any(|rule| {
+        rule.is_enabled
+            && rule
+                .triggers
+                .iter()
+                .any(|trigger| matches!(trigger, Trigger::Webhook { .. }))
+    })
 }
 
 pub struct WebhookServer {
@@ -117,23 +121,28 @@ impl WebhookServer {
                         let target_clean = target.trim_end_matches('/').to_string();
                         let mut eng = engine_clone.lock().await;
 
-                        let matching_rule = eng.config.rules.iter().find(|r| {
-                            if !r.is_enabled {
-                                return false;
+                        let matching_rule = eng.config.rules.iter().find_map(|rule| {
+                            if !rule.is_enabled {
+                                return None;
                             }
-                            if r.id == target_clean {
-                                return true;
+                            let fired = rule.triggers.iter().position(|trigger| {
+                                let Trigger::Webhook { endpoint_path } = trigger else {
+                                    return false;
+                                };
+                                endpoint_path == &target_clean
+                                    || endpoint_path.trim_start_matches('/') == target_clean
+                            });
+                            // A rule also answers its own id, and such a rule may carry no
+                            // webhook entry at all: the run then has no entry clock to stamp.
+                            if rule.id == target_clean {
+                                Some((rule.clone(), fired))
+                            } else {
+                                fired.map(|index| (rule.clone(), Some(index)))
                             }
-                            if let Some(Trigger::Webhook { endpoint_path }) = &r.trigger {
-                                if endpoint_path == &target_clean || endpoint_path.trim_start_matches('/') == target_clean {
-                                    return true;
-                                }
-                            }
-                            false
-                        }).cloned();
+                        });
 
-                        if let Some(rule) = matching_rule {
-                            let _ = eng.trigger(&rule, ExecutionOrigin::Webhook, &format!("Webhook ({})", target_clean), 0, HashMap::new()).await;
+                        if let Some((rule, fired)) = matching_rule {
+                            let _ = eng.trigger(&rule, fired, ExecutionOrigin::Webhook, &format!("Webhook ({})", target_clean), 0, HashMap::new()).await;
                             let body = format!("{{\"status\":\"triggered\",\"rule\":\"{}\"}}\n", rule.name);
                             let resp = format!(
                                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -184,9 +193,9 @@ mod tests {
     #[test]
     fn test_server_is_only_required_by_enabled_webhook_rules() {
         let webhook = Rule {
-            trigger: Some(Trigger::Webhook {
+            triggers: vec![Trigger::Webhook {
                 endpoint_path: "backup".to_string(),
-            }),
+            }],
             ..Default::default()
         };
         assert!(has_enabled_webhook_rules(std::slice::from_ref(&webhook)));
@@ -206,9 +215,9 @@ mod tests {
         let rule = Rule {
             id: "rule_webhook_test".to_string(),
             name: "Test webhook".to_string(),
-            trigger: Some(Trigger::Webhook {
+            triggers: vec![Trigger::Webhook {
                 endpoint_path: "backup".to_string(),
-            }),
+            }],
             ..Default::default()
         };
         let mut engine = DaemonEngine::new(crate::config::AppConfig::default());

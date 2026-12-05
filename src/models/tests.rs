@@ -23,12 +23,12 @@ fn test_rule_clone_with_new_id() {
         quota_period: Some(QuotaPeriod::Day),
         execution_count: 42,
         stop_on_error: true,
-        trigger: Some(Trigger::Process {
+        triggers: vec![Trigger::Process {
             process_name: "game.exe".into(),
             match_mode: ProcessMatchMode::Exact,
             single_instance: true,
             event: crate::models::ProcessTriggerEvent::Started,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Alert".into(),
             message: "Starting".into(),
@@ -53,7 +53,7 @@ fn test_rule_clone_with_new_id() {
     assert_eq!(cloned.cooldown_seconds, 1.5);
     assert_eq!(cloned.max_executions, Some(10));
     assert_eq!(cloned.quota_period, Some(QuotaPeriod::Day));
-    assert_eq!(cloned.trigger, original.trigger);
+    assert_eq!(cloned.triggers, original.triggers);
     assert_eq!(cloned.actions, original.actions);
     assert_eq!(cloned.execution_count, 0); // reset to 0
     assert!(cloned.quota_window_start.is_none()); // runtime anchor reset
@@ -97,9 +97,9 @@ fn test_new_actions_and_conditions_serde() {
         quota_period: Some(QuotaPeriod::Week),
         execution_count: 2,
         stop_on_error: true,
-        trigger: Some(Trigger::Webhook {
+        triggers: vec![Trigger::Webhook {
             endpoint_path: "studio_start".into(),
-        }),
+        }],
         actions: vec![
             Action::Window {
                 target_process: Some("Code.exe".into()),
@@ -372,12 +372,61 @@ fn test_trim_working_set_serde_options_and_backcompat() {
 }
 
 #[test]
-fn test_manual_trigger_serde() {
-    let trigger = Trigger::Manual;
-    let serialized = serde_json::to_string(&trigger).unwrap();
-    assert_eq!(serialized, r#"{"$trigger_type":"manual"}"#);
-    let deserialized: Trigger = serde_json::from_str(&serialized).unwrap();
-    assert_eq!(deserialized, Trigger::Manual);
+fn test_multiple_triggers_round_trip_and_the_single_key_is_rejected() {
+    let rule = Rule {
+        id: "multi".into(),
+        name: "Multi".into(),
+        triggers: vec![
+            Trigger::Webhook {
+                endpoint_path: "hook".into(),
+            },
+            Trigger::GlobalHotkey {
+                key_combination: "CTRL+ALT+M".into(),
+                hold_mode: false,
+                repeat_while_held: false,
+            },
+        ],
+        actions: vec![Action::Notification {
+            title: "Alert".into(),
+            message: String::new(),
+        }],
+        ..Rule::default()
+    };
+
+    let value = serde_json::to_value(&rule).expect("serialize");
+    assert!(value.get("trigger").is_none(), "the single trigger key is gone");
+    assert_eq!(value["triggers"].as_array().expect("array").len(), 2);
+    let decoded: Rule = serde_json::from_value(value).expect("deserialize");
+    assert_eq!(decoded.triggers, rule.triggers);
+
+    // The removed single-object key is an unknown rule key, not a silently accepted alias.
+    let legacy = serde_json::json!({
+        "id": "r",
+        "name": "R",
+        "trigger": { "$trigger_type": "hotkey", "key_combination": "F8" },
+        "actions": []
+    });
+    let unknown = crate::models::validate_rule_keys(&legacy).expect_err("the old key is rejected");
+    assert!(unknown.iter().any(|error| error.key == "trigger"), "{unknown:?}");
+}
+
+#[test]
+fn test_rule_without_triggers_round_trips_on_demand() {
+    // "On demand" is the empty list: the rule carries no `triggers` key and loads back as a rule
+    // that only runs when the user or another rule starts it.
+    let rule = Rule {
+        id: "manual_rule".into(),
+        name: "Manual".into(),
+        actions: vec![Action::Notification {
+            title: "Alert".into(),
+            message: String::new(),
+        }],
+        ..Rule::default()
+    };
+    let serialized = serde_json::to_string(&rule).unwrap();
+    assert!(!serialized.contains("triggers"), "{serialized}");
+    let decoded: Rule = serde_json::from_str(&serialized).expect("Must deserialize");
+    assert!(decoded.triggers.is_empty());
 }
 
 /// EXACT-SCHEDULE: the switch is optional in the file format, defaults to the old catch-up
@@ -1354,7 +1403,7 @@ fn test_validate_rule_keys_accepts_exact_time_on_schedule_triggers() {
     let rule = Rule {
         id: "exact".into(),
         name: "Exact".into(),
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Daily,
             interval_sec: 0,
             daily_time: Some("09:00:00".into()),
@@ -1362,7 +1411,7 @@ fn test_validate_rule_keys_accepts_exact_time_on_schedule_triggers() {
             exact_time: true,
             day_of_month: None,
             target_datetime: None,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "T".into(),
             message: "M".into(),
@@ -1370,7 +1419,7 @@ fn test_validate_rule_keys_accepts_exact_time_on_schedule_triggers() {
         ..Default::default()
     };
     let value = serde_json::to_value(&rule).expect("serialize");
-    assert_eq!(value["trigger"]["exact_time"], serde_json::json!(true));
+    assert_eq!(value["triggers"][0]["exact_time"], serde_json::json!(true));
     assert!(
         validate_rule_keys(&value).is_ok(),
         "{:?}",

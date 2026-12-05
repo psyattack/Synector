@@ -62,6 +62,7 @@ exposes an event source — process lifecycle, macro recording, webhooks, power 
 
 * **Dual-tier, pure Rust** — the tray daemon owns rules, triggers and monitoring; close the GUI and automation keeps running with near-zero CPU.
 * **Hybrid event detection** — kernel-level process tracing when elevated, adaptive snapshot polling otherwise. Global hotkeys, window focus, file watcher, HTTP webhook, sleep/resume, display on/off, device connect/disconnect, session lock/unlock, AC/battery power, user idle/active and network state.
+* **Several triggers per rule** — a rule carries any number of trigger entries (hotkey, process, schedule, webhook, window, file, system event or resource threshold); any of them starts the same pipeline, with one cooldown, quota and enable switch, and a rule with none runs only on demand.
 * **Visual rule pipelines** — drag-and-drop actions with undo/redo, wait steps with timeout policies, mid-pipeline checks, If/Else branching, rule-to-rule calls and stops, toggles, per-rule cooldowns and lifetime or periodic execution quotas.
 * **Process and overlay lifetimes** — keep a helper tool, HUD or recorder until the triggering app exits, close it with the rule run, or leave it detached; the daemon owns the exact PID and overlay show, so cleanup never hits an unrelated process.
 * **Overlay Studio (HUD)** — WYSIWYG GPU-accelerated overlays: crosshairs, telemetry badges, graphs, timers, media widgets, interactive controls, multi-monitor placement and anti-capture protection.

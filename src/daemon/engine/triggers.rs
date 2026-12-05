@@ -5,7 +5,7 @@ use crate::daemon::watcher::{ProcessEvent, ProcessWatcher};
 use crate::models::{Action, ProcessMatchMode, ProcessTriggerEvent, ResourceLifetime, Rule, RuleCondition, RuleConditionItem, ScheduleType, SystemEventType, Trigger};
 
 use super::executions::ExecutionOrigin;
-use super::scheduler::{ScheduleDue, Scheduler};
+use super::scheduler::{ScheduleDue, TriggerKey};
 use super::DaemonEngine;
 
 impl DaemonEngine {
@@ -55,44 +55,47 @@ impl DaemonEngine {
                     continue;
                 }
 
-                let Some(Trigger::Process { process_name, match_mode, single_instance, event: trigger_event }) = &rule.trigger else {
-                    continue;
-                };
-                if !Self::matches_process(process_name, &event.process_name, *match_mode) {
-                    continue;
-                }
-
-                // Every matching process rule tracks the live instances, including rules that
-                // fire on exit: a single-instance exit rule must know when the last one ends.
-                let is_first = if *single_instance {
-                    let pids = self.active_rule_pids.entry(rule.id.clone()).or_default();
-                    let is_first = pids.is_empty();
-                    pids.insert(event.pid);
-                    is_first
-                } else {
-                    true
-                };
-
-                if *trigger_event != ProcessTriggerEvent::Started {
-                    continue;
-                }
-
-                if !is_first {
-                    if !rule.actions.is_empty() {
-                        self.log(
-                            "INFO",
-                            "RULE",
-                            &format!(
-                                "Rule '{}' skipped (Single Instance): another instance of {} is already running (PID: {})",
-                                rule.name, event.process_name, event.pid
-                            ),
-                        );
+                for (index, trigger) in rule.triggers.iter().enumerate() {
+                    let Trigger::Process { process_name, match_mode, single_instance, event: trigger_event } = trigger else {
+                        continue;
+                    };
+                    if !Self::matches_process(process_name, &event.process_name, *match_mode) {
+                        continue;
                     }
-                    continue;
-                }
 
-                if !rule.actions.is_empty() {
-                    let _ = self.trigger(rule, ExecutionOrigin::Process, &event.process_name, event.pid, HashMap::new()).await;
+                    // Every matching process entry tracks the live instances, including entries
+                    // that fire on exit: a single-instance exit entry must know when its last one
+                    // ends.
+                    let is_first = if *single_instance {
+                        let pids = self.active_rule_pids.entry((rule.id.clone(), index)).or_default();
+                        let is_first = pids.is_empty();
+                        pids.insert(event.pid);
+                        is_first
+                    } else {
+                        true
+                    };
+
+                    if *trigger_event != ProcessTriggerEvent::Started {
+                        continue;
+                    }
+
+                    if !is_first {
+                        if !rule.actions.is_empty() {
+                            self.log(
+                                "INFO",
+                                "RULE",
+                                &format!(
+                                    "Rule '{}' skipped (Single Instance): another instance of {} is already running (PID: {})",
+                                    rule.name, event.process_name, event.pid
+                                ),
+                            );
+                        }
+                        continue;
+                    }
+
+                    if !rule.actions.is_empty() {
+                        let _ = self.trigger(rule, Some(index), ExecutionOrigin::Process, &event.process_name, event.pid, HashMap::new()).await;
+                    }
                 }
             }
             return;
@@ -101,22 +104,28 @@ impl DaemonEngine {
         // Process STOPPED:
         let rules_map: HashMap<String, Rule> = rules.iter().map(|r| (r.id.clone(), r.clone())).collect();
 
-        // Track which single_instance rules have completely terminated (all instances closed)
-        let mut single_instance_rules_exited: HashSet<String> = HashSet::new();
+        // Track which single-instance entries have completely terminated (all instances closed).
+        let mut exited_entries: HashSet<(String, usize)> = HashSet::new();
         for rule in &rules {
-            if let Some(Trigger::Process { process_name, match_mode, single_instance, .. }) = &rule.trigger {
+            for (index, trigger) in rule.triggers.iter().enumerate() {
+                let Trigger::Process { process_name, match_mode, single_instance, .. } = trigger else {
+                    continue;
+                };
                 if *single_instance && Self::matches_process(process_name, &event.process_name, *match_mode) {
-                    if let Some(pids) = self.active_rule_pids.get_mut(&rule.id) {
+                    let key = (rule.id.clone(), index);
+                    if let Some(pids) = self.active_rule_pids.get_mut(&key) {
                         pids.remove(&event.pid);
                         if pids.is_empty() {
-                            single_instance_rules_exited.insert(rule.id.clone());
+                            exited_entries.insert(key);
                         }
                     }
                 }
             }
         }
-        for rule_id in &single_instance_rules_exited {
-            self.active_rule_pids.remove(rule_id);
+        let mut exited_rule_ids: HashSet<String> = HashSet::new();
+        for key in &exited_entries {
+            self.active_rule_pids.remove(key);
+            exited_rule_ids.insert(key.0.clone());
         }
 
         // 1. Release the resources that were bound to this process lifetime. The PID is the
@@ -127,13 +136,12 @@ impl DaemonEngine {
                 return false;
             }
             let single_instance = rules_map.get(resource.rule_id()).is_some_and(|rule| {
-                matches!(
-                    rule.trigger,
-                    Some(Trigger::Process { single_instance: true, .. })
-                )
+                rule.triggers.iter().any(|trigger| {
+                    matches!(trigger, Trigger::Process { single_instance: true, .. })
+                })
             });
             if single_instance {
-                single_instance_rules_exited.contains(resource.rule_id())
+                exited_rule_ids.contains(resource.rule_id())
             } else {
                 resource.primary().pid == event.pid
             }
@@ -146,36 +154,42 @@ impl DaemonEngine {
         // 1.1. Also signal overlay_manager to auto-close any standalone overlays with close_with_target == true
         crate::daemon::overlay_manager::check_process_terminated(&event.process_name);
 
-        // 2. Fire the rules whose process trigger watches the exit event. A single-instance rule
-        // waits for the last tracked instance, mirroring the launch path's first-instance gate.
+        // 2. Fire the entries whose process trigger watches the exit event. A single-instance
+        // entry waits for its last tracked instance, mirroring the launch path's gate.
         for rule in &rules {
             if !rule.is_enabled {
                 continue;
             }
 
-            let Some(Trigger::Process { process_name, match_mode, single_instance, event: ProcessTriggerEvent::Exited }) = &rule.trigger else {
-                continue;
-            };
-            if !Self::matches_process(process_name, &event.process_name, *match_mode) {
-                continue;
+            for (index, trigger) in rule.triggers.iter().enumerate() {
+                let Trigger::Process { process_name, match_mode, single_instance, event: ProcessTriggerEvent::Exited } = trigger else {
+                    continue;
+                };
+                if !Self::matches_process(process_name, &event.process_name, *match_mode) {
+                    continue;
+                }
+                if *single_instance && !exited_entries.contains(&(rule.id.clone(), index)) {
+                    continue;
+                }
+                if rule.actions.is_empty() {
+                    continue;
+                }
+                let _ = self.trigger(rule, Some(index), ExecutionOrigin::Process, &event.process_name, event.pid, HashMap::new()).await;
             }
-            if *single_instance && !single_instance_rules_exited.contains(&rule.id) {
-                continue;
-            }
-            if rule.actions.is_empty() {
-                continue;
-            }
-            let _ = self.trigger(rule, ExecutionOrigin::Process, &event.process_name, event.pid, HashMap::new()).await;
         }
 
         // 3. Auto-clear Discord RPC if configured on process rules
         for rule in &rules {
-            if let Some(Trigger::Process { process_name, match_mode, .. }) = &rule.trigger {
-                if Self::matches_process(process_name, &event.process_name, *match_mode) {
-                    let has_auto_clear = rule.actions.iter().any(|a| matches!(a, Action::DiscordRpcSet { auto_clear_on_process_exit: true, .. }));
-                    if has_auto_clear {
-                        let _ = crate::daemon::discord_rpc::clear_presence().await;
-                    }
+            let watches_exit = rule.triggers.iter().any(|trigger| {
+                let Trigger::Process { process_name, match_mode, .. } = trigger else {
+                    return false;
+                };
+                Self::matches_process(process_name, &event.process_name, *match_mode)
+            });
+            if watches_exit {
+                let has_auto_clear = rule.actions.iter().any(|a| matches!(a, Action::DiscordRpcSet { auto_clear_on_process_exit: true, .. }));
+                if has_auto_clear {
+                    let _ = crate::daemon::discord_rpc::clear_presence().await;
                 }
             }
         }
@@ -195,16 +209,14 @@ impl DaemonEngine {
                 continue;
             }
 
-            if let Some(Trigger::SystemEvent {
-                event_type,
-                device_id_filter,
-                ..
-            }) = &rule.trigger
-            {
+            for (index, trigger) in rule.triggers.iter().enumerate() {
+                let Trigger::SystemEvent { event_type, device_id_filter, .. } = trigger else {
+                    continue;
+                };
                 if *event_type == event
                     && Self::device_filter_matches(device_id_filter.as_deref(), device_id)
                 {
-                    let _ = self.trigger(rule, ExecutionOrigin::SystemEvent, &event_name, 0, HashMap::new()).await;
+                    let _ = self.trigger(rule, Some(index), ExecutionOrigin::SystemEvent, &event_name, 0, HashMap::new()).await;
                 }
             }
         }
@@ -224,22 +236,27 @@ impl DaemonEngine {
                 continue;
             }
 
-            if let Some(Trigger::Schedule {
-                schedule_type,
-                interval_sec,
-                daily_time,
-                days_of_week,
-                day_of_month,
-                target_datetime,
-                exact_time,
-            }) = &rule.trigger
-            {
+            for (index, trigger) in rule.triggers.iter().enumerate() {
+                let Trigger::Schedule {
+                    schedule_type,
+                    interval_sec,
+                    daily_time,
+                    days_of_week,
+                    day_of_month,
+                    target_datetime,
+                    exact_time,
+                } = trigger
+                else {
+                    continue;
+                };
+                let key: TriggerKey = (rule.id.clone(), index);
+
                 match schedule_type {
                     ScheduleType::Interval => {
                         let interval = *interval_sec;
                         if self.scheduler.interval_due(
                             rule,
-                            &mut self.rule_last_triggered,
+                            &key,
                             now_instant,
                             now_local,
                             interval,
@@ -247,6 +264,7 @@ impl DaemonEngine {
                         ) {
                             let _ = self.trigger(
                                 rule,
+                                Some(index),
                                 ExecutionOrigin::Schedule,
                                 &format!("Schedule Interval {}s", interval),
                                 0,
@@ -258,6 +276,7 @@ impl DaemonEngine {
                         if let Some(t_str) = daily_time {
                             match self.scheduler.daily_due(
                                 rule,
+                                &key,
                                 now_instant,
                                 now_local,
                                 t_str,
@@ -267,6 +286,7 @@ impl DaemonEngine {
                                 ScheduleDue::Due => {
                                     let _ = self.trigger(
                                         rule,
+                                        Some(index),
                                         ExecutionOrigin::Schedule,
                                         &format!("Daily Schedule {}", t_str),
                                         0,
@@ -276,6 +296,7 @@ impl DaemonEngine {
                                 ScheduleDue::Missed => {
                                     self.report_missed(
                                         rule,
+                                        &key,
                                         &now_local.format("%Y-%m-%d").to_string(),
                                         &format!("daily schedule {t_str}"),
                                     );
@@ -287,8 +308,9 @@ impl DaemonEngine {
                     ScheduleType::Monthly => {
                         let target_day = day_of_month.unwrap_or(1).clamp(1, 31);
                         let target_time_str = daily_time.as_deref().unwrap_or("12:00:00");
-                        match Scheduler::monthly_due(
+                        match self.scheduler.monthly_due(
                             rule,
+                            &key,
                             now_local,
                             *day_of_month,
                             daily_time.as_deref(),
@@ -297,6 +319,7 @@ impl DaemonEngine {
                             ScheduleDue::Due => {
                                 let _ = self.trigger(
                                     rule,
+                                    Some(index),
                                     ExecutionOrigin::Schedule,
                                     &format!("Monthly Schedule (Day {}, {})", target_day, target_time_str),
                                     0,
@@ -306,6 +329,7 @@ impl DaemonEngine {
                             ScheduleDue::Missed => {
                                 self.report_missed(
                                     rule,
+                                    &key,
                                     &now_local.format("%Y-%m").to_string(),
                                     &format!("monthly schedule (day {target_day}, {target_time_str})"),
                                 );
@@ -315,9 +339,8 @@ impl DaemonEngine {
                     }
                     ScheduleType::OneShot => {
                         if let Some(target) = target_datetime {
-                            match Scheduler::oneshot_due(
-                                rule,
-                                &self.rule_last_triggered,
+                            match self.scheduler.oneshot_due(
+                                &key,
                                 now_local,
                                 target,
                                 *exact_time,
@@ -325,6 +348,7 @@ impl DaemonEngine {
                                 ScheduleDue::Due => {
                                     let started = self.trigger(
                                         rule,
+                                        Some(index),
                                         ExecutionOrigin::Schedule,
                                         &format!("One-Shot Schedule {}", target),
                                         0,
@@ -358,13 +382,12 @@ impl DaemonEngine {
                 }
             }
         }
-
     }
 
     /// Logs a skipped exact-time occurrence once per period, so the ticks that keep seeing the
     /// closed window do not flood the log.
-    fn report_missed(&mut self, rule: &Rule, period: &str, what: &str) {
-        if self.scheduler.first_miss(&rule.id, period) {
+    fn report_missed(&mut self, rule: &Rule, key: &TriggerKey, period: &str, what: &str) {
+        if self.scheduler.first_miss(key, period) {
             self.log(
                 "INFO",
                 "RULE",
@@ -392,13 +415,16 @@ impl DaemonEngine {
         }
     }
 
-    /// Samples the foreground window once and triggers matching `window_focus` rules. Returns
+    /// Samples the foreground window once and triggers matching `window_focus` entries. Returns
     /// whether any enabled rule follows the foreground window, so the daemon loop can back off
     /// when none does.
     #[cfg(windows)]
     pub async fn tick_window_focus(&mut self) -> bool {
         let has_focus_rules = self.config.rules.iter().any(|r| {
-            r.is_enabled && matches!(r.trigger, Some(Trigger::WindowFocus { .. }))
+            r.is_enabled
+                && r.triggers
+                    .iter()
+                    .any(|trigger| matches!(trigger, Trigger::WindowFocus { .. }))
         });
         if !has_focus_rules {
             self.last_foreground_pid = None;
@@ -424,12 +450,15 @@ impl DaemonEngine {
                         if !rule.is_enabled {
                             continue;
                         }
-                        if let Some(Trigger::WindowFocus {
-                            process_name,
-                            on_focus_lost,
-                            ..
-                        }) = &rule.trigger
-                        {
+                        for (index, trigger) in rule.triggers.iter().enumerate() {
+                            let Trigger::WindowFocus {
+                                process_name,
+                                on_focus_lost,
+                                ..
+                            } = trigger
+                            else {
+                                continue;
+                            };
                             if *on_focus_lost
                                 && Self::matches_process(
                                     process_name,
@@ -440,6 +469,7 @@ impl DaemonEngine {
                                 let _ = self
                                     .trigger(
                                         rule,
+                                        Some(index),
                                         ExecutionOrigin::Process,
                                         &format!("WindowFocus Lost {}", old_name),
                                         old_id,
@@ -465,12 +495,15 @@ impl DaemonEngine {
                     if !rule.is_enabled {
                         continue;
                     }
-                    if let Some(Trigger::WindowFocus {
-                        process_name,
-                        on_focus_gained,
-                        ..
-                    }) = &rule.trigger
-                    {
+                    for (index, trigger) in rule.triggers.iter().enumerate() {
+                        let Trigger::WindowFocus {
+                            process_name,
+                            on_focus_gained,
+                            ..
+                        } = trigger
+                        else {
+                            continue;
+                        };
                         if *on_focus_gained
                             && Self::matches_process(
                                 process_name,
@@ -481,6 +514,7 @@ impl DaemonEngine {
                             let _ = self
                                 .trigger(
                                     rule,
+                                    Some(index),
                                     ExecutionOrigin::Process,
                                     &format!("WindowFocus Gained {}", fg_name),
                                     fg_pid,
@@ -498,12 +532,15 @@ impl DaemonEngine {
                         if !rule.is_enabled {
                             continue;
                         }
-                        if let Some(Trigger::WindowFocus {
-                            process_name,
-                            on_focus_lost,
-                            ..
-                        }) = &rule.trigger
-                        {
+                        for (index, trigger) in rule.triggers.iter().enumerate() {
+                            let Trigger::WindowFocus {
+                                process_name,
+                                on_focus_lost,
+                                ..
+                            } = trigger
+                            else {
+                                continue;
+                            };
                             if *on_focus_lost
                                 && Self::matches_process(
                                     process_name,
@@ -514,6 +551,7 @@ impl DaemonEngine {
                                 let _ = self
                                     .trigger(
                                         rule,
+                                        Some(index),
                                         ExecutionOrigin::Process,
                                         &format!("WindowFocus Lost {}", old_name),
                                         old_id,
@@ -532,7 +570,12 @@ impl DaemonEngine {
 
     pub async fn tick_resource_threshold(&mut self) {
         let rules = self.config.rules.clone();
-        let has_resource_rules = rules.iter().any(|r| r.is_enabled && matches!(r.trigger, Some(Trigger::ResourceThreshold { .. })));
+        let has_resource_rules = rules.iter().any(|r| {
+            r.is_enabled
+                && r.triggers
+                    .iter()
+                    .any(|trigger| matches!(trigger, Trigger::ResourceThreshold { .. }))
+        });
         if !has_resource_rules {
             if !self.scheduler.resource_tracking_is_empty() {
                 self.scheduler.clear_resource_tracking();
@@ -542,14 +585,30 @@ impl DaemonEngine {
 
         let snap = ProcessWatcher::get_detailed_snapshot();
         let active_pids: HashSet<u32> = snap.iter().map(|p| p.pid).collect();
-        let active_rule_ids: HashSet<&str> = rules.iter().filter(|r| r.is_enabled).map(|r| r.id.as_str()).collect();
-        self.scheduler.retain_resource_tracking(&active_rule_ids, &active_pids);
+        let active_keys: HashSet<TriggerKey> = rules
+            .iter()
+            .filter(|rule| rule.is_enabled)
+            .flat_map(|rule| {
+                rule.triggers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, trigger)| {
+                        matches!(trigger, Trigger::ResourceThreshold { .. })
+                    })
+                    .map(|(index, _)| (rule.id.clone(), index))
+            })
+            .collect();
+        self.scheduler.retain_resource_tracking(&active_keys, &active_pids);
 
         for rule in &rules {
             if !rule.is_enabled {
                 continue;
             }
-            if let Some(Trigger::ResourceThreshold { process_name, ram_mb, cpu_percent, duration_sec }) = &rule.trigger {
+            for (index, trigger) in rule.triggers.iter().enumerate() {
+                let Trigger::ResourceThreshold { process_name, ram_mb, cpu_percent, duration_sec } = trigger else {
+                    continue;
+                };
+                let key: TriggerKey = (rule.id.clone(), index);
                 for proc in &snap {
                     if Self::matches_process(process_name, &proc.name, ProcessMatchMode::Exact) {
                         let mem_mb = proc.memory_bytes / (1024 * 1024);
@@ -562,9 +621,9 @@ impl DaemonEngine {
 
                         if over_threshold {
                             let now = Instant::now();
-                            let start = self.scheduler.resource_since(&rule.id, proc.pid, now);
+                            let start = self.scheduler.resource_since(&key, proc.pid, now);
                             if start.elapsed().as_secs() >= *duration_sec {
-                                self.scheduler.reset_resource_dwell(&rule.id, proc.pid, now);
+                                self.scheduler.reset_resource_dwell(&key, proc.pid, now);
                                 let detail = match (ram_mb, cpu_percent) {
                                     (Some(_), Some(_)) => format!("{} MB, {:.0}% CPU", mem_mb, proc.cpu_percent),
                                     (Some(_), None) => format!("{} MB", mem_mb),
@@ -573,6 +632,7 @@ impl DaemonEngine {
                                 };
                                 let _ = self.trigger(
                                     rule,
+                                    Some(index),
                                     ExecutionOrigin::SystemEvent,
                                     &format!("Resource Threshold: {} ({})", proc.name, detail),
                                     proc.pid,
@@ -580,7 +640,7 @@ impl DaemonEngine {
                                 ).await;
                             }
                         } else {
-                            self.scheduler.clear_resource_dwell(&rule.id, proc.pid);
+                            self.scheduler.clear_resource_dwell(&key, proc.pid);
                         }
                     }
                 }

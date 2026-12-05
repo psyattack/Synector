@@ -43,7 +43,28 @@ pub(crate) fn validate_rules(rules: &[Rule]) -> Vec<String> {
             }
         }
 
-        validate_trigger(&rule.trigger, number, rule, &mut errors);
+        for (trigger_index, trigger) in rule.triggers.iter().enumerate() {
+            validate_trigger(trigger, trigger_index, number, rule, &mut errors);
+        }
+
+        let mut webhook_endpoints = std::collections::HashMap::new();
+        for (trigger_index, trigger) in rule.triggers.iter().enumerate() {
+            let Trigger::Webhook { endpoint_path } = trigger else {
+                continue;
+            };
+            let endpoint = endpoint_path.trim().trim_start_matches('/');
+            let resolved = if endpoint.is_empty() { rule.id.trim() } else { endpoint };
+            if let Some(first) =
+                webhook_endpoints.insert(resolved.to_string(), trigger_index + 1)
+            {
+                errors.push(format!(
+                    "rule #{number} ({}): trigger #{} and trigger #{} answer the same webhook endpoint \"{resolved}\"",
+                    display_id(rule),
+                    first,
+                    trigger_index + 1
+                ));
+            }
+        }
 
         for (condition_index, item) in rule.conditions.iter().enumerate() {
             for message in item.condition.validation_errors() {
@@ -76,10 +97,13 @@ pub(crate) fn validate_rules(rules: &[Rule]) -> Vec<String> {
         }
 
         let mut has_infinite_macro = false;
-        let can_follow_trigger = matches!(
-            rule.trigger,
-            Some(Trigger::Process { event: ProcessTriggerEvent::Started, .. })
-        );
+        let can_follow_trigger = !rule.triggers.is_empty()
+            && rule.triggers.iter().all(|trigger| {
+                matches!(
+                    trigger,
+                    Trigger::Process { event: ProcessTriggerEvent::Started, .. }
+                )
+            });
         let mut check = |action: &Action| {
             if matches!(action, Action::Macro { infinite: true, .. }) {
                 has_infinite_macro = true;
@@ -92,7 +116,7 @@ pub(crate) fn validate_rules(rules: &[Rule]) -> Vec<String> {
             };
             if lifetime == Some(ResourceLifetime::UntilTriggerProcessExit) && !can_follow_trigger {
                 errors.push(format!(
-                    "rule #{number} ({}): action: lifetime \"until_trigger_process_exit\" requires an On Process Start trigger",
+                    "rule #{number} ({}): action: lifetime \"until_trigger_process_exit\" requires every trigger of the rule to be an On Process Start trigger",
                     display_id(rule)
                 ));
             }
@@ -104,9 +128,15 @@ pub(crate) fn validate_rules(rules: &[Rule]) -> Vec<String> {
             }
         };
         crate::models::visit_action_list(&rule.actions, &mut check);
-        if has_infinite_macro && !matches!(rule.trigger, Some(Trigger::GlobalHotkey { .. })) {
+        if has_infinite_macro
+            && (rule.triggers.is_empty()
+                || !rule
+                    .triggers
+                    .iter()
+                    .all(|trigger| matches!(trigger, Trigger::GlobalHotkey { .. })))
+        {
             errors.push(format!(
-                "rule #{number} ({}): an infinite macro requires a global hotkey trigger, otherwise the rule can never be stopped",
+                "rule #{number} ({}): an infinite macro requires every trigger of the rule to be a global hotkey, otherwise the rule can never be stopped",
                 display_id(rule)
             ));
         }
@@ -115,52 +145,57 @@ pub(crate) fn validate_rules(rules: &[Rule]) -> Vec<String> {
 }
 
 fn validate_trigger(
-    trigger: &Option<Trigger>,
+    trigger: &Trigger,
+    trigger_index: usize,
     number: usize,
     rule: &Rule,
     errors: &mut Vec<String>,
 ) {
-    let id = display_id(rule);
+    let prefix = format!(
+        "rule #{number} ({}): trigger #{}",
+        display_id(rule),
+        trigger_index + 1
+    );
     match trigger {
-        Some(Trigger::Process { process_name, .. }) if process_name.trim().is_empty() => {
+        Trigger::Process { process_name, .. } if process_name.trim().is_empty() => {
             errors.push(format!(
-                "rule #{number} ({id}): process trigger needs a non-empty process_name"
+                "{prefix}: process trigger needs a non-empty process_name"
             ));
         }
-        Some(Trigger::WindowFocus { process_name, .. }) if process_name.trim().is_empty() => {
+        Trigger::WindowFocus { process_name, .. } if process_name.trim().is_empty() => {
             errors.push(format!(
-                "rule #{number} ({id}): window_focus trigger needs a non-empty process_name"
+                "{prefix}: window_focus trigger needs a non-empty process_name"
             ));
         }
-        Some(Trigger::ResourceThreshold {
+        Trigger::ResourceThreshold {
             process_name,
             cpu_percent,
             ram_mb,
             ..
-        }) => {
+        } => {
             for message in crate::models::resource_threshold_errors(
                 process_name,
                 *cpu_percent,
                 *ram_mb,
             ) {
-                errors.push(format!("rule #{number} ({id}): {message}"));
+                errors.push(format!("{prefix}: {message}"));
             }
         }
-        Some(Trigger::GlobalHotkey {
+        Trigger::GlobalHotkey {
             key_combination, ..
-        }) if key_combination.trim().is_empty() => {
+        } if key_combination.trim().is_empty() => {
             errors.push(format!(
-                "rule #{number} ({id}): hotkey trigger needs a non-empty key_combination"
+                "{prefix}: hotkey trigger needs a non-empty key_combination"
             ));
         }
-        Some(Trigger::FileWatcher { folder_path, .. }) if folder_path.trim().is_empty() => {
+        Trigger::FileWatcher { folder_path, .. } if folder_path.trim().is_empty() => {
             errors.push(format!(
-                "rule #{number} ({id}): file_watcher trigger needs a non-empty folder_path"
+                "{prefix}: file_watcher trigger needs a non-empty folder_path"
             ));
         }
-        Some(trigger @ Trigger::Schedule { .. }) => {
+        Trigger::Schedule { .. } => {
             for message in trigger.schedule_errors() {
-                errors.push(format!("rule #{number} ({id}): {message}"));
+                errors.push(format!("{prefix}: {message}"));
             }
         }
         _ => {}
@@ -173,11 +208,6 @@ pub(crate) fn rule_warnings(rules: &[Rule], cfg: &AppConfig) -> Vec<String> {
     for (index, rule) in rules.iter().enumerate() {
         let number = index + 1;
         let id = display_id(rule);
-        if rule.trigger.is_none() {
-            warnings.push(format!(
-                "rule #{number} ({id}): no trigger, it runs only on demand (--run-rule, the GUI, or a rule_control call)"
-            ));
-        }
         if rule.max_executions == Some(0) {
             warnings.push(format!(
                 "rule #{number} ({id}): max_executions is 0, the rule will never run"
@@ -296,7 +326,6 @@ mod tests {
         Rule {
             id: id.to_string(),
             name: format!("Rule {id}"),
-            trigger: Some(Trigger::Manual),
             actions: vec![Action::Notification {
                 title: "Title".to_string(),
                 message: "Message".to_string(),
@@ -308,7 +337,7 @@ mod tests {
     #[test]
     fn test_validate_rules_schedule_quota_and_wait_errors() {
         let mut daily = rule_with_notification("daily");
-        daily.trigger = Some(Trigger::Schedule {
+        daily.triggers = vec![Trigger::Schedule {
             schedule_type: ScheduleType::Daily,
             interval_sec: 0,
             daily_time: None,
@@ -316,7 +345,7 @@ mod tests {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        });
+        }];
         let errors = validate_rules(&[daily]);
         assert!(
             errors.iter().any(|error| error.contains("daily_time")),
@@ -376,12 +405,12 @@ mod tests {
     #[test]
     fn test_validate_trigger_requirements() {
         let mut rule = rule_with_notification("process_rule");
-        rule.trigger = Some(Trigger::Process {
+        rule.triggers = vec![Trigger::Process {
             process_name: "  ".to_string(),
             match_mode: Default::default(),
             single_instance: false,
             event: Default::default(),
-        });
+        }];
         let errors = validate_rules(&[rule]);
         assert!(
             errors.iter().any(|e| e.contains("non-empty process_name")),
@@ -401,27 +430,121 @@ mod tests {
         };
 
         let mut process_rule = rule_with_notification("macro_process");
-        process_rule.trigger = Some(Trigger::Process {
+        process_rule.triggers = vec![Trigger::Process {
             process_name: "game.exe".to_string(),
             match_mode: Default::default(),
             single_instance: false,
             event: Default::default(),
-        });
+        }];
         process_rule.actions = vec![infinite_macro.clone()];
         let errors = validate_rules(&[process_rule]);
         assert!(
-            errors.iter().any(|e| e.contains("infinite macro requires a global hotkey")),
+            errors.iter().any(|e| e.contains("infinite macro requires every trigger")),
             "{errors:?}"
         );
 
         let mut hotkey_rule = rule_with_notification("macro_hotkey");
-        hotkey_rule.trigger = Some(Trigger::GlobalHotkey {
+        hotkey_rule.triggers = vec![Trigger::GlobalHotkey {
             key_combination: "F8".to_string(),
             hold_mode: false,
             repeat_while_held: false,
-        });
-        hotkey_rule.actions = vec![infinite_macro];
+        }];
+        hotkey_rule.actions = vec![infinite_macro.clone()];
         assert!(validate_rules(&[hotkey_rule]).is_empty());
+
+        // One non-hotkey entry is enough to make the macro unstoppable again.
+        let mut mixed_rule = rule_with_notification("macro_mixed");
+        mixed_rule.triggers = vec![
+            Trigger::GlobalHotkey {
+                key_combination: "F8".to_string(),
+                hold_mode: false,
+                repeat_while_held: false,
+            },
+            Trigger::Process {
+                process_name: "game.exe".to_string(),
+                match_mode: Default::default(),
+                single_instance: false,
+                event: Default::default(),
+            },
+        ];
+        mixed_rule.actions = vec![infinite_macro];
+        let errors = validate_rules(&[mixed_rule]);
+        assert!(
+            errors.iter().any(|e| e.contains("infinite macro requires every trigger")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn test_validate_each_trigger_entry() {
+        let mut rule = rule_with_notification("two_triggers");
+        rule.triggers = vec![
+            Trigger::GlobalHotkey {
+                key_combination: "F8".to_string(),
+                hold_mode: false,
+                repeat_while_held: false,
+            },
+            Trigger::Process {
+                process_name: "  ".to_string(),
+                match_mode: Default::default(),
+                single_instance: false,
+                event: Default::default(),
+            },
+        ];
+        let errors = validate_rules(&[rule]);
+        assert!(
+            errors.iter().any(|e| e.contains("trigger #2") && e.contains("non-empty process_name")),
+            "every entry is validated on its own: {errors:?}"
+        );
+        assert!(
+            errors.iter().all(|e| !e.contains("trigger #1")),
+            "the valid entry must not be blamed: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn test_validate_webhook_entries_need_distinct_endpoints() {
+        let mut duplicate = rule_with_notification("webhook_duplicate");
+        duplicate.triggers = vec![
+            Trigger::Webhook {
+                endpoint_path: String::new(),
+            },
+            Trigger::Webhook {
+                endpoint_path: String::new(),
+            },
+        ];
+        let errors = validate_rules(&[duplicate]);
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("same webhook endpoint") && e.contains("webhook_duplicate")),
+            "an empty endpoint resolves to the rule id: {errors:?}"
+        );
+
+        // The rule id and an explicit endpoint that names the same URL collide too.
+        let mut id_collision = rule_with_notification("hook_name");
+        id_collision.triggers = vec![
+            Trigger::Webhook {
+                endpoint_path: String::new(),
+            },
+            Trigger::Webhook {
+                endpoint_path: "hook_name".to_string(),
+            },
+        ];
+        assert!(validate_rules(&[id_collision])
+            .iter()
+            .any(|e| e.contains("same webhook endpoint")));
+
+        let mut distinct = rule_with_notification("webhook_distinct");
+        distinct.triggers = vec![
+            Trigger::Webhook {
+                endpoint_path: "first".to_string(),
+            },
+            Trigger::Webhook {
+                endpoint_path: "/second".to_string(),
+            },
+        ];
+        assert!(validate_rules(&[distinct]).is_empty());
     }
 
     #[test]

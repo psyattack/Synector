@@ -28,8 +28,8 @@ const SAMPLE_INTERVAL: Duration = Duration::from_millis(900);
 /// Rules listed by the dashboard ranking.
 const TOP_RULES: usize = 8;
 
-/// The source a run is attributed to: a manual run or a rule-to-rule call overrides the rule's
-/// configured trigger, everything else follows the trigger kind.
+/// The source a run is attributed to: a manual run or a rule-to-rule call overrides the trigger
+/// entry that fired, everything else follows that entry's kind.
 pub fn source_for_run(trigger: Option<&Trigger>, origin: Option<crate::daemon::engine::ExecutionOrigin>) -> RunSource {
     use crate::daemon::engine::ExecutionOrigin;
     match origin {
@@ -37,7 +37,19 @@ pub fn source_for_run(trigger: Option<&Trigger>, origin: Option<crate::daemon::e
         Some(ExecutionOrigin::RuleInvocation) => return RunSource::RuleCall,
         _ => {}
     }
-    source_for_trigger(trigger)
+    match trigger {
+        Some(trigger) => source_for_trigger(Some(trigger)),
+        // No entry was carried: a webhook answered by rule id or an on-demand caller. The origin
+        // still names the source.
+        None => match origin {
+            Some(ExecutionOrigin::Process) => RunSource::Process,
+            Some(ExecutionOrigin::Schedule) => RunSource::Schedule,
+            Some(ExecutionOrigin::SystemEvent) => RunSource::System,
+            Some(ExecutionOrigin::Webhook) => RunSource::Webhook,
+            Some(ExecutionOrigin::Hotkey) => RunSource::Hotkey,
+            _ => RunSource::Manual,
+        },
+    }
 }
 
 /// The configured trigger kind, used for recurring cycles whose start is reported without an
@@ -52,7 +64,7 @@ pub fn source_for_trigger(trigger: Option<&Trigger>) -> RunSource {
         Some(Trigger::SystemEvent { .. }) => RunSource::System,
         Some(Trigger::FileWatcher { .. }) => RunSource::File,
         Some(Trigger::Webhook { .. }) => RunSource::Webhook,
-        Some(Trigger::Manual) | None => RunSource::Manual,
+        None => RunSource::Manual,
     }
 }
 

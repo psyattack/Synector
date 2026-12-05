@@ -293,8 +293,14 @@ fn template_rule(root: &Value, trigger: &str, action: &str) -> Result<Value, Str
         Value::String(format!("New {trigger} rule")),
     );
     rule.insert(
-        "trigger".to_string(),
-        variant_value(root, "Trigger", "$trigger_type", trigger, 0)?,
+        "triggers".to_string(),
+        Value::Array(vec![variant_value(
+            root,
+            "Trigger",
+            "$trigger_type",
+            trigger,
+            0,
+        )?]),
     );
     rule.insert(
         "actions".to_string(),
@@ -552,7 +558,7 @@ mod tests {
         let reference = render_reference();
         for (definition, tag) in [("Trigger", "$trigger_type"), ("Action", "$action_type")] {
             let variants = definition_variants(&root, definition);
-            assert!(variants.len() >= 9, "{definition:?} has too few variants");
+            assert!(variants.len() >= 8, "{definition:?} has too few variants");
             for variant in variants {
                 let properties = variant
                     .get("properties")
@@ -592,7 +598,7 @@ mod tests {
         let root = rule_schema();
         let triggers = variant_names(&root, "Trigger", "$trigger_type");
         let actions = variant_names(&root, "Action", "$action_type");
-        assert_eq!(triggers.len(), 9, "{triggers:?}");
+        assert_eq!(triggers.len(), 8, "{triggers:?}");
         assert_eq!(actions.len(), 26, "{actions:?}");
         for trigger in &triggers {
             for action in &actions {
@@ -640,7 +646,7 @@ mod tests {
             Action::PlaySound { play_beep: true, .. }
         ));
         assert!(matches!(
-            rules[0].trigger,
+            rules[0].triggers.first(),
             Some(Trigger::Schedule {
                 interval_sec: 60,
                 ..

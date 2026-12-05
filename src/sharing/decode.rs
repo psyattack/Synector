@@ -206,9 +206,9 @@ fn validate_rule_definition(rule: &Rule) -> Result<(), ShareError> {
             .and_then(crate::models::QuotaPeriod::validation_error)
             .is_some()
         || rule
-            .trigger
-            .as_ref()
-            .is_some_and(|trigger| !trigger.schedule_errors().is_empty())
+            .triggers
+            .iter()
+            .any(|trigger| !trigger.schedule_errors().is_empty())
         || rule
             .conditions
             .iter()
@@ -351,7 +351,7 @@ mod tests {
         assert_eq!(decode_and_decompress(bad_tag), Err(ShareError::InvalidPayload));
 
         // A Daily schedule without its time used to import and then never fire.
-        let bad_schedule = r#"{"id":"r","name":"R","trigger":{"$trigger_type":"schedule","schedule_type":"daily","interval_sec":0},"actions":[]}"#;
+        let bad_schedule = r#"{"id":"r","name":"R","triggers":[{"$trigger_type":"schedule","schedule_type":"daily","interval_sec":0}],"actions":[]}"#;
         assert_eq!(
             decode_and_decompress(bad_schedule),
             Err(ShareError::InvalidPayload)

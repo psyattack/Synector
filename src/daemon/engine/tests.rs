@@ -18,11 +18,11 @@ async fn test_global_pause_skips_trigger_runs_but_not_user_runs() {
     let rule = Rule {
         id: "paused_rule".into(),
         name: "Paused rule".into(),
-        trigger: Some(Trigger::GlobalHotkey {
+        triggers: vec![Trigger::GlobalHotkey {
             key_combination: "Ctrl+Shift+F10".into(),
             hold_mode: false,
             repeat_while_held: false,
-        }),
+        }],
         actions: vec![Action::Wait {
             mode: Default::default(),
             seconds: 0.0,
@@ -41,7 +41,7 @@ async fn test_global_pause_skips_trigger_runs_but_not_user_runs() {
         "the GUI must see the pause in the state snapshot"
     );
     let triggered = engine
-        .trigger(&rule, ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new())
+        .trigger(&rule, Some(0), ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new())
         .await;
     assert!(triggered.is_none(), "a paused engine must skip trigger runs");
     assert!(
@@ -52,13 +52,13 @@ async fn test_global_pause_skips_trigger_runs_but_not_user_runs() {
     // A user-invoked run still executes while everything trigger-driven is paused, and a rule
     // call issued by it stays part of that run.
     let manual = engine
-        .trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
+        .trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
         .await;
     if let Some(handle) = manual {
         let _ = handle.await;
     }
     let called = engine
-        .trigger(&rule, ExecutionOrigin::RuleInvocation, "Rule Call", 0, HashMap::new())
+        .trigger(&rule, None, ExecutionOrigin::RuleInvocation, "Rule Call", 0, HashMap::new())
         .await;
     if let Some(handle) = called {
         let _ = handle.await;
@@ -66,7 +66,7 @@ async fn test_global_pause_skips_trigger_runs_but_not_user_runs() {
 
     engine.rules_paused = false;
     let resumed = engine
-        .trigger(&rule, ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new())
+        .trigger(&rule, Some(0), ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new())
         .await;
     if let Some(handle) = resumed {
         let _ = handle.await;
@@ -84,12 +84,12 @@ async fn test_owned_overlay_lifecycle() {
         description: "".into(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Process {
+        triggers: vec![Trigger::Process {
             process_name: "mygame.exe".into(),
             match_mode: ProcessMatchMode::Exact,
             single_instance: false,
             event: Default::default(),
-        }),
+        }],
         actions: vec![
             Action::Overlay {
                 overlay_id: overlay_id.clone(),
@@ -251,12 +251,14 @@ fn test_process_trigger_event_and_resource_lifetime_serde() {
         "id": "rule_1",
         "name": "Game with Companion",
         "is_enabled": true,
-        "trigger": {
-            "$trigger_type": "process",
-            "process_name": "game.exe",
-            "event": "exited",
-            "match_mode": "exact"
-        },
+        "triggers": [
+            {
+                "$trigger_type": "process",
+                "process_name": "game.exe",
+                "event": "exited",
+                "match_mode": "exact"
+            }
+        ],
         "actions": [
             {
                 "$action_type": "start_process",
@@ -271,8 +273,8 @@ fn test_process_trigger_event_and_resource_lifetime_serde() {
     assert_eq!(rule.name, "Game with Companion");
     assert_eq!(rule.actions.len(), 1);
     assert!(matches!(
-        rule.trigger,
-        Some(Trigger::Process { event: ProcessTriggerEvent::Exited, .. })
+        rule.triggers.as_slice(),
+        [Trigger::Process { event: ProcessTriggerEvent::Exited, .. }]
     ));
     if let Action::StartProcess { lifetime, run_hidden, .. } = &rule.actions[0] {
         assert_eq!(*lifetime, ResourceLifetime::UntilRunEnd);
@@ -286,14 +288,14 @@ fn test_process_trigger_event_and_resource_lifetime_serde() {
         r#"{
             "id": "rule_2",
             "name": "Defaults",
-            "trigger": { "$trigger_type": "process", "process_name": "game.exe" },
+            "triggers": [{ "$trigger_type": "process", "process_name": "game.exe" }],
             "actions": [{ "$action_type": "notification", "title": "t", "message": "m" }]
         }"#,
     )
     .expect("deserialize defaulted rule");
     assert!(matches!(
-        defaulted.trigger,
-        Some(Trigger::Process { event: ProcessTriggerEvent::Started, .. })
+        defaulted.triggers.as_slice(),
+        [Trigger::Process { event: ProcessTriggerEvent::Started, .. }]
     ));
 
     // A rule carrying the removed exit pipeline is rejected by the raw-key validator.
@@ -420,7 +422,7 @@ async fn test_schedule_trigger_interval() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 2,
             daily_time: None,
@@ -428,7 +430,7 @@ async fn test_schedule_trigger_interval() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Timer".into(),
             message: "Tick".into(),
@@ -448,7 +450,7 @@ async fn test_schedule_trigger_interval() {
     // attempt stamp next to the accepted-trigger stamp, so both have to move back.
     let past = Instant::now() - std::time::Duration::from_secs(3);
     engine.rule_last_triggered.insert("sched_rule".into(), past);
-    engine.scheduler.last_attempt.insert("sched_rule".into(), past);
+    engine.scheduler.last_attempt.insert(("sched_rule".into(), 0), past);
 
     // Next tick triggers rule execution
     engine.tick_schedule().await;
@@ -467,7 +469,7 @@ async fn test_schedule_trigger_daily_with_seconds() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Daily,
             interval_sec: 0,
             daily_time: Some(time_str),
@@ -475,7 +477,7 @@ async fn test_schedule_trigger_daily_with_seconds() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Daily".into(),
             message: "Alarm".into(),
@@ -490,7 +492,7 @@ async fn test_schedule_trigger_daily_with_seconds() {
     let tick_now = chrono::Local::now();
     let tick_time_str = format!("{:02}:{:02}:{:02}", tick_now.hour(), tick_now.minute(), tick_now.second());
     if let Some(r) = engine.config.rules.first_mut() {
-        if let Some(Trigger::Schedule { daily_time, .. }) = &mut r.trigger {
+        if let Some(Trigger::Schedule { daily_time, .. }) = r.triggers.first_mut() {
             *daily_time = Some(tick_time_str);
         }
     }
@@ -513,7 +515,7 @@ async fn test_schedule_trigger_oneshot_with_seconds() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::OneShot,
             interval_sec: 0,
             daily_time: None,
@@ -521,7 +523,7 @@ async fn test_schedule_trigger_oneshot_with_seconds() {
             day_of_month: None,
             exact_time: false,
             target_datetime: Some(dt_str),
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "OneShot".into(),
             message: "Fired".into(),
@@ -554,7 +556,7 @@ async fn test_schedule_trigger_interval_with_start_datetime() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 10,
             daily_time: None,
@@ -562,7 +564,7 @@ async fn test_schedule_trigger_interval_with_start_datetime() {
             day_of_month: None,
             exact_time: false,
             target_datetime: Some(future_str),
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Timer".into(),
             message: "Tick".into(),
@@ -584,7 +586,9 @@ async fn test_schedule_trigger_interval_with_start_datetime() {
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
         past.year(), past.month(), past.day(), past.hour(), past.minute(), past.second()
     );
-    if let Some(Trigger::Schedule { target_datetime, .. }) = &mut engine.config.rules[0].trigger {
+    if let Some(Trigger::Schedule { target_datetime, .. }) =
+        engine.config.rules[0].triggers.first_mut()
+    {
         *target_datetime = Some(past_str);
     }
 
@@ -602,7 +606,7 @@ async fn test_execute_shutdown_rules() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::AppShutdown,
             interval_sec: 0,
             daily_time: None,
@@ -610,7 +614,7 @@ async fn test_execute_shutdown_rules() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Bye".into(),
             message: "Closing".into(),
@@ -631,12 +635,12 @@ async fn test_single_instance_process_lifecycle() {
     let process_rule = |id: &str, name: &str, event: ProcessTriggerEvent| Rule {
         id: id.into(),
         name: name.into(),
-        trigger: Some(Trigger::Process {
+        triggers: vec![Trigger::Process {
             process_name: "testapp.exe".into(),
             match_mode: ProcessMatchMode::Exact,
             single_instance: true,
             event,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: name.into(),
             message: "Triggered".into(),
@@ -715,30 +719,30 @@ fn test_host_lifetime_requires_a_process_start_trigger() {
         run_hidden: false,
         lifetime: ResourceLifetime::UntilTriggerProcessExit,
     }];
-    rule.trigger = Some(Trigger::Process {
+    rule.triggers = vec![Trigger::Process {
         process_name: "game.exe".into(),
         match_mode: ProcessMatchMode::Exact,
         single_instance: false,
         event: ProcessTriggerEvent::Started,
-    });
+    }];
     assert!(
         crate::validation::validate_rules(std::slice::from_ref(&rule)).is_empty(),
         "a start-triggered rule may own a host-lifetime resource"
     );
 
-    rule.trigger = Some(Trigger::Process {
+    rule.triggers = vec![Trigger::Process {
         process_name: "game.exe".into(),
         match_mode: ProcessMatchMode::Exact,
         single_instance: false,
         event: ProcessTriggerEvent::Exited,
-    });
+    }];
     let errors = crate::validation::validate_rules(std::slice::from_ref(&rule));
     assert!(
         errors.iter().any(|error| error.contains("until_trigger_process_exit")),
         "an exit-triggered rule must reject a host-lifetime resource: {errors:?}"
     );
 
-    rule.trigger = Some(Trigger::Manual);
+    rule.triggers = Vec::new();
     let errors = crate::validation::validate_rules(std::slice::from_ref(&rule));
     assert!(
         errors.iter().any(|error| error.contains("until_trigger_process_exit")),
@@ -752,12 +756,12 @@ async fn test_process_exit_triggered_rule() {
     config.rules.push(Rule {
         id: "exit_only_rule".into(),
         name: "Exit Only".into(),
-        trigger: Some(Trigger::Process {
+        triggers: vec![Trigger::Process {
             process_name: "exitapp.exe".into(),
             match_mode: ProcessMatchMode::Exact,
             single_instance: false,
             event: ProcessTriggerEvent::Exited,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Exited".into(),
             message: "Closed".into(),
@@ -793,7 +797,6 @@ async fn test_rule_delay_does_not_block_engine() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::Wait {
                 mode: crate::models::WaitMode::Timer,
@@ -817,7 +820,7 @@ async fn test_rule_delay_does_not_block_engine() {
     let start = Instant::now();
 
     // 1. trigger MUST return immediately without blocking on the 0.5s delay
-    let handle = engine.trigger(&engine.config.rules[0].clone(), ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let handle = engine.trigger(&engine.config.rules[0].clone(), None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     let elapsed_on_return = start.elapsed();
     assert!(
         elapsed_on_return < std::time::Duration::from_millis(150),
@@ -847,7 +850,6 @@ async fn test_concurrent_delays_do_not_block_each_other() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![Action::Wait {
             mode: crate::models::WaitMode::Timer,
             seconds: 0.4,
@@ -866,7 +868,6 @@ async fn test_concurrent_delays_do_not_block_each_other() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![Action::Wait {
             mode: crate::models::WaitMode::Timer,
             seconds: 0.1,
@@ -884,8 +885,8 @@ async fn test_concurrent_delays_do_not_block_each_other() {
     let start = Instant::now();
 
     // Launch long rule first, then short rule immediately after
-    let handle_long = engine.trigger(&rule_long, ExecutionOrigin::SystemEvent, "Test Concurrent", 0, HashMap::new()).await.unwrap();
-    let handle_short = engine.trigger(&rule_short, ExecutionOrigin::SystemEvent, "Test Concurrent", 0, HashMap::new()).await.unwrap();
+    let handle_long = engine.trigger(&rule_long, None, ExecutionOrigin::SystemEvent, "Test Concurrent", 0, HashMap::new()).await.unwrap();
+    let handle_short = engine.trigger(&rule_short, None, ExecutionOrigin::SystemEvent, "Test Concurrent", 0, HashMap::new()).await.unwrap();
 
     // The short rule must complete before the long rule, without being blocked by it
     handle_short.await.unwrap();
@@ -906,7 +907,6 @@ async fn test_rule_execution_tracking_concurrent_and_step() {
         description: "Testing execution tracking".into(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::Wait {
                 mode: crate::models::WaitMode::Timer,
@@ -936,7 +936,7 @@ async fn test_rule_execution_tracking_concurrent_and_step() {
     assert!(!state0.active_rule_executions.contains_key("tracked_rule"));
 
     // Launch instance 1
-    let h1 = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
+    let h1 = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
     // Give tokio runtime a brief tick to process channel event
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
 
@@ -948,7 +948,7 @@ async fn test_rule_execution_tracking_concurrent_and_step() {
     assert_eq!(exec1.total_steps, 2);
 
     // Launch instance 2 concurrently
-    let h2 = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
+    let h2 = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
 
     let state2 = engine.get_current_state();
@@ -973,7 +973,6 @@ async fn test_stop_rule_execution_aborts_immediately() {
         description: "".into(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::Wait {
                 mode: crate::models::WaitMode::Timer,
@@ -987,7 +986,7 @@ async fn test_stop_rule_execution_aborts_immediately() {
     };
 
     let mut engine = DaemonEngine::new(config);
-    let h = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
+    let h = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
 
     assert!(engine.is_rule_executing("long_running_rule"));
@@ -1012,7 +1011,6 @@ async fn test_rule_activity_registry_tracks_executions() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::Wait {
                 mode: crate::models::WaitMode::Timer,
@@ -1028,7 +1026,7 @@ async fn test_rule_activity_registry_tracks_executions() {
     let mut engine = DaemonEngine::new(AppConfig::default());
     assert!(!rule_activity::is_running(rule_id));
 
-    let handle = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
+    let handle = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.unwrap();
     assert!(
         rule_activity::is_running(rule_id),
         "a started pipeline must be observable as running"
@@ -1092,7 +1090,6 @@ async fn test_overlay_rule_execution_tracking_and_stop() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::PlaySound { file_path: "".into(), play_beep: false, beep_frequency: None, beep_duration_ms: None },
             Action::Overlay {
@@ -1249,7 +1246,6 @@ async fn test_preconditions_gate_rule_execution() {
         description: "".into(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         conditions: vec![
             RuleConditionItem::new(RuleCondition::FileWatcher {
                 path: non_existing_path.to_string_lossy().to_string(),
@@ -1272,11 +1268,11 @@ async fn test_preconditions_gate_rule_execution() {
     let mut engine = DaemonEngine::new(config);
 
     // When triggered by a real trigger (e.g. process or schedule), conditions fail -> returns None
-    let handle = engine.trigger(&rule, ExecutionOrigin::SystemEvent, "AUTO_TRIGGER", 0, HashMap::new()).await;
+    let handle = engine.trigger(&rule, None, ExecutionOrigin::SystemEvent, "AUTO_TRIGGER", 0, HashMap::new()).await;
     assert!(handle.is_none(), "Rule execution must be skipped when preconditions are not met");
 
     // Preconditions gate rule execution consistently, including in manual/test runs
-    let manual_handle = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let manual_handle = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     assert!(manual_handle.is_none(), "Manual test must also respect preconditions");
 
     let test_run_handle = engine.emulate_rule_trigger(&rule).await;
@@ -1299,7 +1295,7 @@ async fn test_emulate_rule_trigger_interval() {
         description: "".into(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 1,
             daily_time: None,
@@ -1307,7 +1303,7 @@ async fn test_emulate_rule_trigger_interval() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![
             Action::Wait {
                 mode: crate::models::WaitMode::Timer,
@@ -1349,7 +1345,7 @@ async fn test_schedule_trigger_monthly_catch_up() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Monthly,
             interval_sec: 0,
             daily_time: Some("00:00:00".into()),
@@ -1357,7 +1353,7 @@ async fn test_schedule_trigger_monthly_catch_up() {
             day_of_month: Some(1),
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Month".into(),
             message: "Run".into(),
@@ -1388,7 +1384,7 @@ async fn test_schedule_interval_persisted_timestamp() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 100,
             daily_time: None,
@@ -1396,7 +1392,7 @@ async fn test_schedule_interval_persisted_timestamp() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Timer".into(),
             message: "Tick".into(),
@@ -1408,7 +1404,10 @@ async fn test_schedule_interval_persisted_timestamp() {
     let mut engine = DaemonEngine::new(config);
     engine.tick_schedule().await;
     assert!(!engine.logs.iter().any(|l| l.category == "RULE" && l.message.contains("Persisted Interval Rule")));
-    assert!(engine.rule_last_triggered.contains_key("persisted_interval_rule"));
+    assert!(
+        engine.scheduler.has_accepted_clock(&("persisted_interval_rule".to_string(), 0)),
+        "the persisted run must seed the entry's interval clock"
+    );
 }
 
 #[test]
@@ -1443,7 +1442,6 @@ async fn test_stop_rule_execution_releases_owned_processes() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::StartProcess {
                 file_path: "satellite_tool.exe".into(),
@@ -1491,7 +1489,6 @@ async fn test_manual_run_replaces_owned_resources() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::StartProcess {
                 file_path: "cmd.exe".into(),
@@ -1524,7 +1521,7 @@ async fn test_manual_run_replaces_owned_resources() {
 
     // A manual run has no triggering process; the host-lifetime resource becomes run-scoped and
     // both the stale resource and the new one are gone when the run finishes.
-    let handle = engine.trigger(&rule, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new()).await;
+    let handle = engine.trigger(&rule, None, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new()).await;
     if let Some(handle) = handle {
         let _ = handle.await;
     }
@@ -1568,7 +1565,7 @@ async fn test_manual_run_kills_until_run_end_process() {
     let mut engine = DaemonEngine::new(config);
 
     let handle = engine
-        .trigger(&rule, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new())
+        .trigger(&rule, None, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new())
         .await
         .expect("manual run started");
     let _ = handle.await;
@@ -1617,7 +1614,7 @@ async fn test_manual_run_hides_until_run_end_overlay() {
     let mut engine = DaemonEngine::new(config);
 
     let handle = engine
-        .trigger(&rule, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new())
+        .trigger(&rule, None, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new())
         .await
         .expect("manual run started");
     let _ = handle.await;
@@ -1658,7 +1655,7 @@ async fn test_stopping_one_rule_does_not_hide_another_rules_overlay() {
 
     for rule in [&rule_a, &rule_b] {
         let handle = engine
-            .trigger(rule, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new())
+            .trigger(rule, None, ExecutionOrigin::Manual, "Manual Run", 0, HashMap::new())
             .await
             .expect("manual run started");
         let _ = handle.await;
@@ -1689,7 +1686,7 @@ async fn test_schedule_trigger_daily_catch_up() {
         description: String::new(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Daily,
             interval_sec: 0,
             daily_time: Some("00:00:00".into()),
@@ -1697,7 +1694,7 @@ async fn test_schedule_trigger_daily_catch_up() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![Action::Notification {
             title: "Daily Catchup".into(),
             message: "Run".into(),
@@ -1728,7 +1725,6 @@ async fn test_pipeline_check_step_halts_subsequent_actions() {
         description: "".into(),
         is_enabled: true,
         cooldown_seconds: 0.0,
-        trigger: None,
         actions: vec![
             Action::Check {
                 condition: RuleCondition::FileWatcher {
@@ -1747,7 +1743,7 @@ async fn test_pipeline_check_step_halts_subsequent_actions() {
     config.rules.push(rule.clone());
 
     let mut engine = DaemonEngine::new(config);
-    let h = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let h = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     if let Some(handle) = h {
         let _ = handle.await;
     }
@@ -1849,7 +1845,6 @@ async fn test_import_rules_starts_new_rules_with_a_clean_runtime() {
     let imported = vec![Rule {
         id: "imported".into(),
         name: "Imported".into(),
-        trigger: Some(Trigger::Manual),
         actions: vec![Action::Notification {
             title: "Imported".into(),
             message: "tick".into(),
@@ -1876,7 +1871,6 @@ async fn test_import_share_bundles_deps_disables_rules_and_skips_duplicates() {
     let existing = Rule {
         id: "keep".into(),
         name: "Keep".into(),
-        trigger: Some(Trigger::Manual),
         ..Default::default()
     };
     config.rules.push(existing.clone());
@@ -1898,7 +1892,6 @@ async fn test_import_share_bundles_deps_disables_rules_and_skips_duplicates() {
     let fresh = Rule {
         id: "fresh".into(),
         name: "Fresh".into(),
-        trigger: Some(Trigger::Manual),
         actions: vec![
             Action::Macro {
                 preset_id: Some("share_preset".into()),
@@ -1991,7 +1984,6 @@ async fn test_periodic_quota_resets_without_pausing_the_rule() {
         quota_period: Some(crate::models::QuotaPeriod::Day),
         execution_count: 2,
         last_executed_at: Some(yesterday),
-        trigger: Some(Trigger::Manual),
         actions: vec![Action::Notification {
             title: "Tick".into(),
             message: "Tick".into(),
@@ -2001,12 +1993,12 @@ async fn test_periodic_quota_resets_without_pausing_the_rule() {
     let mut engine = DaemonEngine::new(config);
 
     // Yesterday's spent daily counter does not block today's first run.
-    let first = engine.trigger(&engine.config.rules[0].clone(), ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let first = engine.trigger(&engine.config.rules[0].clone(), None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     assert!(first.is_some());
     assert_eq!(engine.config.rules[0].execution_count, 1);
     engine.drain_action_events();
 
-    let second = engine.trigger(&engine.config.rules[0].clone(), ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let second = engine.trigger(&engine.config.rules[0].clone(), None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     assert!(second.is_some());
     assert_eq!(engine.config.rules[0].execution_count, 2);
     assert!(engine.config.rules[0].is_enabled, "a periodic quota must not pause the rule");
@@ -2017,7 +2009,7 @@ async fn test_periodic_quota_resets_without_pausing_the_rule() {
     engine.drain_action_events();
 
     // Once the period is spent the rule stays enabled but is skipped.
-    let blocked = engine.trigger(&engine.config.rules[0].clone(), ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let blocked = engine.trigger(&engine.config.rules[0].clone(), None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     assert!(blocked.is_none());
     assert!(engine.config.rules[0].is_enabled);
     assert_eq!(engine.config.rules[0].execution_count, 2);
@@ -2036,7 +2028,6 @@ async fn test_lifetime_quota_still_pauses_the_rule() {
         max_executions: Some(1),
         execution_count: 1,
         last_executed_at: Some("2020-01-01 00:00:00".into()),
-        trigger: Some(Trigger::Manual),
         actions: vec![Action::Notification {
             title: "Tick".into(),
             message: "Tick".into(),
@@ -2045,7 +2036,7 @@ async fn test_lifetime_quota_still_pauses_the_rule() {
     });
     let mut engine = DaemonEngine::new(config);
 
-    let blocked = engine.trigger(&engine.config.rules[0].clone(), ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let blocked = engine.trigger(&engine.config.rules[0].clone(), None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     assert!(blocked.is_none());
     assert!(!engine.config.rules[0].is_enabled);
     assert_eq!(engine.config.rules[0].execution_count, 1);
@@ -2100,7 +2091,6 @@ fn callable_rule(id: &str, name: &str, actions: Vec<Action>) -> Rule {
     Rule {
         id: id.into(),
         name: name.into(),
-        trigger: None,
         actions,
         ..Default::default()
     }
@@ -2345,7 +2335,7 @@ async fn test_daily_schedule_with_cooldown_still_fires() {
     let mut config = AppConfig::default();
     config.rules.push(Rule {
         cooldown_seconds: 3600.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Daily,
             interval_sec: 0,
             daily_time: Some("00:00:00".into()),
@@ -2353,7 +2343,7 @@ async fn test_daily_schedule_with_cooldown_still_fires() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         ..notify_rule("daily_cooldown_rule", "Daily Cooldown Rule")
     });
     let mut engine = DaemonEngine::new(config);
@@ -2377,7 +2367,7 @@ async fn test_interval_schedule_with_cooldown_fires_after_the_first_interval() {
     let mut config = AppConfig::default();
     config.rules.push(Rule {
         cooldown_seconds: 60.0,
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 1,
             daily_time: None,
@@ -2385,7 +2375,7 @@ async fn test_interval_schedule_with_cooldown_fires_after_the_first_interval() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         ..notify_rule("interval_cooldown_rule", "Interval Cooldown Rule")
     });
     let mut engine = DaemonEngine::new(config);
@@ -2414,12 +2404,12 @@ fn test_process_name() -> String {
 async fn test_resource_threshold_cpu_only_fires() {
     let mut config = AppConfig::default();
     config.rules.push(Rule {
-        trigger: Some(Trigger::ResourceThreshold {
+        triggers: vec![Trigger::ResourceThreshold {
             process_name: test_process_name(),
             cpu_percent: Some(0.0),
             ram_mb: None,
             duration_sec: 0,
-        }),
+        }],
         ..notify_rule("cpu_only_rule", "CPU Only Rule")
     });
     let mut engine = DaemonEngine::new(config);
@@ -2435,12 +2425,12 @@ async fn test_resource_threshold_cpu_only_fires() {
 async fn test_resource_threshold_requires_every_configured_metric() {
     let mut config = AppConfig::default();
     config.rules.push(Rule {
-        trigger: Some(Trigger::ResourceThreshold {
+        triggers: vec![Trigger::ResourceThreshold {
             process_name: test_process_name(),
             cpu_percent: Some(0.0),
             ram_mb: Some(u64::MAX),
             duration_sec: 0,
-        }),
+        }],
         ..notify_rule("both_metrics_rule", "Both Metrics Rule")
     });
     let mut engine = DaemonEngine::new(config);
@@ -2462,7 +2452,7 @@ async fn test_emulate_rule_trigger_aborts_without_disabling() {
     let mut engine = DaemonEngine::new(config);
     let rule = engine.config.rules[0].clone();
 
-    let handle = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let handle = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     assert!(handle.is_some(), "the rule should be running before the emulation");
     let _ = engine.emulate_rule_trigger(&rule).await;
     engine.drain_action_events();
@@ -2485,7 +2475,7 @@ async fn test_execution_ids_are_unique_across_the_spawn_paths() {
         ..notify_rule("triggered_id_rule", "Triggered ID Rule")
     });
     config.rules.push(Rule {
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 60,
             daily_time: None,
@@ -2493,7 +2483,7 @@ async fn test_execution_ids_are_unique_across_the_spawn_paths() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![timer_wait(30.0)],
         ..notify_rule("recurring_id_rule", "Recurring ID Rule")
     });
@@ -2502,7 +2492,7 @@ async fn test_execution_ids_are_unique_across_the_spawn_paths() {
     let recurring_rule = engine.config.rules[1].clone();
 
     let triggered_handle = engine
-        .trigger(&triggered_rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
+        .trigger(&triggered_rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
         .await
         .expect("the triggered spawn path must start");
     let recurring_handle = engine
@@ -2551,7 +2541,7 @@ async fn test_holdstop_abort_keeps_the_rule_enabled() {
     let rule = engine.config.rules[0].clone();
 
     let handle = engine
-        .trigger(&rule, ExecutionOrigin::Hotkey, "Global Hotkey (Hold)", 0, HashMap::new())
+        .trigger(&rule, None, ExecutionOrigin::Hotkey, "Global Hotkey (Hold)", 0, HashMap::new())
         .await
         .expect("the held rule must start");
     engine.drain_action_events();
@@ -2571,7 +2561,7 @@ async fn test_holdstop_abort_keeps_the_rule_enabled() {
 
     // The user-facing Stop remains the pause: it disables and persists the rule.
     let handle = engine
-        .trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
+        .trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
         .await
         .expect("the rule is still enabled after the HoldStop abort");
     engine.stop_rule_execution("holdstop_rule");
@@ -2707,7 +2697,7 @@ async fn test_rule_writes_report_a_failed_persist() {
 async fn test_webhook_run_is_not_treated_as_manual() {
     let mut config = AppConfig::default();
     config.rules.push(Rule {
-        trigger: Some(Trigger::Webhook { endpoint_path: "/hook".into() }),
+        triggers: vec![Trigger::Webhook { endpoint_path: "/hook".into() }],
         ..notify_rule("webhook_run_rule", "Webhook Run Rule")
     });
     let mut engine = DaemonEngine::new(config);
@@ -2726,7 +2716,7 @@ async fn test_webhook_run_is_not_treated_as_manual() {
     ));
 
     let rule = engine.config.rules[0].clone();
-    let handle = engine.trigger(&rule, ExecutionOrigin::Webhook, "Webhook (/hook)", 0, HashMap::new()).await;
+    let handle = engine.trigger(&rule, Some(0), ExecutionOrigin::Webhook, "Webhook (/hook)", 0, HashMap::new()).await;
     assert!(handle.is_some());
     assert_eq!(
         engine.executions.owned_resources().len(),
@@ -2748,11 +2738,11 @@ async fn test_cooldown_survives_a_restart_from_last_executed_at() {
     let mut rule = engine.config.rules[0].clone();
     assert!(!engine.rule_last_triggered.contains_key(&rule.id), "the memory map starts empty");
 
-    let blocked = engine.trigger(&rule, ExecutionOrigin::Schedule, "Schedule Interval 60s", 0, HashMap::new()).await;
+    let blocked = engine.trigger(&rule, None, ExecutionOrigin::Schedule, "Schedule Interval 60s", 0, HashMap::new()).await;
     assert!(blocked.is_none(), "the persisted last run must still gate the cooldown after a restart");
 
     // User-invoked runs bypass the cooldown.
-    let manual = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
+    let manual = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await;
     assert!(manual.is_some());
     if let Some(handle) = manual {
         let _ = handle.await;
@@ -2762,7 +2752,7 @@ async fn test_cooldown_survives_a_restart_from_last_executed_at() {
     // An old persisted timestamp no longer blocks.
     rule.last_executed_at = Some("2020-01-01 00:00:00".into());
     engine.rule_last_triggered.remove(&rule.id);
-    let started = engine.trigger(&rule, ExecutionOrigin::Schedule, "Schedule Interval 60s", 0, HashMap::new()).await;
+    let started = engine.trigger(&rule, None, ExecutionOrigin::Schedule, "Schedule Interval 60s", 0, HashMap::new()).await;
     assert!(started.is_some(), "a stale last run must not block forever");
     engine.abort_rule_executions(&rule.id);
 }
@@ -2776,7 +2766,7 @@ async fn test_sync_rules_aborts_executions_of_removed_rules() {
     });
     let mut engine = DaemonEngine::new(config);
     let rule = engine.config.rules[0].clone();
-    let handle = engine.trigger(&rule, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.expect("rule started");
+    let handle = engine.trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new()).await.expect("rule started");
     engine.drain_action_events();
     assert!(engine.is_rule_executing("vanishing_rule"));
     engine.executions.add_owned_resource(super::executions::OwnedResource::Process(
@@ -2811,7 +2801,7 @@ async fn test_sync_rules_aborts_executions_of_removed_rules() {
 async fn test_recurring_execution_stops_when_its_rule_disappears() {
     let mut config = AppConfig::default();
     config.rules.push(Rule {
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 1,
             daily_time: None,
@@ -2819,7 +2809,7 @@ async fn test_recurring_execution_stops_when_its_rule_disappears() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         ..notify_rule("recurring_live_rule", "Recurring Live Rule")
     });
     let mut engine = DaemonEngine::new(config);
@@ -2846,7 +2836,7 @@ async fn test_oneshot_schedule_stays_armed_when_the_run_is_rejected() {
     let past = chrono::Local::now() - chrono::Duration::seconds(5);
     let mut config = AppConfig::default();
     config.rules.push(Rule {
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::OneShot,
             interval_sec: 0,
             daily_time: None,
@@ -2854,7 +2844,7 @@ async fn test_oneshot_schedule_stays_armed_when_the_run_is_rejected() {
             day_of_month: None,
             exact_time: false,
             target_datetime: Some(past.format("%Y-%m-%d %H:%M:%S").to_string()),
-        }),
+        }],
         conditions: vec![RuleConditionItem::new(RuleCondition::ProcessRunning {
             process_name: "synector-test-absent-process.exe".into(),
             match_mode: ProcessMatchMode::Exact,
@@ -2885,7 +2875,7 @@ async fn test_exact_oneshot_schedule_is_disabled_when_its_window_is_missed() {
     let past = chrono::Local::now() - chrono::Duration::minutes(5);
     let mut config = AppConfig::default();
     config.rules.push(Rule {
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::OneShot,
             interval_sec: 0,
             daily_time: None,
@@ -2893,7 +2883,7 @@ async fn test_exact_oneshot_schedule_is_disabled_when_its_window_is_missed() {
             exact_time: true,
             day_of_month: None,
             target_datetime: Some(past.format("%Y-%m-%d %H:%M:%S").to_string()),
-        }),
+        }],
         ..notify_rule("exact_missed_oneshot", "Exact Missed OneShot")
     });
     let mut engine = DaemonEngine::new(config);
@@ -2930,7 +2920,6 @@ async fn test_offline_runner_produces_the_same_step_tokens_as_the_engine_pipelin
     let rule = Rule {
         id: "token_parity".into(),
         name: "Token parity".into(),
-        trigger: Some(Trigger::Manual),
         actions: vec![
             lua_action("return 'alpha'"),
             lua_action("return '{PrevOutput}-beta'"),
@@ -2997,7 +2986,6 @@ async fn test_offline_runner_matches_daemon_quota_and_disabled_behaviour() {
         max_executions: Some(1),
         execution_count: 1,
         is_enabled: false,
-        trigger: Some(Trigger::Manual),
         actions: vec![lua_action("return 'ran'")],
         ..Default::default()
     });
@@ -3082,7 +3070,6 @@ async fn test_offline_runner_honours_abort_pipeline() {
     let rule = Rule {
         id: "offline_abort".into(),
         name: "Offline abort".into(),
-        trigger: Some(Trigger::Manual),
         actions: vec![
             lua_action("return 'before'"),
             Action::Check {
@@ -3203,7 +3190,6 @@ async fn test_sync_rules_rejects_invalid_set_and_keeps_the_stored_set() {
         Rule {
             id: "duplicate".into(),
             name: "First".into(),
-            trigger: Some(Trigger::Manual),
             actions: vec![Action::Notification {
                 title: "First".into(),
                 message: "tick".into(),
@@ -3213,7 +3199,6 @@ async fn test_sync_rules_rejects_invalid_set_and_keeps_the_stored_set() {
         Rule {
             id: "duplicate".into(),
             name: "Second".into(),
-            trigger: Some(Trigger::Manual),
             actions: vec![Action::Notification {
                 title: "Second".into(),
                 message: "tick".into(),
@@ -3514,7 +3499,7 @@ async fn test_a_stopped_run_is_counted_once_as_aborted() {
     let rule = engine.config.rules[0].clone();
 
     let handle = engine
-        .trigger(&rule, ExecutionOrigin::Process, "Proc", 0, HashMap::new())
+        .trigger(&rule, None, ExecutionOrigin::Process, "Proc", 0, HashMap::new())
         .await;
     assert!(handle.is_some(), "the run starts");
     engine.drain_action_events();
@@ -3538,7 +3523,7 @@ async fn test_a_stopped_run_is_counted_once_as_aborted() {
 async fn test_stopping_an_idle_recurring_loop_records_no_abort() {
     let mut config = AppConfig::default();
     config.rules.push(Rule {
-        trigger: Some(Trigger::Schedule {
+        triggers: vec![Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 60,
             daily_time: None,
@@ -3546,7 +3531,7 @@ async fn test_stopping_an_idle_recurring_loop_records_no_abort() {
             day_of_month: None,
             exact_time: false,
             target_datetime: None,
-        }),
+        }],
         actions: vec![timer_wait(0.01)],
         ..notify_rule("recurring_analytics_rule", "Recurring Analytics Rule")
     });

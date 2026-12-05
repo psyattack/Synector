@@ -31,10 +31,12 @@ const EXAMPLE_RULES_JSON: &str = r#"[
     "id": "rule_open_notepad",
     "name": "Open Notepad",
     "description": "Created from a JSON rule file",
-    "trigger": {
-      "$trigger_type": "hotkey",
-      "key_combination": "CTRL+ALT+N"
-    },
+    "triggers": [
+      {
+        "$trigger_type": "hotkey",
+        "key_combination": "CTRL+ALT+N"
+      }
+    ],
     "actions": [
       {
         "$action_type": "start_process",
@@ -173,7 +175,7 @@ fn cmd_validate(path: &str, json_output: bool) -> i32 {
                     rule.id,
                     rule.name,
                     rule.actions.len(),
-                    trigger_summary(&rule.trigger)
+                    trigger_summary(&rule.triggers)
                 );
             }
         }
@@ -421,7 +423,7 @@ fn cmd_list(json_output: bool) -> i32 {
             if rule.is_enabled { "enabled" } else { "disabled" },
             rule.actions.len(),
             executions,
-            trigger_summary(&rule.trigger)
+            trigger_summary(&rule.triggers)
         );
     }
     0
@@ -639,22 +641,32 @@ pub(super) fn target_name(from_daemon: bool) -> &'static str {
     }
 }
 
-fn trigger_summary(trigger: &Option<Trigger>) -> String {
+/// Compact description of every entry, joined in rule order. An entry-less rule runs on demand.
+fn trigger_summary(triggers: &[Trigger]) -> String {
+    if triggers.is_empty() {
+        return "no trigger".to_string();
+    }
+    triggers
+        .iter()
+        .map(trigger_kind_summary)
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
+
+fn trigger_kind_summary(trigger: &Trigger) -> String {
     match trigger {
-        None => "no trigger".to_string(),
-        Some(Trigger::Manual) => "manual".to_string(),
-        Some(Trigger::Process { process_name, .. }) => format!("process:{process_name}"),
-        Some(Trigger::WindowFocus { process_name, .. }) => format!("focus:{process_name}"),
-        Some(Trigger::ResourceThreshold { process_name, .. }) => {
+        Trigger::Process { process_name, .. } => format!("process:{process_name}"),
+        Trigger::WindowFocus { process_name, .. } => format!("focus:{process_name}"),
+        Trigger::ResourceThreshold { process_name, .. } => {
             format!("resource:{process_name}")
         }
-        Some(Trigger::GlobalHotkey {
+        Trigger::GlobalHotkey {
             key_combination, ..
-        }) => format!("hotkey:{key_combination}"),
-        Some(Trigger::SystemEvent { event_type, .. }) => format!("system:{event_type:?}"),
-        Some(Trigger::Schedule { schedule_type, .. }) => format!("schedule:{schedule_type:?}"),
-        Some(Trigger::FileWatcher { folder_path, .. }) => format!("files:{folder_path}"),
-        Some(Trigger::Webhook { endpoint_path }) => format!("webhook:{endpoint_path}"),
+        } => format!("hotkey:{key_combination}"),
+        Trigger::SystemEvent { event_type, .. } => format!("system:{event_type:?}"),
+        Trigger::Schedule { schedule_type, .. } => format!("schedule:{schedule_type:?}"),
+        Trigger::FileWatcher { folder_path, .. } => format!("files:{folder_path}"),
+        Trigger::Webhook { endpoint_path } => format!("webhook:{endpoint_path}"),
     }
 }
 
@@ -704,15 +716,28 @@ mod tests {
 
     #[test]
     fn test_trigger_summary() {
-        assert_eq!(trigger_summary(&None), "no trigger");
-        assert_eq!(trigger_summary(&Some(Trigger::Manual)), "manual");
+        assert_eq!(trigger_summary(&[]), "no trigger");
         assert_eq!(
-            trigger_summary(&Some(Trigger::GlobalHotkey {
+            trigger_summary(&[Trigger::GlobalHotkey {
                 key_combination: "CTRL+F1".to_string(),
                 hold_mode: false,
                 repeat_while_held: false,
-            })),
+            }]),
             "hotkey:CTRL+F1"
+        );
+        assert_eq!(
+            trigger_summary(&[
+                Trigger::Process {
+                    process_name: "game.exe".to_string(),
+                    match_mode: Default::default(),
+                    single_instance: false,
+                    event: Default::default(),
+                },
+                Trigger::Webhook {
+                    endpoint_path: "hook".to_string(),
+                },
+            ]),
+            "process:game.exe + webhook:hook"
         );
     }
 

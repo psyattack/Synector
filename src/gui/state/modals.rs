@@ -57,7 +57,8 @@ pub struct MacroEditorModalState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessPickerTarget {
-    Trigger,
+    /// The trigger card at this position; a pick without a target adds one.
+    Trigger(usize),
     Action(usize),
     Condition(usize),
     ActionCondition { action_idx: usize, cond_idx: usize },
@@ -102,6 +103,8 @@ pub enum ConditionCatalogTarget {
 pub struct TriggerCatalogState {
     pub selected_category: usize,
     pub search_query: String,
+    /// `Some(index)` replaces the trigger card at that position; `None` adds a new entry.
+    pub change_idx: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -268,8 +271,11 @@ impl GuiState {
         self.action_catalog = None;
     }
 
-    pub fn open_trigger_catalog(&mut self) {
-        let catalog = TriggerCatalogState::default();
+    pub fn open_trigger_catalog(&mut self, change_idx: Option<usize>) {
+        let catalog = TriggerCatalogState {
+            change_idx,
+            ..TriggerCatalogState::default()
+        };
         self.trigger_catalog = Some(catalog.clone());
         self.last_trigger_catalog = Some(catalog);
     }
@@ -278,10 +284,18 @@ impl GuiState {
         self.trigger_catalog = None;
     }
 
-    pub fn set_trigger_from_catalog(&mut self, trigger: Option<crate::models::Trigger>) {
+    /// Adds one trigger entry, or replaces the card the catalog was opened from.
+    pub fn set_trigger_from_catalog(&mut self, trigger: crate::models::Trigger) {
         self.push_undo_snapshot();
+        let change_idx = self
+            .trigger_catalog
+            .as_ref()
+            .and_then(|catalog| catalog.change_idx);
         if let Some(rule) = &mut self.editing_rule {
-            rule.trigger = trigger;
+            match change_idx.filter(|index| *index < rule.triggers.len()) {
+                Some(index) => rule.triggers[index] = trigger,
+                None => rule.triggers.push(trigger),
+            }
         }
         self.close_trigger_catalog();
     }
@@ -517,7 +531,7 @@ mod tests {
         assert!(!state.is_modal_open());
 
         // Process picker
-        state.open_process_picker(ProcessPickerTarget::Trigger);
+        state.open_process_picker(ProcessPickerTarget::Trigger(0));
         assert!(state.is_modal_open());
         state.close_process_picker();
         assert!(!state.is_modal_open());
@@ -823,40 +837,51 @@ mod tests {
         assert_eq!(state.undo_stack.len(), 7);
     }
 
-    /// Choosing a trigger replaces the draft's trigger and closes the catalog; `None` clears it.
+    /// Choosing a trigger appends an entry, or replaces the card the catalog was opened from.
     #[test]
-    fn test_trigger_catalog_commit_replaces_trigger() {
+    fn test_trigger_catalog_commit_appends_and_replaces() {
         let rule = Rule {
             name: "Trigger commit".to_string(),
-            trigger: None,
             ..Rule::default()
         };
         let mut state = GuiState::new();
         state.editing_rule = Some(rule);
 
-        state.open_trigger_catalog();
-        state.set_trigger_from_catalog(Some(crate::models::Trigger::Manual));
-        assert!(matches!(
-            state.editing_rule.as_ref().unwrap().trigger,
-            Some(crate::models::Trigger::Manual)
-        ));
-        assert!(state.trigger_catalog.is_none(), "a commit closes the catalog");
-
-        state.open_trigger_catalog();
-        state.set_trigger_from_catalog(Some(crate::models::Trigger::Process {
+        state.open_trigger_catalog(None);
+        state.set_trigger_from_catalog(crate::models::Trigger::Process {
             process_name: "target.exe".to_string(),
             match_mode: ProcessMatchMode::Exact,
             single_instance: false,
             event: crate::models::ProcessTriggerEvent::Exited,
-        }));
+        });
+        let triggers = &state.editing_rule.as_ref().unwrap().triggers;
+        assert_eq!(triggers.len(), 1);
         assert!(matches!(
-            &state.editing_rule.as_ref().unwrap().trigger,
-            Some(crate::models::Trigger::Process { process_name, .. }) if process_name == "target.exe"
+            &triggers[0],
+            crate::models::Trigger::Process { process_name, .. } if process_name == "target.exe"
         ));
+        assert!(state.trigger_catalog.is_none(), "a commit closes the catalog");
 
-        state.open_trigger_catalog();
-        state.set_trigger_from_catalog(None);
-        assert!(state.editing_rule.as_ref().unwrap().trigger.is_none());
+        // A second add appends instead of replacing the first entry.
+        state.open_trigger_catalog(None);
+        state.set_trigger_from_catalog(crate::models::Trigger::GlobalHotkey {
+            key_combination: "Ctrl+Shift+H".to_string(),
+            hold_mode: false,
+            repeat_while_held: false,
+        });
+        assert_eq!(state.editing_rule.as_ref().unwrap().triggers.len(), 2);
+
+        // A change commit replaces the card it was opened from.
+        state.open_trigger_catalog(Some(0));
+        state.set_trigger_from_catalog(crate::models::Trigger::Webhook {
+            endpoint_path: "hook".to_string(),
+        });
+        let triggers = &state.editing_rule.as_ref().unwrap().triggers;
+        assert_eq!(triggers.len(), 2, "a change commit does not grow the list");
+        assert!(matches!(
+            &triggers[0],
+            crate::models::Trigger::Webhook { endpoint_path } if endpoint_path == "hook"
+        ));
 
         assert_eq!(state.undo_stack.len(), 3, "each commit is one undo step");
     }

@@ -62,7 +62,7 @@ fn visible_rule_order(
             order.sort_by_key(|&idx| std::cmp::Reverse(rules[idx].name.to_lowercase()));
         }
         RuleSortMode::TriggerType => {
-            order.sort_by_key(|&idx| trigger_sort_key(&rules[idx].trigger));
+            order.sort_by_key(|&idx| trigger_sort_key(&rules[idx].triggers));
         }
         RuleSortMode::ActionCount => {
             order.sort_by_key(|&idx| std::cmp::Reverse(rules[idx].actions.len()));
@@ -431,12 +431,12 @@ mod tests {
             name: "Beta Work".into(),
             is_enabled: true,
             tags: vec![tag_work.clone()],
-            trigger: Some(Trigger::Process {
+            triggers: vec![Trigger::Process {
                 process_name: "notepad.exe".into(),
                 match_mode: crate::models::ProcessMatchMode::Exact,
                 single_instance: false,
                 event: crate::models::ProcessTriggerEvent::Started,
-            }),
+            }],
             actions: vec![wait_action()],
             ..Default::default()
         };
@@ -455,7 +455,7 @@ mod tests {
             name: "Gamma Work & Dev".into(),
             is_enabled: true,
             tags: vec![tag_work, tag_dev],
-            trigger: Some(Trigger::Manual),
+            triggers: Vec::new(),
             ..Default::default()
         };
 

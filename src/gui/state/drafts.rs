@@ -35,7 +35,7 @@ impl GuiState {
             quota_period: None,
             execution_count: 0,
             stop_on_error: true,
-            trigger: Some(crate::models::Trigger::Manual),
+            triggers: Vec::new(),
             actions: Vec::new(),
             custom_icon: None,
             auto_process_icon: false,

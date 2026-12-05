@@ -300,10 +300,12 @@ pub(super) async fn run_action_pipeline(
 
 impl DaemonEngine {
     /// The one rule-trigger entry point: the caller states the [`ExecutionOrigin`] explicitly
-    /// instead of the engine inferring it from a context label or a process id.
+    /// instead of the engine inferring it from a context label or a process id, and passes the
+    /// trigger entry that fired (`None` for an on-demand run, a rule call or a test).
     pub async fn trigger(
         &mut self,
         rule: &Rule,
+        fired: Option<usize>,
         origin: ExecutionOrigin,
         context_name: &str,
         pid: u32,
@@ -323,7 +325,10 @@ impl DaemonEngine {
             );
             return None;
         }
-        match self.execute_rule_pipeline(rule, origin, context_name, pid, extra_ctx, None).await {
+        match self
+            .execute_rule_pipeline(rule, fired, origin, context_name, pid, extra_ctx, None)
+            .await
+        {
             Ok(handle) => handle,
             Err(RuleSkip::Conditions) => {
                 self.log(
@@ -497,9 +502,11 @@ impl DaemonEngine {
     ///
     /// `Err` means the rule was intentionally not started (quota, cooldown, conditions or an empty
     /// pipeline); `Ok(None)` means it could not be spawned because there is no Tokio runtime.
+    #[allow(clippy::too_many_arguments)]
     async fn execute_rule_pipeline(
         &mut self,
         rule: &Rule,
+        fired: Option<usize>,
         origin: ExecutionOrigin,
         context_name: &str,
         pid: u32,
@@ -528,7 +535,14 @@ impl DaemonEngine {
             return Err(RuleSkip::Conditions);
         }
 
-        self.rule_last_triggered.insert(rule.id.clone(), Instant::now());
+        let now_instant = Instant::now();
+        self.rule_last_triggered.insert(rule.id.clone(), now_instant);
+        // Only a real trigger entry advances a scheduler clock: an on-demand run, a rule call or a
+        // test must not consume a one-shot or postpone an interval.
+        if let Some(index) = fired {
+            self.scheduler
+                .mark_accepted((rule.id.clone(), index), now_instant, chrono::Local::now());
+        }
         self.log("TRIGGER", "RULE", &format!("Rule '{}' triggered by {}", rule.name, context_name));
 
         // The automatic process icon rewrites the rule's inline icon on every run. Identical
@@ -579,9 +593,12 @@ impl DaemonEngine {
         }
 
         // Analytics counts the run before the pipeline is spawned, so a very short run is never
-        // lost. A manual run or a rule call overrides the rule's configured trigger kind.
+        // lost. A manual run or a rule call overrides the trigger entry that fired.
         self.analytics.record_run(
-            crate::daemon::analytics::source_for_run(rule.trigger.as_ref(), Some(origin)),
+            crate::daemon::analytics::source_for_run(
+                fired.and_then(|index| rule.triggers.get(index)),
+                Some(origin),
+            ),
             &rule.id,
             now,
         );
@@ -685,6 +702,7 @@ impl DaemonEngine {
         let result = self
             .execute_rule_pipeline(
                 &rule,
+                None,
                 ExecutionOrigin::RuleInvocation,
                 &context_name,
                 0,
@@ -742,8 +760,9 @@ impl DaemonEngine {
         // Clear cooldown so manual/test run triggers immediately
         self.rule_last_triggered.remove(&rule.id);
 
-        // The emulation is a user-invoked test run regardless of which trigger it represents.
-        match &rule.trigger {
+        // The emulation is a user-invoked test run regardless of which trigger it represents, and
+        // it follows the first entry of a multi-trigger rule.
+        match rule.triggers.first() {
             Some(Trigger::Schedule { schedule_type: ScheduleType::Interval, interval_sec, .. }) if *interval_sec > 0 => {
                 let interval_duration = tokio::time::Duration::from_secs(*interval_sec);
                 let context_name = format!("Schedule Interval {}s", interval_sec);
@@ -816,6 +835,7 @@ impl DaemonEngine {
     ) -> Option<tokio::task::JoinHandle<()>> {
         self.trigger(
             rule,
+            None,
             ExecutionOrigin::Test,
             context_name,
             pid,
@@ -840,7 +860,7 @@ impl DaemonEngine {
         // The loop is only reached from the run-now emulation, so every cycle is a manual run
         // regardless of the trigger the rule carries.
         let source = crate::daemon::analytics::source_for_run(
-            rule.trigger.as_ref(),
+            rule.triggers.first(),
             Some(ExecutionOrigin::Test),
         );
         let now = chrono::Local::now();

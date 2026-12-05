@@ -213,8 +213,10 @@ fn check_rule_keys(value: &serde_json::Value, path: &str, errors: &mut Vec<Unkno
         return;
     };
     check_keys(object, RULE_KEYS, path, errors);
-    if let Some(trigger) = object.get("trigger") {
-        check_trigger_keys(trigger, &format!("{path}.trigger"), errors);
+    if let Some(triggers) = object.get("triggers").and_then(serde_json::Value::as_array) {
+        for (index, trigger) in triggers.iter().enumerate() {
+            check_trigger_keys(trigger, &format!("{path}.triggers[{index}]"), errors);
+        }
     }
     if let Some(conditions) = object.get("conditions") {
         check_condition_items(conditions, &format!("{path}.conditions"), errors);
@@ -472,7 +474,7 @@ const RULE_KEYS: &[&str] = &[
     "quota_period",
     "execution_count",
     "stop_on_error",
-    "trigger",
+    "triggers",
     "conditions",
     "actions",
     "custom_icon",
@@ -490,7 +492,6 @@ const CONDITION_ITEM_KEYS: &[&str] = &["operator", "condition"];
 const ELSE_IF_KEYS: &[&str] = &["conditions", "actions"];
 
 const TRIGGER_VARIANTS: &[(&str, &[&str])] = &[
-    ("manual", &["$trigger_type"]),
     (
         "process",
         &[

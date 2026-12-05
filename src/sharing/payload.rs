@@ -96,12 +96,12 @@ pub(crate) mod fixtures {
             id: id.into(),
             name: "Test Launch Rule".into(),
             description: "Launches game and kills bloat".into(),
-            trigger: Some(Trigger::Process {
+            triggers: vec![Trigger::Process {
                 process_name: "game.exe".into(),
                 match_mode: ProcessMatchMode::Exact,
                 single_instance: true,
                 event: crate::models::ProcessTriggerEvent::Started,
-            }),
+            }],
             actions: vec![Action::StartProcess {
                 file_path: "C:\\tools\\companion.exe".into(),
                 arguments: "-silent".into(),

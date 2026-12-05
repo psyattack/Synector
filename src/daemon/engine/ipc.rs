@@ -503,16 +503,23 @@ impl DaemonEngine {
         }
         let rule_id = rule.id.clone();
         let mut runtime_reset = false;
+        let mut triggers_changed = false;
         if let Some(existing) = self.config.rules.iter_mut().find(|r| r.id == rule.id) {
             // Counters belong to the daemon: the GUI edits drafts, it does not
             // own execution history.
             runtime_reset = adopt_rule_runtime(&mut rule, existing);
+            triggers_changed = existing.triggers != rule.triggers;
             *existing = rule;
         } else {
             // The GUI draft may carry counters copied from another rule; a newly
             // created rule starts with a clean runtime window.
             rule.clear_quota_runtime();
             self.config.rules.push(rule);
+        }
+        if triggers_changed {
+            // Entry clocks are keyed by position, so a rewritten list starts from scratch
+            // instead of inheriting the schedule of the entry it replaced.
+            self.scheduler.forget_rule(&rule_id);
         }
         self.abort_recurring_test(&rule_id);
         let saved = self.persist_rules();
@@ -538,11 +545,16 @@ impl DaemonEngine {
         }
         let mut count = 0;
         let mut runtime_reset = false;
+        let mut changed_triggers: Vec<String> = Vec::new();
         for mut rule in imported {
+            let rule_id = rule.id.clone();
             if let Some(existing) = self.config.rules.iter_mut().find(|r| r.id == rule.id) {
                 // Imported definitions never carry execution history: counters stay
                 // with the daemon and the rule keeps running where it left off.
                 runtime_reset |= adopt_rule_runtime(&mut rule, existing);
+                if existing.triggers != rule.triggers {
+                    changed_triggers.push(rule_id);
+                }
                 *existing = rule;
             } else {
                 // A new rule starts with a clean quota window even if the file
@@ -551,6 +563,9 @@ impl DaemonEngine {
                 self.config.rules.push(rule);
             }
             count += 1;
+        }
+        for rule_id in &changed_triggers {
+            self.scheduler.forget_rule(rule_id);
         }
         let saved = self.persist_rules();
         self.refresh_live_rules();
@@ -680,8 +695,29 @@ impl DaemonEngine {
             self.scheduler.forget_rule(id);
         }
 
+        let changed_triggers: Vec<String> = replaced
+            .iter()
+            .filter(|id| {
+                let old = self
+                    .config
+                    .rules
+                    .iter()
+                    .find(|rule| &rule.id == *id)
+                    .map(|rule| &rule.triggers);
+                let new = synced
+                    .iter()
+                    .find(|rule| &rule.id == *id)
+                    .map(|rule| &rule.triggers);
+                old != new
+            })
+            .cloned()
+            .collect();
+
         let count = synced.len();
         self.config.rules = synced;
+        for id in &changed_triggers {
+            self.scheduler.forget_rule(id);
+        }
         let saved = self.persist_rules();
         self.refresh_live_rules();
         self.flush_quota_reset(runtime_reset);
@@ -702,12 +738,15 @@ impl DaemonEngine {
         let mut handles = Vec::new();
         for rule in &rules {
             if rule.is_enabled {
-                if let Some(Trigger::Schedule {
-                    schedule_type: ScheduleType::AppShutdown,
-                    ..
-                }) = &rule.trigger
-                {
-                    if let Some(handle) = self.trigger(rule, ExecutionOrigin::Schedule, "App Shutdown", 0, HashMap::new()).await {
+                for (index, trigger) in rule.triggers.iter().enumerate() {
+                    let Trigger::Schedule {
+                        schedule_type: ScheduleType::AppShutdown,
+                        ..
+                    } = trigger
+                    else {
+                        continue;
+                    };
+                    if let Some(handle) = self.trigger(rule, Some(index), ExecutionOrigin::Schedule, "App Shutdown", 0, HashMap::new()).await {
                         handles.push(handle);
                     }
                 }

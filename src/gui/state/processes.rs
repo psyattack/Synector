@@ -114,33 +114,13 @@ impl GuiState {
                         }
                     }
                 }
-                Some(ProcessPickerTarget::Trigger) | None => {
-                    match &mut rule.trigger {
-                        Some(crate::models::Trigger::Process { process_name, .. }) => {
-                            *process_name = proc_name.to_string();
-                        }
-                        Some(crate::models::Trigger::WindowFocus { process_name, .. }) => {
-                            *process_name = proc_name.to_string();
-                        }
-                        Some(crate::models::Trigger::ResourceThreshold { process_name, .. }) => {
-                            *process_name = proc_name.to_string();
-                        }
-                        _ => {
-                            rule.trigger = Some(crate::models::Trigger::Process {
-                                process_name: proc_name.to_string(),
-                                match_mode: crate::models::ProcessMatchMode::Exact,
-                                single_instance: false,
-                                event: crate::models::ProcessTriggerEvent::Started,
-                            });
-                        }
-                    }
-
-                    if rule.name.is_empty()
-                        || rule.name == loc.rules_default_new_name
-                        || rule.name.starts_with(loc.inspector_rule_track_prefix)
-                    {
-                        rule.name = format!("{} {}", loc.inspector_rule_track_prefix, proc_name);
-                    }
+                Some(ProcessPickerTarget::Trigger(index)) => {
+                    apply_process_to_trigger(rule, Some(index), proc_name);
+                    name_rule_after_process(rule, loc, proc_name);
+                }
+                None => {
+                    apply_process_to_trigger(rule, None, proc_name);
+                    name_rule_after_process(rule, loc, proc_name);
                 }
             }
             rule.auto_process_icon = true;
@@ -150,18 +130,60 @@ impl GuiState {
     pub fn apply_process_to_draft_or_new_rule(&mut self, proc_name: &str) {
         let loc = self.loc();
         let mut rule = self.initial_new_rule();
-        rule.trigger = Some(crate::models::Trigger::Process {
+        rule.triggers = vec![crate::models::Trigger::Process {
             process_name: proc_name.to_string(),
             match_mode: crate::models::ProcessMatchMode::Exact,
             single_instance: false,
             event: crate::models::ProcessTriggerEvent::Started,
-        });
+        }];
         rule.name = format!("{} {}", loc.inspector_rule_track_prefix, proc_name);
         rule.auto_process_icon = true;
         self.is_creating_new_rule = true;
         self.selected_rule_id = None;
         self.editing_rule = Some(rule);
         self.selected_process = None;
+    }
+}
+
+/// Writes the picked process into one trigger card. A non-process card at the target position is
+/// replaced, which is what the catalog would do; no position means a new process trigger.
+fn apply_process_to_trigger(
+    rule: &mut crate::models::Rule,
+    change_idx: Option<usize>,
+    proc_name: &str,
+) {
+    use crate::models::{ProcessMatchMode, ProcessTriggerEvent, Trigger};
+
+    let new_trigger = || Trigger::Process {
+        process_name: proc_name.to_string(),
+        match_mode: ProcessMatchMode::Exact,
+        single_instance: false,
+        event: ProcessTriggerEvent::Started,
+    };
+
+    let target = change_idx.filter(|index| *index < rule.triggers.len());
+    match target.and_then(|index| rule.triggers.get_mut(index)) {
+        Some(Trigger::Process { process_name, .. })
+        | Some(Trigger::WindowFocus { process_name, .. })
+        | Some(Trigger::ResourceThreshold { process_name, .. }) => {
+            *process_name = proc_name.to_string();
+        }
+        Some(slot) => *slot = new_trigger(),
+        None => rule.triggers.push(new_trigger()),
+    }
+}
+
+/// Names an unnamed or auto-named rule after the process it now follows.
+fn name_rule_after_process(
+    rule: &mut crate::models::Rule,
+    loc: &'static crate::i18n::Strings,
+    proc_name: &str,
+) {
+    if rule.name.is_empty()
+        || rule.name == loc.rules_default_new_name
+        || rule.name.starts_with(loc.inspector_rule_track_prefix)
+    {
+        rule.name = format!("{} {}", loc.inspector_rule_track_prefix, proc_name);
     }
 }
 
@@ -236,7 +258,7 @@ mod tests {
         assert!(!state.ipc.processes_in_flight, "failed retries are spaced out");
 
         // Opening the picker is an explicit request and bypasses the spacing.
-        state.open_process_picker(ProcessPickerTarget::Trigger);
+        state.open_process_picker(ProcessPickerTarget::Trigger(0));
         assert!(state.ipc.processes_in_flight);
     }
 
@@ -261,12 +283,12 @@ mod tests {
 
         let mut rule = Rule {
             name: "Picker targets".to_string(),
-            trigger: Some(Trigger::Process {
+            triggers: vec![Trigger::Process {
                 process_name: "seed.exe".to_string(),
                 match_mode: ProcessMatchMode::Exact,
                 single_instance: false,
                 event: crate::models::ProcessTriggerEvent::Started,
-            }),
+            }],
             ..Rule::default()
         };
         rule.conditions.push(RuleConditionItem::new(condition()));
@@ -289,7 +311,7 @@ mod tests {
             state.apply_selected_process(name);
         };
 
-        pick(&mut state, ProcessPickerTarget::Trigger, "trigger.exe");
+        pick(&mut state, ProcessPickerTarget::Trigger(0), "trigger.exe");
         pick(&mut state, ProcessPickerTarget::Action(0), "action.exe");
         pick(&mut state, ProcessPickerTarget::Condition(0), "condition.exe");
         pick(
@@ -337,8 +359,8 @@ mod tests {
 
         let rule = state.editing_rule.as_ref().unwrap();
         assert!(matches!(
-            &rule.trigger,
-            Some(Trigger::Process { process_name, .. }) if process_name == "trigger.exe"
+            &rule.triggers[0],
+            Trigger::Process { process_name, .. } if process_name == "trigger.exe"
         ));
         assert!(matches!(
             &rule.actions[0],

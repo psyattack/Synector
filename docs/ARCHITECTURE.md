@@ -239,8 +239,9 @@ least one plug-and-play notification, which avoids firing a "device disconnected
 
 ## Rule engine
 
-A rule pairs one optional trigger with preconditions, one ordered action pipeline, and cooldown and
-quota limits. `src/daemon/engine.rs` is the `DaemonEngine` facade: it schedules triggered runs,
+A rule carries a list of trigger entries, preconditions, one ordered action pipeline, and cooldown and
+quota limits. Any entry starts the same pipeline — the entries are alternatives — and an empty list is
+an on-demand rule. `src/daemon/engine.rs` is the `DaemonEngine` facade: it schedules triggered runs,
 evaluates conditions, enforces quotas and cooldowns, tracks active executions and reports analytics.
 The implementation is split by owner under `src/daemon/engine/`: `scheduler` owns admission and tick
 throttling, `quota` the counter semantics, `executions` active pipelines and owned
@@ -250,14 +251,21 @@ the IPC layer serializes, `state` the log buffer and section persistence, `ipc` 
 dispatcher, `offline` the `--run-rule` fallback, `update` the updater display state, `rule_call` the
 rule-control dispatcher and `activity` the rule-activity registry.
 
-`DaemonEngine::trigger(rule, origin, context_name, pid, extra_ctx)` is the only pipeline entry point,
-and every caller states the `ExecutionOrigin` explicitly. Condition evaluation and
-process/window/device matching live in `src/daemon/conditions.rs`, which the action handlers call
-directly. `Rule::visit_actions` is the one read-only action-tree traversal used by the engine,
-sharing, validation and the GUI.
+`DaemonEngine::trigger(rule, fired, origin, context_name, pid, extra_ctx)` is the only pipeline entry
+point: every caller states the `ExecutionOrigin` explicitly and passes the index of the trigger entry
+that fired (`None` for an on-demand run, a rule call or a test). The fired entry selects the run's
+analytics source and the scheduler clock the run stamps; it never changes quota or cooldown, which
+stay rule-wide. Condition evaluation and process/window/device matching live in
+`src/daemon/conditions.rs`, which the action handlers call directly. `Rule::visit_actions` is the one
+read-only action-tree traversal used by the engine, sharing, validation and the GUI.
 
 - **Cooldown:** minimum time between two triggered runs, seeded from `last_executed_at` so a restart
-  does not clear a running cooldown. A run the user starts directly bypasses it.
+  does not clear a running cooldown. A run the user starts directly bypasses it. The clock is
+  rule-wide: every trigger entry shares one cooldown window.
+- **Per-entry clocks:** schedule admission (interval clock, the once-per-day/month guard, the
+  one-shot consumption, the retry throttle) and `single_instance` process tracking are keyed by the
+  rule id plus the entry's position, and the entry's state is dropped when the saved trigger list
+  changes — a clock never migrates to an entry that replaced it.
 - **Lifetime quota:** `max_executions` without `quota_period`. When it is reached the rule is paused
   and can be re-enabled with `--rules-reset` or the GUI reset action.
 - **Periodic quota:** `quota_period` keeps the rule enabled and skips executions until the counter
@@ -279,10 +287,10 @@ actions include the firewall toggle, window `ToggleMinimizeRestore` and `ToggleS
 
 `Trigger::GlobalHotkey` supports plain toggle mode, `hold_mode: true` and `repeat_while_held: true`,
 and every iteration goes through the normal quota check. Infinite macros
-(`Action::Macro { infinite: true }`) are rejected by the CLI validator unless the trigger is a
-global hotkey, because another trigger offers no manual cancellation path. Schedule triggers are
-admitted by the scheduler rather than by scanning every rule on each tick, and a one-shot schedule is
-consumed only when its run actually starts. Daily, Monthly and OneShot schedules accept
+(`Action::Macro { infinite: true }`) are rejected by the CLI validator unless every trigger of the
+rule is a global hotkey, because another entry offers no manual cancellation path. Schedule entries
+are admitted by the scheduler rather than by scanning every rule on each tick, and a one-shot
+schedule is consumed only when its run actually starts. Daily, Monthly and OneShot schedules accept
 `exact_time`: the default keeps the catch-up behaviour (a rule started or woken after its moment runs
 on the next tick), while the exact mode only runs inside a two-second window after the target and
 otherwise skips the occurrence — a missed OneShot is disabled and logged, a Daily waits for its next
@@ -333,9 +341,10 @@ counter when the wait begins, so a start that already finished between two polls
 
 `start_process` and `overlay` actions carry a `ResourceLifetime`: `detach` (the default) leaves the
 process or overlay alone, `until_run_end` releases it when the run that created it ends, and
-`until_trigger_process_exit` keeps it alive until the triggering process exits. Only a
-process-start run with a live pid can use the host lifetime; a rule call or test run without a
-primary process downgrades it to `until_run_end` rather than leaking the resource.
+`until_trigger_process_exit` keeps it alive until the triggering process exits. Only a process-start
+run with a live pid can use the host lifetime (the validator therefore requires every trigger entry
+to be a process-start trigger); a rule call or test run without a primary process downgrades it to
+`until_run_end` rather than leaking the resource.
 
 The engine captures the spawned PID and the generation of the overlay show it put on screen. Teardown
 kills that exact PID tree and hides the overlay only while the recorded generation is still the
@@ -346,12 +355,13 @@ the rule's previous non-detached resources, and a stop, abort or removal release
 process loop prunes resources that disappeared on their own and updates the activity counter, so a
 stale companion cannot keep a rule looking running.
 
-Process-triggered rules choose the lifecycle event that fires their pipeline with `event`: `started`
-(the default) or `exited`. Both run the same ordered pipeline through the ordinary trigger path, so
-preconditions, cooldown, quota and analytics apply to either one. `single_instance` makes the start
-pipeline fire only for the first matching instance and the exit pipeline only when the last tracked
-instance has exited, deferring host-lifetime cleanup until then. A rule call or a test run without a
-primary process has no host to wait for, so its host-lifetime resources are released with the run.
+Process trigger entries choose the lifecycle event that fires their pipeline with `event`: `started`
+(the default) or `exited`. Every entry runs the same ordered pipeline through the ordinary trigger
+path, so preconditions, cooldown, quota and analytics apply to either one. `single_instance` is
+tracked per entry: it fires that entry's start pipeline only for the first matching instance and its
+exit pipeline only when the last tracked instance has exited, deferring host-lifetime cleanup until
+then. A rule call or a test run without a primary process has no host to wait for, so its
+host-lifetime resources are released with the run.
 
 ## Input simulation and Macro Studio
 

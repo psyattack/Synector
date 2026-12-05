@@ -13,7 +13,7 @@ Rule format, quotas and the action pipeline are documented in
 {
   "id": "rule_lua_greeting",
   "name": "Greet the process",
-  "trigger": { "$trigger_type": "manual" },
+  "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+G" }],
   "actions": [
     {
       "$action_type": "execute_script",

@@ -16,7 +16,7 @@ Related documents: [documentation map](README.md) · [rule examples](EXAMPLES.md
 | `--rules-validate <file\|->` | Parse and validate a rule file; no changes are made |
 | `--rules-apply <file\|->` | Create or update rules from a file (upsert by `id`) |
 | `--rules-sync <file\|->` | Make the configured rules match the file exactly (upsert + delete missing) |
-| `--rules-list [--json]` | List rules with state, execution counter and trigger |
+| `--rules-list [--json]` | List rules with state, execution counter and triggers |
 | `--rules-export [<file>]` | Export all rules as JSON to stdout or a file |
 | `--rules-delete <id>` | Delete one rule |
 | `--rules-enable <id>`, `--rules-disable <id>` | Toggle one rule |
@@ -106,7 +106,7 @@ Minimal example:
 {
   "id": "rule_open_notepad",
   "name": "Open Notepad",
-  "trigger": { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+N" },
+  "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+N" }],
   "actions": [
     { "$action_type": "start_process", "file_path": "C:\\Windows\\System32\\notepad.exe" }
   ]
@@ -119,7 +119,7 @@ A rule with a schedule trigger, a beep action and a three-run lifetime quota:
 {
   "id": "rule_beep_every_3s",
   "name": "Beep every 3 seconds",
-  "trigger": { "$trigger_type": "schedule", "schedule_type": "interval", "interval_sec": 3 },
+  "triggers": [{ "$trigger_type": "schedule", "schedule_type": "interval", "interval_sec": 3 }],
   "actions": [
     { "$action_type": "play_sound", "play_beep": true, "beep_frequency": 1000, "beep_duration_ms": 200 }
   ],
@@ -136,6 +136,45 @@ quote is escaped as `\"` or `\"\"`. Audio actions address endpoints by display n
 `audio_format.device_name` must match an active endpoint, and `default_device` requires the
 AudioDeviceCmdlets PowerShell module — a missing module or device is an action error, not a silent
 no-op.
+
+## Triggers
+
+`triggers` is an array of trigger entries. Any entry starts the same `actions` pipeline: the entries
+are alternatives, never requirements to satisfy together, and there is no operator to combine them.
+The rule's `conditions` are what adds an "only while ..." requirement, so "on hotkey, but only while
+the game is focused" is one `hotkey` entry plus a `window_focused` condition.
+
+- An omitted or empty `triggers` array is an on-demand rule: it runs from `--run-rule`, the GUI
+  **TEST RUN** button or a `rule_control` call, and never by itself.
+- The entry that fired decides the run's analytics source and the process tokens it sees
+  (`ProcessName`, `ProcessId`): a hotkey entry supplies no process, a `process` entry supplies the
+  launched or exited one.
+- Cooldown, quota and `is_enabled` stay rule-wide: all entries share one policy, so a chatty entry
+  can consume the window a deliberate one would have used.
+- Entry order has no meaning and is not evaluated. Each scheduled entry keeps its own clock, so two
+  `daily` entries at different times both fire on the same day.
+- The manual **TEST RUN** emulates the first entry: an interval entry starts a recurring run, a
+  process entry looks up a live process, and so on.
+
+```json
+{
+  "id": "rule_game_session",
+  "name": "Start the session",
+  "triggers": [
+    { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+S" },
+    { "$trigger_type": "process", "process_name": "game.exe" },
+    { "$trigger_type": "schedule", "schedule_type": "daily", "daily_time": "20:00:00" }
+  ],
+  "actions": [
+    { "$action_type": "notification", "title": "Session", "message": "Opening the tools" }
+  ]
+}
+```
+
+Two checks span the whole list instead of one entry: an infinite macro requires **every** entry to be
+a `hotkey` (otherwise another entry could start a macro the user cannot stop), and
+`lifetime: "until_trigger_process_exit"` requires **every** entry to be a `process` trigger firing on
+`started`. Two `webhook` entries of one rule may not resolve to the same endpoint.
 
 ## Process trigger events
 
@@ -155,9 +194,10 @@ the process or overlay they create may live:
 - `"until_run_end"` — terminate the process or hide that overlay show when the run that created it
   ends, however it ends (finish, failure, abort or stop);
 - `"until_trigger_process_exit"` — keep it until the process that triggered the rule exits. Only
-  valid for a process-start trigger with a live primary process; an exit-triggered rule cannot bind
-  to a process that is already gone. A rule call, manual run or test run has no primary process, so
-  the engine treats the value as `until_run_end` there.
+  valid when every trigger of the rule is a process-start trigger with a live primary process; an
+  exit-triggered or trigger-less rule cannot bind to a process that is already gone. A rule call,
+  manual run or test run has no primary process, so the engine treats the value as `until_run_end`
+  there.
 
 Teardown targets the PID captured at spawn and the generation of the overlay show it started, so it
 never touches an unrelated process or a newer overlay. A rule that reacts to the game closing:
@@ -166,7 +206,7 @@ never touches an unrelated process or a newer overlay. A rule that reacts to the
 {
   "id": "rule_game_closed",
   "name": "Clean up after the game",
-  "trigger": { "$trigger_type": "process", "process_name": "game.exe", "event": "exited" },
+  "triggers": [{ "$trigger_type": "process", "process_name": "game.exe", "event": "exited" }],
   "actions": [
     { "$action_type": "notification", "title": "Game", "message": "Session ended" }
   ]
@@ -199,7 +239,7 @@ A quota that resets on its own sets `quota_period`:
 {
   "id": "rule_ten_runs_per_day",
   "name": "Ten runs per day",
-  "trigger": { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+D" },
+  "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+D" }],
   "actions": [
     { "$action_type": "notification", "title": "Daily run", "message": "Quota unit consumed" }
   ],
@@ -236,7 +276,7 @@ and `wait` only matters for `call`:
 {
   "id": "rule_session_start",
   "name": "Start the session",
-  "trigger": { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+S" },
+  "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+S" }],
   "actions": [
     { "$action_type": "rule_control", "rule_id": "rule_game_mode", "operation": "call", "wait": true },
     { "$action_type": "notification", "title": "Session", "message": "Game mode ready" }
@@ -315,7 +355,8 @@ restarting the daemon.
 
 - The tail of the path is matched against enabled rules: the rule `id`, or the `endpoint_path` of a
   `webhook` trigger. A leading slash in `endpoint_path` is tolerated, a trailing slash in the request
-  is ignored, and the first matching rule in configuration order wins.
+  is ignored, and the first matching rule in configuration order wins. A rule answers its own id
+  even when it carries no webhook entry; the run then has no trigger entry to attribute.
 - The request method and body are ignored; only the path matters.
 - Matching rule: `200` with `{"status":"triggered","rule":"<rule name>"}`.
 - Unknown name or a disabled rule: `404` with
@@ -342,7 +383,8 @@ Invoke-RestMethod http://127.0.0.1:48123/api/v1/trigger/backup
 
 - `id` and `name` must be non-empty, and `id` must be unique within the file;
 - `cooldown_seconds` must be finite and non-negative;
-- triggers that need a target must have one (process name, hotkey, folder, interval);
+- triggers that need a target must have one (process name, hotkey, folder, interval), and every
+  entry is validated on its own;
 - schedule triggers are validated per type: Daily and Monthly need a zero-padded `daily_time`
   (`HH:MM` or `HH:MM:SS`, 00:00–23:59), Monthly needs `day_of_month` 1..=31, OneShot needs a valid
   `target_datetime` (`YYYY-MM-DD HH:MM[:SS]`), Interval needs `interval_sec > 0`, and
@@ -354,16 +396,18 @@ Invoke-RestMethod http://127.0.0.1:48123/api/v1/trigger/backup
   `ram_mb`; every configured limit must hold, so with both set a process has to meet both, and a
   CPU-only limit fires on CPU alone;
 - a custom quota window needs `value` between 1 and 100000;
-- `lifetime: "until_trigger_process_exit"` needs a process trigger firing on `started`;
+- `lifetime: "until_trigger_process_exit"` needs every trigger to fire on `started`;
 - tag colours must be six ASCII hex digits, written as `#RRGGBB` (the leading `#` is optional in a
   rule file);
 - at least one action is required: an empty `actions` array is rejected because every runtime path
   skips a rule with nothing to run;
 - `custom_icon.png` must be a base64 PNG of at most 64×64 pixels and 12 KB decoded, and its nested
   keys are `png` and `name` only;
-- an infinite macro requires a global-hotkey trigger.
+- an infinite macro requires every trigger to be a global hotkey;
+- two `webhook` entries of one rule may not resolve to the same endpoint (an empty `endpoint_path`
+  resolves to the rule id).
 
-Non-blocking warnings cover rules that are valid but likely not what the author intended: no trigger,
+Non-blocking warnings cover rules that are valid but likely not what the author intended:
 `max_executions: 0`, a `quota_period` without `max_executions`, missing macro presets or overlays,
 an empty `start_process` path, a `rule_control` step with an empty target, a missing target or a call
 to the rule itself, and a wait or check that observes an empty or unknown rule.

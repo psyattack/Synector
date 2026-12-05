@@ -227,8 +227,8 @@ accent back to the palette's own. All choices apply immediately.
 Check, in order:
 
 1. The rule is enabled and has not hit a lifetime quota.
-2. The trigger target actually matches (process name and its selected start/exit event, window,
-   folder, hotkey, webhook path).
+2. One of the rule's trigger entries actually matches (process name and its selected start/exit
+   event, window, folder, hotkey, webhook path). A rule with no trigger never fires by itself.
 3. Preconditions are satisfied. A false condition prevents the pipeline from starting.
 4. `cooldown_seconds` or a periodic quota is not skipping the run. `--rules-list` shows the counter
    and period.
@@ -239,9 +239,18 @@ Check, in order:
 
 Process detection uses kernel-level tracing when elevated and adaptive snapshot polling otherwise;
 both feed the same trigger surface, so a missing tracing session alone does not disable process
-rules. A process trigger fires the rule's one pipeline on the event selected in the rule builder — On
-Process Start (the default) or On Process Exit — and both go through the same preconditions, cooldown
-and quota.
+rules. A process trigger entry fires the rule's one pipeline on the event selected in the rule
+builder — On Process Start (the default) or On Process Exit — and both go through the same
+preconditions, cooldown and quota.
+
+### Can one rule have several triggers?
+
+Yes. Add trigger cards with **ADD TRIGGER** and any of them starts the same pipeline, so one rule can
+answer a hotkey, a process start and a daily schedule at once. The entries are alternatives: there is
+no AND/OR combining, and an "only while ..." requirement belongs to the preconditions — a hotkey that
+should not work outside a game is one hotkey entry plus a `window_focused` precondition. Cooldown,
+quota and the enable switch are rule-wide, so every entry shares one limit. A rule without any
+trigger runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call.
 
 ### Why does a manual step test run for a long time?
 
@@ -264,9 +273,9 @@ See [RULE_AUTHORING.md#quotas](RULE_AUTHORING.md#quotas) for reset semantics and
 
 ### Why is my infinite macro rejected?
 
-An infinite macro has no natural end. The CLI validator only accepts it with a global-hotkey trigger,
-because every other trigger offers no manual cancellation path. The Rule Builder warns and dims the
-steps after the infinite action.
+An infinite macro has no natural end. The CLI validator only accepts it when every trigger of the
+rule is a global hotkey, because any other entry offers no manual cancellation path. The Rule Builder
+warns and dims the steps after the infinite action.
 
 ### How do I trigger Synector from another program?
 

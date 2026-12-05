@@ -25,7 +25,7 @@ pub(super) fn render_track_row(
     intents: &mut Vec<RuleRowIntent>,
     t: &Tokens,
 ) -> (Rect, bool) {
-    let is_manual = rule.trigger.as_ref().is_none_or(|t| matches!(t, crate::models::Trigger::Manual));
+    let is_manual = rule.triggers.is_empty();
     let is_running = exec_opt.is_some() || is_test_running;
 
     if is_running {
@@ -299,7 +299,6 @@ mod tests {
     use crate::gui::state::GuiState;
     use crate::gui::views::rules_view::tests::wait_action;
     use crate::i18n::{self, Language};
-    use crate::models::Trigger;
 
     #[test]
     fn test_track_row_rendering_no_panic_and_fixed_height() {
@@ -330,7 +329,7 @@ mod tests {
         let rule_manual = Rule {
             id: "r_manual".into(),
             name: "Manual Rule".into(),
-            trigger: Some(Trigger::Manual),
+            triggers: Vec::new(),
             actions: vec![wait_action()],
             ..Default::default()
         };
@@ -389,7 +388,7 @@ mod tests {
             let rule = Rule {
                 id: "r".into(),
                 name: name.into(),
-                trigger: Some(Trigger::Manual),
+                triggers: Vec::new(),
                 actions: vec![wait_action()],
                 ..Default::default()
             };

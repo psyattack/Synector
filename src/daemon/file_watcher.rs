@@ -8,11 +8,12 @@ use tokio::sync::Mutex;
 
 pub struct FileWatcherService {
     engine: Arc<Mutex<DaemonEngine>>,
-    /// Last successful scan, keyed by *rule id* so two rules watching one folder
-    /// each diff against their own baseline and filter.
-    known_dir_states: HashMap<String, HashMap<PathBuf, (SystemTime, u64)>>,
-    /// Rules whose last scan failed; used to log the failure once per episode.
-    scan_failures: HashSet<String>,
+    /// Last successful scan, keyed by *(rule id, trigger index)* so two rules — or two file
+    /// triggers of one rule — watching the same folder each diff against their own baseline
+    /// and filter.
+    known_dir_states: HashMap<(String, usize), HashMap<PathBuf, (SystemTime, u64)>>,
+    /// Entries whose last scan failed; used to log the failure once per episode.
+    scan_failures: HashSet<(String, usize)>,
 }
 
 impl FileWatcherService {
@@ -30,9 +31,13 @@ impl FileWatcherService {
             eng.config.rules.clone()
         };
 
-        let has_file_rules = rules
-            .iter()
-            .any(|r| r.is_enabled && matches!(r.trigger, Some(Trigger::FileWatcher { .. })));
+        let has_file_rules = rules.iter().any(|rule| {
+            rule.is_enabled
+                && rule
+                    .triggers
+                    .iter()
+                    .any(|trigger| matches!(trigger, Trigger::FileWatcher { .. }))
+        });
 
         if !has_file_rules {
             if !self.known_dir_states.is_empty() {
@@ -42,30 +47,41 @@ impl FileWatcherService {
             return 5000; // Dormant mode: sleep 5s when no file watcher rules exist
         }
 
-        // Prune tracked state for rules that were deleted or disabled
-        let active_rules: HashSet<String> = rules
+        // Prune tracked state for entries that were deleted or disabled.
+        let active_entries: HashSet<(String, usize)> = rules
             .iter()
-            .filter(|r| r.is_enabled && matches!(r.trigger, Some(Trigger::FileWatcher { .. })))
-            .map(|r| r.id.clone())
+            .filter(|rule| rule.is_enabled)
+            .flat_map(|rule| {
+                rule.triggers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, trigger)| matches!(trigger, Trigger::FileWatcher { .. }))
+                    .map(|(index, _)| (rule.id.clone(), index))
+            })
             .collect();
-        self.known_dir_states.retain(|id, _| active_rules.contains(id));
-        self.scan_failures.retain(|id| active_rules.contains(id));
+        self.known_dir_states
+            .retain(|key, _| active_entries.contains(key));
+        self.scan_failures.retain(|key| active_entries.contains(key));
 
         for rule in &rules {
             if !rule.is_enabled {
                 continue;
             }
 
-            if let Some(Trigger::FileWatcher {
-                folder_path,
-                filter_extension,
-                on_created,
-                on_modified,
-                on_deleted,
-            }) = &rule.trigger
-            {
+            for (index, trigger) in rule.triggers.iter().enumerate() {
+                let Trigger::FileWatcher {
+                    folder_path,
+                    filter_extension,
+                    on_created,
+                    on_modified,
+                    on_deleted,
+                } = trigger
+                else {
+                    continue;
+                };
+                let entry = (rule.id.clone(), index);
                 let target_path = PathBuf::from(folder_path);
-                let prev_state = self.known_dir_states.get(&rule.id).cloned();
+                let prev_state = self.known_dir_states.get(&entry).cloned();
 
                 // `None` means the path exists but could not be read right now
                 // (sleeping drive, permissions, transient I/O). A genuinely
@@ -80,7 +96,7 @@ impl FileWatcherService {
                 };
 
                 let Some(current_state) = current_state else {
-                    if self.scan_failures.insert(rule.id.clone()) {
+                    if self.scan_failures.insert(entry.clone()) {
                         crate::logging::warn(
                             "FILE_WATCHER",
                             &format!(
@@ -91,7 +107,7 @@ impl FileWatcherService {
                     }
                     continue;
                 };
-                if self.scan_failures.remove(&rule.id) {
+                if self.scan_failures.remove(&entry) {
                     crate::logging::info(
                         "FILE_WATCHER",
                         &format!("Folder scan recovered for rule '{}'", rule.name),
@@ -103,7 +119,7 @@ impl FileWatcherService {
                     if *on_created {
                         for file in current_state.keys() {
                             if !prev.contains_key(file) {
-                                self.trigger_file_event(rule, "File Created", file).await;
+                                self.trigger_file_event(rule, index, "File Created", file).await;
                             }
                         }
                     }
@@ -113,7 +129,7 @@ impl FileWatcherService {
                         for (file, &(mtime, size)) in &current_state {
                             if let Some(&(prev_mtime, prev_size)) = prev.get(file) {
                                 if mtime != prev_mtime || size != prev_size {
-                                    self.trigger_file_event(rule, "File Modified", file).await;
+                                    self.trigger_file_event(rule, index, "File Modified", file).await;
                                 }
                             }
                         }
@@ -123,13 +139,13 @@ impl FileWatcherService {
                     if *on_deleted {
                         for file in prev.keys() {
                             if !current_state.contains_key(file) {
-                                self.trigger_file_event(rule, "File Deleted", file).await;
+                                self.trigger_file_event(rule, index, "File Deleted", file).await;
                             }
                         }
                     }
                 }
 
-                self.known_dir_states.insert(rule.id.clone(), current_state);
+                self.known_dir_states.insert(entry, current_state);
             }
         }
         1500
@@ -138,6 +154,7 @@ impl FileWatcherService {
     async fn trigger_file_event(
         &self,
         rule: &crate::models::Rule,
+        fired: usize,
         event_type: &str,
         file_path: &Path,
     ) {
@@ -159,7 +176,7 @@ impl FileWatcherService {
         custom_ctx.insert("FileDir".to_string(), file_dir);
 
         let _ = eng
-            .trigger(rule, ExecutionOrigin::SystemEvent, event_type, 0, custom_ctx)
+            .trigger(rule, Some(fired), ExecutionOrigin::SystemEvent, event_type, 0, custom_ctx)
             .await;
     }
 
@@ -248,13 +265,13 @@ mod tests {
             description: String::new(),
             is_enabled: true,
             cooldown_seconds: 0.0,
-            trigger: Some(Trigger::FileWatcher {
+            triggers: vec![Trigger::FileWatcher {
                 folder_path: folder.to_string_lossy().to_string(),
                 filter_extension: Some(filter.to_string()),
                 on_created: true,
                 on_modified: true,
                 on_deleted: true,
-            }),
+            }],
             ..Default::default()
         }
     }

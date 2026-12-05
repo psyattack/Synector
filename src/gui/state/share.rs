@@ -751,7 +751,7 @@ mod tests {
         let rule = crate::models::Rule {
             id: "share_dialog_format_rule".into(),
             name: "Share dialog format".into(),
-            trigger: Some(crate::models::Trigger::Manual),
+            triggers: Vec::new(),
             actions: vec![crate::models::Action::Notification {
                 title: "Share dialog format".into(),
                 message: "tick".into(),
@@ -819,7 +819,7 @@ mod tests {
         let rule = crate::models::Rule {
             id: "icon_rule".into(),
             name: "Icon rule".into(),
-            trigger: Some(crate::models::Trigger::Manual),
+            triggers: Vec::new(),
             actions: vec![crate::models::Action::Notification {
                 title: "Icon rule".into(),
                 message: "tick".into(),

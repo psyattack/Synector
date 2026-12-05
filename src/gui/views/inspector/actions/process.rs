@@ -73,10 +73,13 @@ pub(crate) fn render_start_process_fields(
     // Lifetime sits right below the working directory: it says what the rule does with the started
     // process (leave it detached, close it with the run or with the triggering app), while the
     // checkboxes under it only tune how the process is started.
-    let can_follow_trigger = state.editing_rule.as_ref().is_some_and(|r| matches!(
-        r.trigger,
-        Some(Trigger::Process { event: ProcessTriggerEvent::Started, .. })
-    ));
+    let can_follow_trigger = state.editing_rule.as_ref().is_some_and(|r| {
+        !r.triggers.is_empty()
+            && r.triggers.iter().all(|trigger| matches!(
+                trigger,
+                Trigger::Process { event: ProcessTriggerEvent::Started, .. }
+            ))
+    });
     render_resource_lifetime(ui, t, loc, ctx.idx, lifetime, can_follow_trigger);
 
     widgets::checkbox_group(ui, |ui| {

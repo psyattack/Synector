@@ -163,10 +163,13 @@ pub async fn run_rule_offline(rule: &Rule, policy: RuleRunPolicy) -> OfflineRunR
     // The daemon's manual run adds the configured process name for process-like triggers; its
     // live pid lookup stays daemon-side, so the offline run keeps `ProcessId` at 0.
     let mut extra_ctx = HashMap::new();
-    if let Some(Trigger::Process { process_name, .. })
-    | Some(Trigger::WindowFocus { process_name, .. })
-    | Some(Trigger::ResourceThreshold { process_name, .. }) = &rule.trigger
-    {
+    let process_name = rule.triggers.iter().find_map(|trigger| match trigger {
+        Trigger::Process { process_name, .. }
+        | Trigger::WindowFocus { process_name, .. }
+        | Trigger::ResourceThreshold { process_name, .. } => Some(process_name),
+        _ => None,
+    });
+    if let Some(process_name) = process_name {
         extra_ctx.insert("ProcessName".to_string(), process_name.clone());
     }
     let mut context = DaemonEngine::pipeline_context("Manual Run", 0, extra_ctx);

@@ -418,7 +418,7 @@ fn apply_target(state: &mut GuiState, target: SearchTarget, payload: Option<Stri
         SearchTarget::Triggers => {
             state.search_query.clear();
             state.ensure_rule_draft();
-            state.open_trigger_catalog();
+            state.open_trigger_catalog(None);
             if let Some(catalog) = &mut state.trigger_catalog {
                 catalog.search_query = query;
             }

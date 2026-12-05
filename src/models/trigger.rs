@@ -8,8 +8,6 @@ use super::validation::{
 #[derive(schemars::JsonSchema, Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "$trigger_type", rename_all = "snake_case")]
 pub enum Trigger {
-    #[serde(rename = "manual")]
-    Manual,
     #[serde(rename = "process")]
     Process {
         process_name: String,

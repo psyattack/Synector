@@ -177,7 +177,7 @@ mod tests {
             description: "".into(),
             is_enabled: true,
             cooldown_seconds: 0.0,
-            trigger: None,
+            triggers: Vec::new(),
             actions: vec![],
             custom_icon: Some(crate::models::RuleIcon {
                 png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0ibeeY/AAX/Ast5DvLLAAAAAElFTkSuQmCC".into(),

@@ -5,8 +5,8 @@ use crate::models::{
     SystemPowerType, Trigger, WindowActionType,
 };
 
-pub(super) fn trigger_sort_key(trig: &Option<crate::models::Trigger>) -> usize {
-    match trig {
+pub(super) fn trigger_sort_key(triggers: &[crate::models::Trigger]) -> usize {
+    match triggers.first() {
         Some(crate::models::Trigger::Process { .. }) => 0,
         Some(crate::models::Trigger::WindowFocus { .. }) => 1,
         Some(crate::models::Trigger::GlobalHotkey { .. }) => 2,
@@ -15,7 +15,7 @@ pub(super) fn trigger_sort_key(trig: &Option<crate::models::Trigger>) -> usize {
         Some(crate::models::Trigger::FileWatcher { .. }) => 5,
         Some(crate::models::Trigger::ResourceThreshold { .. }) => 6,
         Some(crate::models::Trigger::SystemEvent { .. }) => 7,
-        Some(crate::models::Trigger::Manual) | None => 8,
+        None => 8,
     }
 }
 
@@ -441,12 +441,30 @@ fn lifetime_suffix(
     }
 }
 
+/// Chip of the rule card: the first entry, with a `+N` tail when the rule carries more than one.
 pub(super) fn format_trigger_display(
-    trigger: &Option<Trigger>,
+    triggers: &[Trigger],
+    loc: &crate::i18n::Strings,
+) -> (&'static str, String) {
+    let Some(first) = triggers.first() else {
+        return (
+            egui_phosphor::regular::HAND_TAP,
+            loc.rules_badge_manual.to_string(),
+        );
+    };
+    let (glyph, label) = format_single_trigger_display(first, loc);
+    match triggers.len() {
+        1 => (glyph, label),
+        more => (glyph, format!("{label} +{}", more - 1)),
+    }
+}
+
+fn format_single_trigger_display(
+    trigger: &Trigger,
     loc: &crate::i18n::Strings,
 ) -> (&'static str, String) {
     match trigger {
-        Some(Trigger::Process { process_name, single_instance, event, .. }) => {
+        Trigger::Process { process_name, single_instance, event, .. } => {
             let si_suffix = if *single_instance { loc.rules_summary_single_instance } else { "" };
             let event_label = match event {
                 ProcessTriggerEvent::Started => loc.rules_trigger_proc_start,
@@ -457,7 +475,7 @@ pub(super) fn format_trigger_display(
                 format!("{} {}{}", event_label, process_name, si_suffix),
             )
         }
-        Some(Trigger::WindowFocus { process_name, on_focus_gained, on_focus_lost }) => {
+        Trigger::WindowFocus { process_name, on_focus_gained, on_focus_lost } => {
             let act = match (*on_focus_gained, *on_focus_lost) {
                 (true, true) => loc.rules_trigger_focus_blur,
                 (true, false) => loc.rules_trigger_focus,
@@ -469,7 +487,7 @@ pub(super) fn format_trigger_display(
                 format!("{} {} {}", loc.rules_trigger_window, act, process_name),
             )
         }
-        Some(Trigger::ResourceThreshold { process_name, cpu_percent, ram_mb, .. }) => {
+        Trigger::ResourceThreshold { process_name, cpu_percent, ram_mb, .. } => {
             let mut parts = Vec::new();
             if let Some(c) = cpu_percent {
                 parts.push(loc.rules_trigger_cpu.replace("{}", &c.to_string()));
@@ -482,7 +500,7 @@ pub(super) fn format_trigger_display(
                 format!("{} ({})", process_name, parts.join(", ")),
             )
         }
-        Some(Trigger::GlobalHotkey { key_combination, hold_mode, repeat_while_held }) => {
+        Trigger::GlobalHotkey { key_combination, hold_mode, repeat_while_held } => {
             let hold_str = if *hold_mode {
                 if *repeat_while_held { loc.rules_trigger_hold_loop } else { loc.rules_trigger_hold }
             } else {
@@ -493,26 +511,26 @@ pub(super) fn format_trigger_display(
                 format!("{}{}", key_combination, hold_str),
             )
         }
-        Some(Trigger::FileWatcher { folder_path, .. }) => {
+        Trigger::FileWatcher { folder_path, .. } => {
             let name = std::path::Path::new(folder_path).file_name().and_then(|f| f.to_str()).unwrap_or(folder_path);
             (
                 egui_phosphor::regular::FOLDER_NOTCH_OPEN,
                 format!("{} {}", loc.rules_trigger_folder, name),
             )
         }
-        Some(Trigger::Webhook { endpoint_path }) => {
+        Trigger::Webhook { endpoint_path } => {
             (
                 egui_phosphor::regular::GLOBE,
                 format!("/{}", endpoint_path.trim_start_matches('/')),
             )
         }
-        Some(Trigger::SystemEvent { event_type, .. }) => {
+        Trigger::SystemEvent { event_type, .. } => {
             (
                 egui_phosphor::regular::DESKTOP,
                 sys_event_label(*event_type, loc).to_string(),
             )
         }
-        Some(Trigger::Schedule { schedule_type, interval_sec, daily_time, day_of_month, target_datetime, .. }) => {
+        Trigger::Schedule { schedule_type, interval_sec, daily_time, day_of_month, target_datetime, .. } => {
             let text = match schedule_type {
                 crate::models::ScheduleType::Interval => {
                     let s = *interval_sec;
@@ -552,13 +570,8 @@ pub(super) fn format_trigger_display(
             };
             (egui_phosphor::regular::CLOCK, text)
         }
-        Some(crate::models::Trigger::Manual) | None => (
-            egui_phosphor::regular::HAND_TAP,
-            loc.rules_badge_manual.to_string(),
-        ),
     }
 }
-
 pub(crate) fn action_icon_glyph(action: &Action) -> &'static str {
     match action {
         Action::AudioControl { target, .. } => match target {
@@ -727,10 +740,10 @@ mod tests {
             assert_eq!(badge, loc.rules_badge_cond_event.replace("{}", label));
             assert!(!badge.contains(&debug), "condition badge leaked the Debug enum name {debug}");
             let (_, trigger) = format_trigger_display(
-                &Some(Trigger::SystemEvent {
+                &[Trigger::SystemEvent {
                     event_type,
                     device_id_filter: None,
-                }),
+                }],
                 loc,
             );
             assert_eq!(trigger, label);
@@ -823,17 +836,17 @@ mod tests {
         for lang in [Language::English, Language::Russian] {
             let loc = i18n::get(lang);
 
-            let (_, trig_manual) = format_trigger_display(&Some(Trigger::Manual), loc);
+            let (_, trig_manual) = format_trigger_display(&[], loc);
             assert!(!trig_manual.starts_with("TRIGGER:"));
             assert!(!trig_manual.starts_with("ТРИГГЕР:"));
 
             let (_, trig_proc) = format_trigger_display(
-                &Some(Trigger::Process {
+                &[Trigger::Process {
                     process_name: "notepad.exe".into(),
                     match_mode: crate::models::ProcessMatchMode::Exact,
                     single_instance: false,
                     event: ProcessTriggerEvent::Started,
-                }),
+                }],
                 loc,
             );
             assert!(!trig_proc.starts_with("TRIGGER:"));
@@ -842,7 +855,7 @@ mod tests {
 
             // Schedule: Daily
             let (_, trig_daily) = format_trigger_display(
-                &Some(Trigger::Schedule {
+                &[Trigger::Schedule {
                     schedule_type: crate::models::ScheduleType::Daily,
                     interval_sec: 0,
                     daily_time: Some("14:30".into()),
@@ -850,7 +863,7 @@ mod tests {
                     day_of_month: None,
                     exact_time: false,
                     target_datetime: None,
-                }),
+                }],
                 loc,
             );
             assert!(!trig_daily.starts_with("TRIGGER:"));
@@ -858,7 +871,7 @@ mod tests {
 
             // Schedule: OneShot
             let (_, trig_once) = format_trigger_display(
-                &Some(Trigger::Schedule {
+                &[Trigger::Schedule {
                     schedule_type: crate::models::ScheduleType::OneShot,
                     interval_sec: 0,
                     daily_time: None,
@@ -866,7 +879,7 @@ mod tests {
                     day_of_month: None,
                     exact_time: false,
                     target_datetime: Some("2026-12-31 23:59".into()),
-                }),
+                }],
                 loc,
             );
             assert!(!trig_once.starts_with("TRIGGER:"));
@@ -874,7 +887,7 @@ mod tests {
 
             // One-shot without a target time: the fallback must follow the UI language too (U16-011).
             let (_, trig_once_unspecified) = format_trigger_display(
-                &Some(Trigger::Schedule {
+                &[Trigger::Schedule {
                     schedule_type: crate::models::ScheduleType::OneShot,
                     interval_sec: 0,
                     daily_time: None,
@@ -882,7 +895,7 @@ mod tests {
                     day_of_month: None,
                     exact_time: false,
                     target_datetime: None,
-                }),
+                }],
                 loc,
             );
             assert_eq!(
@@ -899,7 +912,7 @@ mod tests {
 
             // Schedule: AppStartup
             let (_, trig_startup) = format_trigger_display(
-                &Some(Trigger::Schedule {
+                &[Trigger::Schedule {
                     schedule_type: crate::models::ScheduleType::AppStartup,
                     interval_sec: 0,
                     daily_time: None,
@@ -907,7 +920,7 @@ mod tests {
                     day_of_month: None,
                     exact_time: false,
                     target_datetime: None,
-                }),
+                }],
                 loc,
             );
             assert!(!trig_startup.starts_with("TRIGGER:"));
@@ -915,7 +928,7 @@ mod tests {
 
             // Schedule: AppShutdown
             let (_, trig_shutdown) = format_trigger_display(
-                &Some(Trigger::Schedule {
+                &[Trigger::Schedule {
                     schedule_type: crate::models::ScheduleType::AppShutdown,
                     interval_sec: 0,
                     daily_time: None,
@@ -923,7 +936,7 @@ mod tests {
                     day_of_month: None,
                     exact_time: false,
                     target_datetime: None,
-                }),
+                }],
                 loc,
             );
             assert!(!trig_shutdown.starts_with("TRIGGER:"));
@@ -938,12 +951,12 @@ mod tests {
         let en = i18n::get(Language::English);
         let ru = i18n::get(Language::Russian);
 
-        let process = Some(Trigger::Process {
+        let process = [Trigger::Process {
             process_name: "notepad.exe".into(),
             match_mode: crate::models::ProcessMatchMode::Exact,
             single_instance: false,
             event: ProcessTriggerEvent::Started,
-        });
+        }];
         let (_, proc_en) = format_trigger_display(&process, en);
         let (_, proc_ru) = format_trigger_display(&process, ru);
         assert_eq!(proc_en, format!("{} {}", en.rules_trigger_proc_start, "notepad.exe"));
@@ -951,23 +964,23 @@ mod tests {
         assert_ne!(proc_en, proc_ru);
 
         // The firing event is part of the summary, so an exit rule never reads as a launch.
-        let exit_process = Some(Trigger::Process {
+        let exit_process = [Trigger::Process {
             process_name: "notepad.exe".into(),
             match_mode: crate::models::ProcessMatchMode::Exact,
             single_instance: false,
             event: ProcessTriggerEvent::Exited,
-        });
+        }];
         let (_, exit_en) = format_trigger_display(&exit_process, en);
         let (_, exit_ru) = format_trigger_display(&exit_process, ru);
         assert_eq!(exit_en, format!("{} {}", en.rules_trigger_proc_exit, "notepad.exe"));
         assert_eq!(exit_ru, format!("{} {}", ru.rules_trigger_proc_exit, "notepad.exe"));
         assert_ne!(exit_en, proc_en);
 
-        let window = Some(Trigger::WindowFocus {
+        let window = [Trigger::WindowFocus {
             process_name: "code.exe".into(),
             on_focus_gained: true,
             on_focus_lost: false,
-        });
+        }];
         let (_, window_en) = format_trigger_display(&window, en);
         assert_eq!(
             window_en,
@@ -975,11 +988,11 @@ mod tests {
         );
         assert_ne!(window_en, format_trigger_display(&window, ru).1);
 
-        let hotkey = Some(Trigger::GlobalHotkey {
+        let hotkey = [Trigger::GlobalHotkey {
             key_combination: "Ctrl+W".into(),
             hold_mode: true,
             repeat_while_held: false,
-        });
+        }];
         let (_, hotkey_en) = format_trigger_display(&hotkey, en);
         assert_eq!(hotkey_en, format!("Ctrl+W{}", en.rules_trigger_hold));
         assert_ne!(hotkey_en, format_trigger_display(&hotkey, ru).1);

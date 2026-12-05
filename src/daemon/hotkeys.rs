@@ -2,16 +2,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use crate::models::{Rule, Trigger};
 
+/// A global hotkey event. `fired` is the position of the entry in `Rule::triggers`, so a rule
+/// with several hotkeys keeps their hold and repeat modes apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HotkeyEvent {
-    Trigger(String),
-    HoldStart(String),
-    HoldStop(String),
+    Trigger { rule_id: String, fired: usize },
+    HoldStart { rule_id: String, fired: usize },
+    HoldStop { rule_id: String, fired: usize },
 }
 
 #[derive(Clone, Debug)]
 pub struct MonitoredHotkey {
     pub rule_id: String,
+    /// Position of the hotkey entry inside `Rule::triggers`.
+    pub fired: usize,
     pub vkeys: Vec<i32>,
     pub hold_mode: bool,
     pub repeat_while_held: bool,
@@ -22,18 +26,18 @@ static MONITORED_HOTKEYS: Mutex<Vec<MonitoredHotkey>> = Mutex::new(Vec::new());
 static HOTKEY_CVAR: std::sync::Condvar = std::sync::Condvar::new();
 static LISTENER_RUNNING: AtomicBool = AtomicBool::new(false);
 
-pub fn is_hotkey_held(rule_id: &str) -> bool {
+pub fn is_hotkey_held(rule_id: &str, fired: usize) -> bool {
     if let Ok(lock) = MONITORED_HOTKEYS.lock() {
-        if let Some(hk) = lock.iter().find(|h| h.rule_id == rule_id) {
+        if let Some(hk) = lock.iter().find(|h| h.rule_id == rule_id && h.fired == fired) {
             return hk.was_pressed;
         }
     }
     false
 }
 
-pub fn is_hotkey_repeat_held(rule_id: &str) -> bool {
+pub fn is_hotkey_repeat_held(rule_id: &str, fired: usize) -> bool {
     if let Ok(lock) = MONITORED_HOTKEYS.lock() {
-        if let Some(hk) = lock.iter().find(|h| h.rule_id == rule_id) {
+        if let Some(hk) = lock.iter().find(|h| h.rule_id == rule_id && h.fired == fired) {
             return hk.was_pressed && hk.repeat_while_held;
         }
     }
@@ -81,16 +85,22 @@ impl HotkeyHandle {
         let mut list = Vec::new();
         for r in rules {
             if r.is_enabled {
-                if let Some(Trigger::GlobalHotkey { key_combination, hold_mode, repeat_while_held }) = &r.trigger {
+                for (fired, trigger) in r.triggers.iter().enumerate() {
+                    let Trigger::GlobalHotkey { key_combination, hold_mode, repeat_while_held } = trigger else {
+                        continue;
+                    };
                     if let Some(vkeys) = parse_hotkey_vkeys(key_combination) {
                         // A config reload must not re-arm a hotkey the user is still holding.
                         let was_pressed = previous
                             .iter()
-                            .find(|old| old.rule_id == r.id && old.vkeys == vkeys)
+                            .find(|old| {
+                                old.rule_id == r.id && old.fired == fired && old.vkeys == vkeys
+                            })
                             .map(|old| old.was_pressed)
                             .unwrap_or(false);
                         list.push(MonitoredHotkey {
                             rule_id: r.id.clone(),
+                            fired,
                             vkeys,
                             hold_mode: *hold_mode,
                             repeat_while_held: *repeat_while_held,
@@ -157,15 +167,24 @@ fn run_hotkey_poll_loop(event_tx: tokio::sync::mpsc::UnboundedSender<HotkeyEvent
                     if hotkey.hold_mode {
                         if !hotkey.was_pressed && is_down {
                             hotkey.was_pressed = true;
-                            to_send.push(HotkeyEvent::HoldStart(hotkey.rule_id.clone()));
+                            to_send.push(HotkeyEvent::HoldStart {
+                                rule_id: hotkey.rule_id.clone(),
+                                fired: hotkey.fired,
+                            });
                         } else if hotkey.was_pressed && !is_down {
                             hotkey.was_pressed = false;
-                            to_send.push(HotkeyEvent::HoldStop(hotkey.rule_id.clone()));
+                            to_send.push(HotkeyEvent::HoldStop {
+                                rule_id: hotkey.rule_id.clone(),
+                                fired: hotkey.fired,
+                            });
                         }
                     } else {
                         if !hotkey.was_pressed && is_down {
                             hotkey.was_pressed = true;
-                            to_send.push(HotkeyEvent::Trigger(hotkey.rule_id.clone()));
+                            to_send.push(HotkeyEvent::Trigger {
+                                rule_id: hotkey.rule_id.clone(),
+                                fired: hotkey.fired,
+                            });
                         } else if hotkey.was_pressed && !is_down {
                             hotkey.was_pressed = false;
                         }
@@ -307,11 +326,11 @@ mod tests {
         let mut rule = Rule {
             id: "held_rule".to_string(),
             is_enabled: true,
-            trigger: Some(Trigger::GlobalHotkey {
+            triggers: vec![Trigger::GlobalHotkey {
                 key_combination: "M4".to_string(),
                 hold_mode: true,
                 repeat_while_held: false,
-            }),
+            }],
             ..Default::default()
         };
 
@@ -321,23 +340,23 @@ mod tests {
                 hk.was_pressed = true;
             }
         }
-        assert!(is_hotkey_held("held_rule"));
+        assert!(is_hotkey_held("held_rule", 0));
 
         // Same rule id and key combination: the held state must survive a config reload.
         handle.reload(&[rule.clone()]);
         assert!(
-            is_hotkey_held("held_rule"),
+            is_hotkey_held("held_rule", 0),
             "reload must not re-arm a hotkey that is still held"
         );
 
         // A changed key combination is a different hotkey and starts released.
-        rule.trigger = Some(Trigger::GlobalHotkey {
+        rule.triggers = vec![Trigger::GlobalHotkey {
             key_combination: "M5".to_string(),
             hold_mode: true,
             repeat_while_held: false,
-        });
+        }];
         handle.reload(&[rule]);
-        assert!(!is_hotkey_held("held_rule"));
+        assert!(!is_hotkey_held("held_rule", 0));
     }
 
     #[test]
@@ -347,17 +366,17 @@ mod tests {
         let rule = Rule {
             id: "test_loop_rule".to_string(),
             is_enabled: true,
-            trigger: Some(Trigger::GlobalHotkey {
+            triggers: vec![Trigger::GlobalHotkey {
                 key_combination: "M4".to_string(),
                 hold_mode: true,
                 repeat_while_held: true,
-            }),
+            }],
             ..Default::default()
         };
 
         handle.reload(&[rule]);
 
-        assert!(!is_hotkey_held("test_loop_rule"));
+        assert!(!is_hotkey_held("test_loop_rule", 0));
 
         // Simulate press in monitored list
         if let Ok(mut lock) = MONITORED_HOTKEYS.lock() {
@@ -368,6 +387,6 @@ mod tests {
             }
         }
 
-        assert!(is_hotkey_held("test_loop_rule"));
+        assert!(is_hotkey_held("test_loop_rule", 0));
     }
 }

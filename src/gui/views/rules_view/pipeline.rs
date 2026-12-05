@@ -35,7 +35,7 @@ pub(super) fn render_track_pipeline(
     }
 
     // 1. Trigger Chip (No "TRIGGER:" prefix! Clean glyph and detail)
-    let (trig_glyph, trig_label) = format_trigger_display(&rule.trigger, loc);
+    let (trig_glyph, trig_label) = format_trigger_display(&rule.triggers, loc);
     let trig_chip = format!("{} {}", trig_glyph, trig_label);
     let galley = widgets::caps(ui, &trig_chip, 9.5, theme::mono(), 0.5, t.accent_ink);
     let chip_w = galley.size().x + 12.0;

@@ -348,9 +348,9 @@ fn render_architecture_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
         doc_callout(
             ui,
             "Анатомия Правила",
-            "1. Триггер (Trigger) — единственный источник события (запуск процесса, фокус окна, таймер, горячая клавиша, файл или вебхук).\n\
+            "1. Триггеры (Triggers) — один или несколько источников события (запуск процесса, фокус окна, таймер, горячая клавиша, файл или вебхук); любой из них запускает правило, а правило без триггеров запускается только вручную.\n\
              2. Предварительные Условия (Pre-conditions) — опциональная цепочка проверок (процесс, окно, время и дни недели, системные события, нагрузка CPU/RAM, файл или папка, активность другого правила) с логикой И / ИЛИ. Если условия не выполнены, запуск правила пропускается.\n\
-             3. Actions Pipeline — единая последовательная цепочка шагов, исполняемых сверху вниз. У триггера процесса выбор «При запуске / При завершении» задаёт, какое событие её запускает.",
+             3. Actions Pipeline — единая последовательная цепочка шагов, исполняемых сверху вниз. Каждый триггер процесса выбирает «При запуске / При завершении» — какое событие запускает эту цепочку.",
             t,
             true,
         );
@@ -373,7 +373,7 @@ fn render_architecture_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
         doc_callout(
             ui,
             "Companion Mode (Сопровождение процесса)",
-            "Если триггером выбран процесс, Synector отслеживает его PID и передаёт контекст в токены. Событие «При завершении» запускает ту же цепочку действий, поэтому общие условия, кулдаун и квота действуют и там. Start Process и оверлей с временем жизни until_trigger_process_exit доступны только для события «При запуске» и закрываются вместе с основным процессом; until_run_end закрывает ресурс при завершении самого выполнения, а detach оставляет его.",
+            "Если среди триггеров есть процесс, Synector отслеживает его PID и передаёт контекст в токены. Событие «При завершении» запускает ту же цепочку действий, поэтому общие условия, кулдаун и квота действуют и там. Start Process и оверлей с временем жизни until_trigger_process_exit доступны, только когда все триггеры правила — «При запуске», и закрываются вместе с основным процессом; until_run_end закрывает ресурс при завершении самого выполнения, а detach оставляет его.",
             t,
             false,
         );
@@ -384,9 +384,9 @@ fn render_architecture_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
         doc_callout(
             ui,
             "Rule Anatomy",
-            "1. Trigger — the single origin event (process start, window focus, schedule, hotkey, file, or webhook).\n\
+            "1. Triggers — one or more origin events (process start, window focus, schedule, hotkey, file, or webhook); any of them starts the rule, and a rule with no triggers runs only on demand.\n\
              2. Pre-conditions — optional gating criteria (process running, active window focus, time range & days, system events, sustained CPU/RAM load, file or folder presence, another rule's activity) chained with AND / OR operators. If not met, execution is skipped.\n\
-             3. Actions Pipeline — the rule's single ordered chain of steps, executed top-to-bottom. A process trigger's On Process Start / On Process Exit choice selects which lifecycle event launches it.",
+             3. Actions Pipeline — the rule's single ordered chain of steps, executed top-to-bottom. Each process trigger entry chooses On Process Start / On Process Exit to select which lifecycle event launches it.",
             t,
             true,
         );
@@ -409,7 +409,7 @@ fn render_architecture_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
         doc_callout(
             ui,
             "Companion Mode",
-            "With a Process trigger, Synector tracks the executable's PIDs and exposes them to tokens. The On Process Exit event runs the same action pipeline, so pre-conditions, cooldown and quota apply there too. Start Process steps and overlays with lifetime until_trigger_process_exit are only available for the On Process Start event and close together with the primary process; until_run_end releases the resource when the run ends, and detach leaves it running.",
+            "With a Process trigger entry, Synector tracks the executable's PIDs and exposes them to tokens. The On Process Exit event runs the same action pipeline, so pre-conditions, cooldown and quota apply there too. Start Process steps and overlays with lifetime until_trigger_process_exit require every trigger of the rule to be an On Process Start entry and close together with the primary process; until_run_end releases the resource when the run ends, and detach leaves it running.",
             t,
             false,
         );
@@ -510,12 +510,21 @@ fn render_shortcuts_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
 fn render_triggers_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
     if lang == Language::Russian {
         doc_header(ui, "Все Виды Триггеров", t);
-        doc_paragraph(ui, "Триггер определяет событие, инициирующее правило. Выбрать нужный триггер можно через встроенную Библиотеку Триггеров с мгновенным поиском по ключевым словам:", t);
+        doc_paragraph(ui, "Триггеры определяют события, которые запускают правило; любой из них запускает одну и ту же цепочку действий. Добавить триггер можно в любой момент кнопкой внизу секции, а выбрать нужный — через встроенную Библиотеку Триггеров с мгновенным поиском по ключевым словам:", t);
 
         doc_table_row(ui, "PROCESSES", "Process — запуск или завершение .exe (событие выбирается в триггере) с режимами Exact / Wildcard / Regex и опцией Single Instance; Window — получение или потеря фокуса окном процесса.", t);
         doc_table_row(ui, "SCHEDULE & TIME", "Interval (каждые N секунд), Daily (время и выбранные дни недели), One-Shot (точная дата и время) и Monthly (заданный день месяца). У Daily, Monthly и One-Shot есть переключатель «Точное время»: пропущенный запуск не догоняется.", t);
-        doc_table_row(ui, "SYSTEM & HARDWARE", "Manual (ручной запуск), Global Hotkey (клавиши и кнопки мыши, Hold/repeat), Resource (порог CPU/RAM с выдержкой), File Watcher (папка или отдельный файл) и Webhook.", t);
+        doc_table_row(ui, "SYSTEM & HARDWARE", "Global Hotkey (клавиши и кнопки мыши, Hold/repeat), Resource (порог CPU/RAM с выдержкой), File Watcher (папка или отдельный файл) и Webhook.", t);
         doc_table_row(ui, "EVENTS & LIFECYCLE", "Запуск и завершение Synector, блокировка/разблокировка сеанса, сон/пробуждение, питание от сети/батареи, простой/активность пользователя, подключение/отключение устройств, включение/выключение монитора и подключение/отключение сети.", t);
+
+        ui.add_space(2.0);
+        doc_callout(
+            ui,
+            "Несколько Триггеров в Правиле",
+            "Правило может нести любое число триггеров: между карточками стоит разделитель OR, и любой из них запускает весь конвейер. Логики AND/OR у триггеров нет — требование «только пока…» задаётся предусловиями. Кулдаун, квота и переключатель правила общие для всех входов, а правило без триггеров запускается только вручную: кнопкой Test Run, через --run-rule или вызовом из другого правила.",
+            t,
+            false,
+        );
 
         ui.add_space(2.0);
         doc_callout(
@@ -567,12 +576,21 @@ fn render_triggers_guide(ui: &mut Ui, t: &Tokens, lang: Language) {
         );
     } else {
         doc_header(ui, "Triggers Deep-Dive", t);
-        doc_paragraph(ui, "A trigger defines the origin event that initiates a rule. Choose triggers conveniently from the built-in Trigger Catalog with instant search:", t);
+        doc_paragraph(ui, "Triggers define the events that start a rule; any of them starts the same action pipeline. Add an entry at any time with the button below the section and pick its kind from the built-in Trigger Catalog with instant search:", t);
 
         doc_table_row(ui, "PROCESSES", "Process — start or exit of an executable (the firing event is chosen in the trigger) with Exact / Wildcard / Regex matching and Single Instance; Window — a process window gains or loses focus.", t);
         doc_table_row(ui, "SCHEDULE & TIME", "Interval (every N seconds), Daily (time plus selected weekdays), One-Shot (exact date and time), and Monthly (selected day of month). Daily, Monthly and One-Shot also offer exact time: a run missed while the daemon was not running is skipped.", t);
-        doc_table_row(ui, "SYSTEM & HARDWARE", "Manual (on-demand), Global Hotkey (keys and mouse buttons with Hold/repeat), Resource (CPU/RAM threshold sustained for a duration), File Watcher (folder or single file), and Webhook.", t);
+        doc_table_row(ui, "SYSTEM & HARDWARE", "Global Hotkey (keys and mouse buttons with Hold/repeat), Resource (CPU/RAM threshold sustained for a duration), File Watcher (folder or single file), and Webhook.", t);
         doc_table_row(ui, "EVENTS & LIFECYCLE", "Synector startup and shutdown, session lock/unlock, sleep/resume, AC/battery power, user idle/active, device connect/disconnect, display on/off, and network connect/disconnect.", t);
+
+        ui.add_space(2.0);
+        doc_callout(
+            ui,
+            "Several Triggers in One Rule",
+            "A rule may carry any number of trigger entries: an OR separator sits between the cards and any of them starts the whole pipeline. There is no AND/OR logic between triggers — an \"only while ...\" requirement belongs to the pre-conditions. Cooldown, quota and the rule's enable switch are shared by every entry, and a rule without triggers runs only on demand: Test Run, --run-rule or a call from another rule.",
+            t,
+            false,
+        );
 
         ui.add_space(2.0);
         doc_callout(

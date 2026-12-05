@@ -49,7 +49,7 @@ pub struct DaemonEngine {
     /// Latest rule definitions plus their runtime counters, shared with recurring executions so a
     /// running loop re-reads its rule instead of executing a stale captured pipeline.
     live_rules: std::sync::Arc<std::sync::RwLock<Vec<Rule>>>,
-    active_rule_pids: HashMap<String, HashSet<u32>>,
+    active_rule_pids: HashMap<(String, usize), HashSet<u32>>,
     /// Rolling analytics: run sources, outcomes, hourly buckets and live CPU/RAM samples.
     analytics: AnalyticsCollector,
     last_foreground_pid: Option<u32>,

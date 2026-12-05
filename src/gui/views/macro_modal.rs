@@ -68,7 +68,13 @@ pub fn render_macro_modal(ctx: &egui::Context, state: &mut GuiState) {
     let editing_rule = state.editing_rule.as_mut();
     let Some(rule) = editing_rule else { return; };
 
-    let can_toggle_infinite = matches!(rule.trigger, Some(crate::models::Trigger::GlobalHotkey { .. }));
+    // Mirrors the model rule: an infinite macro needs every entry to be a hotkey, otherwise the
+    // rule can never be stopped.
+    let can_toggle_infinite = !rule.triggers.is_empty()
+        && rule
+            .triggers
+            .iter()
+            .all(|trigger| matches!(trigger, crate::models::Trigger::GlobalHotkey { .. }));
 
     let action_list = &mut rule.actions;
 

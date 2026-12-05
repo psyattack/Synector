@@ -78,8 +78,10 @@ pub struct Rule {
     pub execution_count: u64,
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub stop_on_error: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trigger: Option<Trigger>,
+    /// Every entry fires the same pipeline, so the entries are a disjunction: any of these
+    /// events starts the rule. An empty list means the rule runs only on demand.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<Trigger>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<RuleConditionItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -110,7 +112,7 @@ impl Default for Rule {
             quota_period: None,
             execution_count: 0,
             stop_on_error: true,
-            trigger: Some(Trigger::Manual),
+            triggers: Vec::new(),
             conditions: Vec::new(),
             actions: Vec::new(),
             custom_icon: None,

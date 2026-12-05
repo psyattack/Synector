@@ -232,10 +232,13 @@ pub(crate) fn render_overlay_fields(
     // Lifetime sits right below the override text: it says when the overlay is released, while the
     // custom-overlay extras under it describe the overlay definition itself.
     ui.add_space(4.0);
-    let can_follow_trigger = state.editing_rule.as_ref().is_some_and(|r| matches!(
-        r.trigger,
-        Some(Trigger::Process { event: ProcessTriggerEvent::Started, .. })
-    ));
+    let can_follow_trigger = state.editing_rule.as_ref().is_some_and(|r| {
+        !r.triggers.is_empty()
+            && r.triggers.iter().all(|trigger| matches!(
+                trigger,
+                Trigger::Process { event: ProcessTriggerEvent::Started, .. }
+            ))
+    });
     render_resource_lifetime(ui, t, loc, idx, lifetime, can_follow_trigger);
 
     // Compact checkbox group for overlay behaviors (click-through, draggable dependent on click-through, hide from capture)

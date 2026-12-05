@@ -186,6 +186,9 @@ pub struct Strings {
     pub inspector_checkbox_rule_active: &'static str,
     pub inspector_checkbox_rule_active_manual_tip: &'static str,
     pub inspector_eyebrow_trigger: &'static str,
+    pub inspector_triggers_btn_add: &'static str,
+    pub inspector_trigger_or: &'static str,
+    pub inspector_trigger_or_tip: &'static str,
     pub inspector_tip_change_trigger: &'static str,
     pub inspector_tip_change_condition: &'static str,
     pub catalog_trigger_modal_title: &'static str,
@@ -198,8 +201,6 @@ pub struct Strings {
     pub inspector_trigger_hotkey: &'static str,
     pub inspector_trigger_file: &'static str,
     pub inspector_trigger_webhook: &'static str,
-    pub inspector_manual_title: &'static str,
-    pub inspector_manual_desc: &'static str,
     pub inspector_match_tab_exact: &'static str,
     pub inspector_match_tab_wildcard: &'static str,
     pub inspector_match_tab_regex: &'static str,
@@ -351,8 +352,6 @@ pub struct Strings {
     pub catalog_cat_rules: &'static str,
 
     // Trigger Catalog Items
-    pub catalog_trigger_manual_title: &'static str,
-    pub catalog_trigger_manual_desc: &'static str,
     pub catalog_trigger_process_title: &'static str,
     pub catalog_trigger_process_desc: &'static str,
     pub catalog_trigger_window_title: &'static str,

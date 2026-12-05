@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::config::{AppConfig, RulesFile, RuntimeState};
 use crate::models::Rule;
 #[cfg(test)]
-use crate::models::{Action, Trigger};
+use crate::models::Action;
 
 use super::json::fail_with;
 use super::target::daemon_took_over_after_snapshot;
@@ -302,7 +302,6 @@ pub(super) fn rule_with_notification(id: &str) -> Rule {
     Rule {
         id: id.to_string(),
         name: format!("Rule {id}"),
-        trigger: Some(Trigger::Manual),
         actions: vec![Action::Notification {
             title: "Title".to_string(),
             message: "Message".to_string(),
@@ -326,7 +325,7 @@ mod tests {
         let rules = parse_rules_json(raw).expect("parse single rule");
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].id, "rule_single");
-        assert!(rules[0].trigger.is_none());
+        assert!(rules[0].triggers.is_empty());
     }
 
     #[test]

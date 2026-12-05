@@ -15,7 +15,7 @@ pub(super) async fn spawn_hotkey_loop(
     while let Some(ev) = hotkey_rx.recv().await {
         let mut eng = engine_hotkey.lock().await;
         match ev {
-            hotkeys::HotkeyEvent::Trigger(rule_id) => {
+            hotkeys::HotkeyEvent::Trigger { rule_id, fired } => {
                 let was_looping = if let Some(h) = hold_tasks_loop.lock().await.remove(&rule_id)
                 {
                     h.abort();
@@ -33,7 +33,7 @@ pub(super) async fn spawn_hotkey_loop(
                 {
                     if rule.is_enabled {
                         let is_repeat = matches!(
-                            rule.trigger,
+                            rule.triggers.get(fired),
                             Some(crate::models::Trigger::GlobalHotkey {
                                 repeat_while_held: true,
                                 ..
@@ -58,7 +58,7 @@ pub(super) async fn spawn_hotkey_loop(
                                             if !r.is_enabled {
                                                 break;
                                             }
-                                            eng.trigger(&r, ExecutionOrigin::Hotkey, "Global Hotkey (Loop)", 0, HashMap::new())
+                                            eng.trigger(&r, Some(fired), ExecutionOrigin::Hotkey, "Global Hotkey (Loop)", 0, HashMap::new())
                                                 .await
                                         } else {
                                             break;
@@ -83,12 +83,12 @@ pub(super) async fn spawn_hotkey_loop(
                                 .await
                                 .insert(rule_id, task.abort_handle());
                         } else {
-                            let _ = eng.trigger(&rule, ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new()).await;
+                            let _ = eng.trigger(&rule, Some(fired), ExecutionOrigin::Hotkey, "Global Hotkey", 0, HashMap::new()).await;
                         }
                     }
                 }
             }
-            hotkeys::HotkeyEvent::HoldStart(rule_id) => {
+            hotkeys::HotkeyEvent::HoldStart { rule_id, fired } => {
                 if let Some(h) = hold_tasks_loop.lock().await.remove(&rule_id) {
                     h.abort();
                 }
@@ -104,7 +104,7 @@ pub(super) async fn spawn_hotkey_loop(
 
                             let task = tokio::spawn(async move {
                                 loop {
-                                    if !crate::daemon::hotkeys::is_hotkey_held(&rule_id_clone) {
+                                    if !crate::daemon::hotkeys::is_hotkey_held(&rule_id_clone, fired) {
                                         break;
                                     }
 
@@ -120,7 +120,7 @@ pub(super) async fn spawn_hotkey_loop(
                                             if !r.is_enabled {
                                                 break;
                                             }
-                                            eng.trigger(&r, ExecutionOrigin::Hotkey, "Global Hotkey (Hold)", 0, HashMap::new())
+                                            eng.trigger(&r, Some(fired), ExecutionOrigin::Hotkey, "Global Hotkey (Hold)", 0, HashMap::new())
                                                 .await
                                         } else {
                                             break;
@@ -141,11 +141,12 @@ pub(super) async fn spawn_hotkey_loop(
 
                                     if !crate::daemon::hotkeys::is_hotkey_repeat_held(
                                         &rule_id_clone,
+                                        fired,
                                     ) {
                                         break;
                                     }
 
-                                    if !crate::daemon::hotkeys::is_hotkey_held(&rule_id_clone) {
+                                    if !crate::daemon::hotkeys::is_hotkey_held(&rule_id_clone, fired) {
                                         break;
                                     }
 
@@ -166,7 +167,7 @@ pub(super) async fn spawn_hotkey_loop(
                     }
                 }
             }
-            hotkeys::HotkeyEvent::HoldStop(rule_id) => {
+            hotkeys::HotkeyEvent::HoldStop { rule_id, .. } => {
                 if let Some(h) = hold_tasks_loop.lock().await.remove(&rule_id) {
                     h.abort();
                 }
@@ -209,13 +210,13 @@ fn needs_process_polling(
     has_owned_processes
         || rules.iter().any(|rule| {
             rule.is_enabled
-                && matches!(
-                    rule.trigger,
-                    Some(
+                && rule.triggers.iter().any(|trigger| {
+                    matches!(
+                        trigger,
                         crate::models::Trigger::Process { .. }
                             | crate::models::Trigger::ResourceThreshold { .. }
                     )
-                )
+                })
         })
 }
 
@@ -269,7 +270,9 @@ pub(super) async fn spawn_window_loop(engine_window: Arc<Mutex<DaemonEngine>>) {
 /// an `event` condition in the preconditions or an inline If/Else branch.
 fn has_system_event_consumers(rules: &[crate::models::Rule]) -> bool {
     rules.iter().filter(|rule| rule.is_enabled).any(|rule| {
-        matches!(rule.trigger, Some(crate::models::Trigger::SystemEvent { .. }))
+        rule.triggers
+            .iter()
+            .any(|trigger| matches!(trigger, crate::models::Trigger::SystemEvent { .. }))
             || rule.conditions.iter().any(is_event_condition)
             || {
                 let mut found = false;
@@ -338,12 +341,15 @@ pub(super) async fn spawn_schedule_loop(engine_sched: Arc<Mutex<DaemonEngine>>) 
         let rules = eng.config.rules.clone();
         for rule in &rules {
             if rule.is_enabled {
-                if let Some(crate::models::Trigger::Schedule {
-                    schedule_type: crate::models::ScheduleType::AppStartup,
-                    ..
-                }) = &rule.trigger
-                {
-                    let _ = eng.trigger(rule, ExecutionOrigin::Schedule, "App Startup", 0, HashMap::new()).await;
+                for (index, trigger) in rule.triggers.iter().enumerate() {
+                    let crate::models::Trigger::Schedule {
+                        schedule_type: crate::models::ScheduleType::AppStartup,
+                        ..
+                    } = trigger
+                    else {
+                        continue;
+                    };
+                    let _ = eng.trigger(rule, Some(index), ExecutionOrigin::Schedule, "App Startup", 0, HashMap::new()).await;
                 }
             }
         }
@@ -354,14 +360,15 @@ pub(super) async fn spawn_schedule_loop(engine_sched: Arc<Mutex<DaemonEngine>>) 
             let mut eng = engine_sched.lock().await;
             let has_schedules = eng.config.rules.iter().any(|r| {
                 r.is_enabled
-                    && matches!(r.trigger, Some(crate::models::Trigger::Schedule { .. }))
+                    && r.triggers
+                        .iter()
+                        .any(|trigger| matches!(trigger, crate::models::Trigger::Schedule { .. }))
             });
             let has_resource_rules = eng.config.rules.iter().any(|r| {
                 r.is_enabled
-                    && matches!(
-                        r.trigger,
-                        Some(crate::models::Trigger::ResourceThreshold { .. })
-                    )
+                    && r.triggers.iter().any(|trigger| {
+                        matches!(trigger, crate::models::Trigger::ResourceThreshold { .. })
+                    })
             });
             if has_schedules {
                 eng.tick_schedule().await;
@@ -482,22 +489,22 @@ mod tests {
 
     fn system_event_rule() -> Rule {
         Rule {
-            trigger: Some(Trigger::SystemEvent {
+            triggers: vec![Trigger::SystemEvent {
                 event_type: SystemEventType::SessionLock,
                 device_id_filter: None,
-            }),
+            }],
             ..Default::default()
         }
     }
 
     fn process_rule() -> Rule {
         Rule {
-            trigger: Some(Trigger::Process {
+            triggers: vec![Trigger::Process {
                 process_name: "game.exe".to_string(),
                 match_mode: Default::default(),
                 single_instance: false,
                 event: Default::default(),
-            }),
+            }],
             ..Default::default()
         }
     }

@@ -7,8 +7,10 @@ use std::fmt;
 /// Prefix of a shareable automation code: `SYN1:` marks Synector share format version 1.
 pub const SHARE_PREFIX: &str = "SYN1:";
 
-/// Payload schema version carried inside the code.
-pub const SHARE_VERSION: u32 = 1;
+/// Payload schema version carried inside the code. Version 2 moved the rule trigger to the
+/// `triggers` list, so a build that only understands version 1 refuses the payload instead of
+/// silently dropping every rule it cannot read.
+pub const SHARE_VERSION: u32 = 2;
 
 /// Brotli quality setting for export: 11 produces the smallest payload and takes the longest.
 pub(super) const SHARE_QUALITY: i32 = 11;

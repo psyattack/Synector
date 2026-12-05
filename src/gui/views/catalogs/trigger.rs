@@ -16,7 +16,7 @@ use crate::models::{
     ProcessMatchMode, ScheduleType, SystemEventType, Trigger,
 };
 
-type TriggerEntry = CatalogEntryDef<fn() -> Option<Trigger>>;
+type TriggerEntry = CatalogEntryDef<fn() -> Trigger>;
 
 /// Default `target_datetime` of a freshly added OneShot trigger: tomorrow at noon in the model's
 /// wire format. `Trigger::schedule_errors` rejects an unset timestamp, so the rule must carry a
@@ -29,18 +29,6 @@ fn default_oneshot_target() -> String {
 }
 
 const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
-    // 0. Manual mode (On Demand)
-    CatalogEntryDef {
-        category_idx: 3,
-        badge: "MANUAL",
-        nestable: true,
-        title: |loc| loc.catalog_trigger_manual_title,
-        description: |loc| loc.catalog_trigger_manual_desc,
-        glyph: egui_phosphor::regular::PLAY_CIRCLE,
-        tint: |t| t.accent_ink,
-        keywords: &["manual", "demand", "run", "button", "click", "ручной", "кнопка", "старт", "клик"],
-        constructor: || Some(Trigger::Manual),
-    },
 
     // 1. Process Management
     CatalogEntryDef {
@@ -52,12 +40,12 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::CPU,
         tint: |t| t.good,
         keywords: &["process", "launch", "start", "run", "exe", "app", "exit", "close", "termination", "процесс", "запуск", "старт", "приложение", "завершение", "закрытие", "выход"],
-        constructor: || Some(Trigger::Process {
+        constructor: || Trigger::Process {
             process_name: String::new(),
             match_mode: ProcessMatchMode::Exact,
             single_instance: false,
             event: crate::models::ProcessTriggerEvent::Started,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 1,
@@ -68,11 +56,11 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::EYE,
         tint: |t| t.accent_ink,
         keywords: &["window", "focus", "foreground", "active", "blur", "окно", "фокус", "активное", "свернуто"],
-        constructor: || Some(Trigger::WindowFocus {
+        constructor: || Trigger::WindowFocus {
             process_name: String::new(),
             on_focus_gained: true,
             on_focus_lost: false,
-        }),
+        },
     },
 
     // 2. Schedule & Time
@@ -85,7 +73,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::TIMER,
         tint: |t| t.accent_ink,
         keywords: &["timer", "interval", "repeat", "seconds", "minutes", "hours", "таймер", "интервал", "повтор"],
-        constructor: || Some(Trigger::Schedule {
+        constructor: || Trigger::Schedule {
             schedule_type: ScheduleType::Interval,
             interval_sec: 60,
             daily_time: None,
@@ -93,7 +81,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             exact_time: false,
             day_of_month: None,
             target_datetime: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 2,
@@ -104,7 +92,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::CALENDAR,
         tint: |t| t.good,
         keywords: &["daily", "time", "clock", "hour", "alarm", "ежедневно", "время", "будильник", "часы"],
-        constructor: || Some(Trigger::Schedule {
+        constructor: || Trigger::Schedule {
             schedule_type: ScheduleType::Daily,
             interval_sec: 0,
             daily_time: Some("12:00:00".into()),
@@ -112,7 +100,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             exact_time: false,
             day_of_month: None,
             target_datetime: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 2,
@@ -123,7 +111,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::CALENDAR_CHECK,
         tint: |t| t.muted,
         keywords: &["oneshot", "date", "calendar", "future", "once", "однократно", "дата", "календарь"],
-        constructor: || Some(Trigger::Schedule {
+        constructor: || Trigger::Schedule {
             schedule_type: ScheduleType::OneShot,
             interval_sec: 0,
             daily_time: None,
@@ -131,7 +119,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             exact_time: false,
             day_of_month: None,
             target_datetime: Some(default_oneshot_target()),
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 2,
@@ -142,7 +130,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::CALENDAR_BLANK,
         tint: |t| t.accent_ink,
         keywords: &["monthly", "month", "day", "ежемесячно", "месяц", "число"],
-        constructor: || Some(Trigger::Schedule {
+        constructor: || Trigger::Schedule {
             schedule_type: ScheduleType::Monthly,
             interval_sec: 0,
             daily_time: Some("12:00:00".into()),
@@ -150,7 +138,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             exact_time: false,
             day_of_month: Some(1),
             target_datetime: None,
-        }),
+        },
     },
 
     // 3. Hardware & System
@@ -163,11 +151,11 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::COMMAND,
         tint: |t| t.accent_ink,
         keywords: &["hotkey", "shortcut", "keyboard", "mouse", "macro", "клавиша", "хоткей", "сочетание", "бинд"],
-        constructor: || Some(Trigger::GlobalHotkey {
+        constructor: || Trigger::GlobalHotkey {
             key_combination: "Ctrl+Shift+H".into(),
             hold_mode: false,
             repeat_while_held: false,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 3,
@@ -178,12 +166,12 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::CHART_LINE,
         tint: |t| t.bad,
         keywords: &["resource", "cpu", "ram", "memory", "load", "threshold", "нагрузка", "процессор", "память"],
-        constructor: || Some(Trigger::ResourceThreshold {
+        constructor: || Trigger::ResourceThreshold {
             process_name: String::new(),
             cpu_percent: Some(80.0),
             ram_mb: None,
             duration_sec: 5,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 3,
@@ -194,13 +182,13 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::FOLDER_NOTCH_OPEN,
         tint: |t| t.good,
         keywords: &["file", "folder", "directory", "watch", "created", "modified", "файл", "папка", "слежение"],
-        constructor: || Some(Trigger::FileWatcher {
+        constructor: || Trigger::FileWatcher {
             folder_path: String::new(),
             filter_extension: None,
             on_created: true,
             on_modified: false,
             on_deleted: false,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 3,
@@ -211,9 +199,9 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::GLOBE_HEMISPHERE_WEST,
         tint: |t| t.accent_ink,
         keywords: &["webhook", "http", "api", "rest", "curl", "url", "вебхук", "сеть"],
-        constructor: || Some(Trigger::Webhook {
+        constructor: || Trigger::Webhook {
             endpoint_path: String::new(),
-        }),
+        },
     },
 
     // 4. Lifecycle & System Events
@@ -226,7 +214,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::ROCKET_LAUNCH,
         tint: |t| t.accent_ink,
         keywords: &["startup", "shutdown", "start", "close", "exit", "boot", "launch", "старт", "запуск", "закрытие", "выход", "завершение"],
-        constructor: || Some(Trigger::Schedule {
+        constructor: || Trigger::Schedule {
             schedule_type: ScheduleType::AppStartup,
             interval_sec: 0,
             daily_time: None,
@@ -234,7 +222,7 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
             exact_time: false,
             day_of_month: None,
             target_datetime: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 4,
@@ -245,10 +233,10 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::LOCK,
         tint: |t| t.accent_ink,
         keywords: &["lock", "unlock", "session", "screen", "workstation", "блокировка", "разблокировка", "экран"],
-        constructor: || Some(Trigger::SystemEvent {
+        constructor: || Trigger::SystemEvent {
             event_type: SystemEventType::SessionLock,
             device_id_filter: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 4,
@@ -259,10 +247,10 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::MOON,
         tint: |t| t.accent_ink,
         keywords: &["sleep", "wake", "suspend", "hibernate", "resume", "сон", "пробуждение", "гибернация"],
-        constructor: || Some(Trigger::SystemEvent {
+        constructor: || Trigger::SystemEvent {
             event_type: SystemEventType::SystemSleep,
             device_id_filter: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 4,
@@ -273,10 +261,10 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::PLUG,
         tint: |t| t.good,
         keywords: &["power", "ac", "wall", "charger", "battery", "laptop", "сеть", "розетка", "зарядка", "батарея"],
-        constructor: || Some(Trigger::SystemEvent {
+        constructor: || Trigger::SystemEvent {
             event_type: SystemEventType::PowerSourceAc,
             device_id_filter: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 4,
@@ -287,10 +275,10 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::HOURGLASS,
         tint: |t| t.muted,
         keywords: &["idle", "afk", "inactive", "away", "active", "input", "бездействие", "неактивность", "активность"],
-        constructor: || Some(Trigger::SystemEvent {
+        constructor: || Trigger::SystemEvent {
             event_type: SystemEventType::UserIdle,
             device_id_filter: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 4,
@@ -301,10 +289,10 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::HARD_DRIVES,
         tint: |t| t.good,
         keywords: &["device", "usb", "hardware", "connect", "disconnect", "устройство", "подключение", "отключение"],
-        constructor: || Some(Trigger::SystemEvent {
+        constructor: || Trigger::SystemEvent {
             event_type: SystemEventType::DeviceConnected,
             device_id_filter: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 4,
@@ -315,10 +303,10 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::DESKTOP,
         tint: |t| t.good,
         keywords: &["monitor", "display", "screen", "on", "off", "монитор", "дисплей", "экран"],
-        constructor: || Some(Trigger::SystemEvent {
+        constructor: || Trigger::SystemEvent {
             event_type: SystemEventType::MonitorOn,
             device_id_filter: None,
-        }),
+        },
     },
     CatalogEntryDef {
         category_idx: 4,
@@ -329,10 +317,10 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
         glyph: egui_phosphor::regular::WIFI_HIGH,
         tint: |t| t.good,
         keywords: &["network", "wifi", "ethernet", "internet", "online", "offline", "сеть", "интернет", "подключение", "отключение"],
-        constructor: || Some(Trigger::SystemEvent {
+        constructor: || Trigger::SystemEvent {
             event_type: SystemEventType::NetworkConnected,
             device_id_filter: None,
-        }),
+        },
     },
 ];
 
@@ -384,8 +372,7 @@ pub fn render_trigger_catalog_modal(ctx: &egui::Context, state: &mut GuiState) {
         state.close_trigger_catalog();
     } else if let Some(idx) = outcome.chosen {
         state.set_trigger_from_catalog((TRIGGER_CATALOG_ITEMS[idx].constructor)());
-    } else if is_open {
-        state.trigger_catalog = Some(modal_state.clone());
+    } else if is_open {        state.trigger_catalog = Some(modal_state.clone());
         state.last_trigger_catalog = Some(modal_state);
     } else if outcome.fully_closed {
         state.last_trigger_catalog = None;
@@ -408,11 +395,11 @@ mod tests {
     use crate::i18n::{self, Language};
 
     /// A rule shaped like the GUI's new-rule draft, carrying only the catalog construct.
-    fn catalog_rule(trigger: Option<Trigger>) -> crate::models::Rule {
+    fn catalog_rule(trigger: Trigger) -> crate::models::Rule {
         crate::models::Rule {
             id: "rule_catalog_constructor_test".to_string(),
             name: "Catalog constructor test".to_string(),
-            trigger,
+            triggers: vec![trigger],
             actions: vec![crate::models::Action::Notification {
                 title: "Catalog constructor test".to_string(),
                 message: String::new(),
@@ -431,9 +418,9 @@ mod tests {
         let cat2_items: Vec<_> = TRIGGER_CATALOG_ITEMS.iter().filter(|i| i.category_idx == 2).collect();
         assert_eq!(cat2_items.len(), 4, "Category 2 should have 4 schedule triggers");
 
-        // Category 3: System / Hardware (Manual, Hotkey, System Load, Folder Watcher, Webhook)
+        // Category 3: System / Hardware (Hotkey, System Load, Folder Watcher, Webhook)
         let cat3_items: Vec<_> = TRIGGER_CATALOG_ITEMS.iter().filter(|i| i.category_idx == 3).collect();
-        assert_eq!(cat3_items.len(), 5, "Category 3 should have 5 system/hardware triggers");
+        assert_eq!(cat3_items.len(), 4, "Category 3 should have 4 system/hardware triggers");
 
         // Category 4: Events & Lifecycle (8 paired items)
         let cat4_items: Vec<_> = TRIGGER_CATALOG_ITEMS.iter().filter(|i| i.category_idx == 4).collect();
@@ -473,25 +460,24 @@ mod tests {
 
         // Test constructor outputs
         for item in TRIGGER_CATALOG_ITEMS {
-            let trig = (item.constructor)();
-            match &trig {
-                Some(Trigger::Process { .. }) | Some(Trigger::WindowFocus { .. }) => {
+            let trigger = (item.constructor)();
+            match &trigger {
+                Trigger::Process { .. } | Trigger::WindowFocus { .. } => {
                     assert_eq!(item.category_idx, 1);
                 }
-                Some(Trigger::Schedule { schedule_type, .. }) => {
+                Trigger::Schedule { schedule_type, .. } => {
                     if matches!(schedule_type, ScheduleType::AppStartup | ScheduleType::AppShutdown) {
                         assert_eq!(item.category_idx, 4);
                     } else {
                         assert_eq!(item.category_idx, 2);
                     }
                 }
-                Some(Trigger::Manual) | Some(Trigger::GlobalHotkey { .. }) | Some(Trigger::ResourceThreshold { .. }) | Some(Trigger::FileWatcher { .. }) | Some(Trigger::Webhook { .. }) => {
+                Trigger::GlobalHotkey { .. } | Trigger::ResourceThreshold { .. } | Trigger::FileWatcher { .. } | Trigger::Webhook { .. } => {
                     assert_eq!(item.category_idx, 3);
                 }
-                Some(Trigger::SystemEvent { .. }) => {
+                Trigger::SystemEvent { .. } => {
                     assert_eq!(item.category_idx, 4);
                 }
-                None => {}
             }
         }
     }
@@ -499,7 +485,7 @@ mod tests {
     #[test]
     fn test_trigger_catalog_constructors_pass_model_validation() {
         for (idx, item) in TRIGGER_CATALOG_ITEMS.iter().enumerate() {
-            let trigger = (item.constructor)().unwrap_or(Trigger::Manual);
+            let trigger = (item.constructor)();
             assert!(
                 trigger.schedule_errors().is_empty(),
                 "entry {idx} builds an invalid schedule payload: {:?}",
@@ -507,7 +493,7 @@ mod tests {
             );
 
             // Same validator the inspector's Save button runs.
-            let errors = crate::validation::validate_rules(std::slice::from_ref(&catalog_rule(Some(trigger.clone()))));
+            let errors = crate::validation::validate_rules(std::slice::from_ref(&catalog_rule(trigger.clone())));
             if matches!(trigger, Trigger::Schedule { .. }) {
                 assert!(
                     errors.is_empty(),
@@ -528,7 +514,7 @@ mod tests {
     fn test_trigger_schedule_defaults_are_valid() {
         let mut schedule_types = std::collections::HashSet::new();
         for item in TRIGGER_CATALOG_ITEMS {
-            let Some(Trigger::Schedule {
+            let Trigger::Schedule {
                 schedule_type,
                 interval_sec,
                 daily_time,
@@ -536,7 +522,7 @@ mod tests {
                 day_of_month,
                 target_datetime,
                 exact_time: _,
-            }) = (item.constructor)()
+            } = (item.constructor)()
             else {
                 continue;
             };
@@ -617,7 +603,7 @@ mod tests {
         crate::gui::theme::install_fonts(&ctx);
 
         let mut state = GuiState::new();
-        state.open_trigger_catalog();
+        state.open_trigger_catalog(None);
 
         for _ in 0..3 {
             let mut out = ctx.run_ui(Default::default(), |ctx| {

@@ -325,12 +325,12 @@ mod tests {
     fn test_share_code_strips_default_fields_losslessly() {
         let mut rule = sample_rule("defaults_rule");
         rule.custom_icon = None;
-        rule.trigger = Some(Trigger::Process {
+        rule.triggers = vec![Trigger::Process {
             process_name: "game.exe".into(),
             match_mode: ProcessMatchMode::Exact,
             single_instance: false,
             event: Default::default(),
-        });
+        }];
         rule.actions = vec![
             Action::StartProcess {
                 file_path: "app.exe".into(),
@@ -555,7 +555,7 @@ mod tests {
         use crate::models::{RuleCondition, RuleConditionItem, SystemEventType};
 
         let mut rule = sample_rule("idle_zero_rule");
-        rule.trigger = None;
+        rule.triggers = Vec::new();
         rule.conditions = vec![RuleConditionItem::new(RuleCondition::Event {
             event_type: SystemEventType::UserIdle,
             idle_duration_sec: 0,

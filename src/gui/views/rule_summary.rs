@@ -23,16 +23,18 @@ pub(crate) fn default_icon_glyph(rule: &Rule) -> &'static str {
     if let Some(action) = rule.actions.first() {
         return action_icon_glyph(action);
     }
-    match &rule.trigger {
-        Some(Trigger::Manual) => egui_phosphor::regular::PLAY,
-        Some(Trigger::Process { .. }) => egui_phosphor::regular::CPU,
-        Some(Trigger::WindowFocus { .. }) => egui_phosphor::regular::EYE,
-        Some(Trigger::ResourceThreshold { .. }) => egui_phosphor::regular::CHART_LINE,
-        Some(Trigger::GlobalHotkey { .. }) => egui_phosphor::regular::COMMAND,
-        Some(Trigger::SystemEvent { .. }) => egui_phosphor::regular::LIGHTNING,
-        Some(Trigger::Schedule { .. }) => egui_phosphor::regular::CALENDAR,
-        Some(Trigger::FileWatcher { .. }) => egui_phosphor::regular::FOLDER_NOTCH_OPEN,
-        Some(Trigger::Webhook { .. }) => egui_phosphor::regular::GLOBE_HEMISPHERE_WEST,
-        None => egui_phosphor::regular::GEAR,
+    // A rule without triggers runs on demand, so it keeps the manual play glyph.
+    let Some(trigger) = rule.triggers.first() else {
+        return egui_phosphor::regular::PLAY;
+    };
+    match trigger {
+        Trigger::Process { .. } => egui_phosphor::regular::CPU,
+        Trigger::WindowFocus { .. } => egui_phosphor::regular::EYE,
+        Trigger::ResourceThreshold { .. } => egui_phosphor::regular::CHART_LINE,
+        Trigger::GlobalHotkey { .. } => egui_phosphor::regular::COMMAND,
+        Trigger::SystemEvent { .. } => egui_phosphor::regular::LIGHTNING,
+        Trigger::Schedule { .. } => egui_phosphor::regular::CALENDAR,
+        Trigger::FileWatcher { .. } => egui_phosphor::regular::FOLDER_NOTCH_OPEN,
+        Trigger::Webhook { .. } => egui_phosphor::regular::GLOBE_HEMISPHERE_WEST,
     }
 }

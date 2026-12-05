@@ -241,17 +241,12 @@ pub fn resolve_rule_icon_path(rule: &Rule, default_exe: &str) -> String {
 }
 
 fn find_rule_executable_path(rule: &Rule) -> Option<String> {
-    if let Some(Trigger::Process { process_name, .. }) = &rule.trigger {
-        if let Some(path) = crate::daemon::watcher::ProcessWatcher::find_exe_path_by_name(process_name) {
-            return Some(path);
-        }
-    }
-    if let Some(Trigger::WindowFocus { process_name, .. }) = &rule.trigger {
-        if let Some(path) = crate::daemon::watcher::ProcessWatcher::find_exe_path_by_name(process_name) {
-            return Some(path);
-        }
-    }
-    None
+    rule.triggers.iter().find_map(|trigger| {
+        let (Trigger::Process { process_name, .. } | Trigger::WindowFocus { process_name, .. }) = trigger else {
+            return None;
+        };
+        crate::daemon::watcher::ProcessWatcher::find_exe_path_by_name(process_name)
+    })
 }
 
 #[cfg(test)]

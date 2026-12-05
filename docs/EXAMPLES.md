@@ -25,12 +25,12 @@ instance has exited.
   "id": "rule_game_companion",
   "name": "Start the companion with the game",
   "description": "Runs a helper HUD while the game is open and closes it with the game.",
-  "trigger": {
-    "$trigger_type": "process",
-    "process_name": "game.exe",
-    "match_mode": "exact",
-    "single_instance": true
-  },
+  "triggers": [{
+      "$trigger_type": "process",
+      "process_name": "game.exe",
+      "match_mode": "exact",
+      "single_instance": true
+    }],
   "actions": [
     {
       "$action_type": "start_process",
@@ -53,12 +53,12 @@ they do on launch.
 {
   "id": "rule_game_closed_cleanup",
   "name": "Clean up after the game",
-  "trigger": {
-    "$trigger_type": "process",
-    "process_name": "game.exe",
-    "match_mode": "exact",
-    "event": "exited"
-  },
+  "triggers": [{
+      "$trigger_type": "process",
+      "process_name": "game.exe",
+      "match_mode": "exact",
+      "event": "exited"
+    }],
   "actions": [
     {
       "$action_type": "notification",
@@ -78,10 +78,10 @@ held.
 {
   "id": "rule_trim_browser_memory",
   "name": "Trim browser working set",
-  "trigger": {
-    "$trigger_type": "hotkey",
-    "key_combination": "CTRL+ALT+R"
-  },
+  "triggers": [{
+      "$trigger_type": "hotkey",
+      "key_combination": "CTRL+ALT+R"
+    }],
   "actions": [
     {
       "$action_type": "process_tuning",
@@ -103,10 +103,10 @@ clock hour and then skips requests until the hour rolls over; the rule stays ena
 {
   "id": "rule_webhook_backup",
   "name": "Backup on webhook",
-  "trigger": {
-    "$trigger_type": "webhook",
-    "endpoint_path": "backup"
-  },
+  "triggers": [{
+      "$trigger_type": "webhook",
+      "endpoint_path": "backup"
+    }],
   "actions": [
     {
       "$action_type": "notification",
@@ -135,12 +135,12 @@ one archive operation.
 {
   "id": "rule_archive_logs",
   "name": "Archive new logs",
-  "trigger": {
-    "$trigger_type": "file_watcher",
-    "folder_path": "C:\\Logs\\Inbox",
-    "filter_extension": "log",
-    "on_created": true
-  },
+  "triggers": [{
+      "$trigger_type": "file_watcher",
+      "folder_path": "C:\\Logs\\Inbox",
+      "filter_extension": "log",
+      "on_created": true
+    }],
   "actions": [
     {
       "$action_type": "archive",
@@ -164,12 +164,12 @@ Two rules in one file. `--rules-apply` accepts an array, a single object, or `{"
   {
     "id": "rule_power_high_morning",
     "name": "High performance on weekday mornings",
-    "trigger": {
-      "$trigger_type": "schedule",
-      "schedule_type": "daily",
-      "daily_time": "09:00:00",
-      "days_of_week": [1, 2, 3, 4, 5]
-    },
+    "triggers": [{
+        "$trigger_type": "schedule",
+        "schedule_type": "daily",
+        "daily_time": "09:00:00",
+        "days_of_week": [1, 2, 3, 4, 5]
+      }],
     "actions": [
       {
         "$action_type": "power_plan",
@@ -180,12 +180,12 @@ Two rules in one file. `--rules-apply` accepts an array, a single object, or `{"
   {
     "id": "rule_power_balanced_evening",
     "name": "Balanced power in the evening",
-    "trigger": {
-      "$trigger_type": "schedule",
-      "schedule_type": "daily",
-      "daily_time": "19:00:00",
-      "days_of_week": [1, 2, 3, 4, 5]
-    },
+    "triggers": [{
+        "$trigger_type": "schedule",
+        "schedule_type": "daily",
+        "daily_time": "19:00:00",
+        "days_of_week": [1, 2, 3, 4, 5]
+      }],
     "actions": [
       {
         "$action_type": "power_plan",
@@ -207,10 +207,10 @@ One hotkey either restores an existing window or starts the application. Conditi
 {
   "id": "rule_focus_or_start_notepad",
   "name": "Focus or start Notepad",
-  "trigger": {
-    "$trigger_type": "hotkey",
-    "key_combination": "CTRL+ALT+N"
-  },
+  "triggers": [{
+      "$trigger_type": "hotkey",
+      "key_combination": "CTRL+ALT+N"
+    }],
   "actions": [
     {
       "$action_type": "if_else",
@@ -260,7 +260,7 @@ honest.
   {
     "id": "rule_start_workspace",
     "name": "Start the workspace",
-    "trigger": { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+W" },
+    "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+W" }],
     "actions": [
       {
         "$action_type": "rule_control",
@@ -282,7 +282,7 @@ companion that follows the lifetime of `game.exe`, while the game itself keeps r
   {
     "id": "rule_game_companion",
     "name": "Helper HUD with the game",
-    "trigger": { "$trigger_type": "process", "process_name": "game.exe" },
+    "triggers": [{ "$trigger_type": "process", "process_name": "game.exe" }],
     "actions": [
       { "$action_type": "start_process", "file_path": "C:\\Tools\\hud.exe", "lifetime": "until_trigger_process_exit" }
     ]
@@ -290,7 +290,7 @@ companion that follows the lifetime of `game.exe`, while the game itself keeps r
   {
     "id": "rule_end_session",
     "name": "End the session",
-    "trigger": { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+E" },
+    "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+E" }],
     "actions": [
       { "$action_type": "rule_control", "rule_id": "rule_game_companion", "operation": "stop" },
       { "$action_type": "notification", "title": "Session", "message": "Companion stopped" }
@@ -312,7 +312,7 @@ mode to begin and then for it to end:
     "id": "rule_night_shift",
     "name": "Night shift",
     "description": "Long-running mode that another rule observes.",
-    "trigger": { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+N" },
+    "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+N" }],
     "actions": [
       { "$action_type": "power_plan", "plan": "power_saver" },
       { "$action_type": "wait", "mode": "timer", "seconds": 3600 }
@@ -321,7 +321,7 @@ mode to begin and then for it to end:
   {
     "id": "rule_night_shift_watcher",
     "name": "Announce the end of the night shift",
-    "trigger": { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+W" },
+    "triggers": [{ "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+W" }],
     "actions": [
       {
         "$action_type": "wait",
@@ -364,10 +364,10 @@ polling.
   {
     "id": "rule_mute_on_sleep",
     "name": "Mute playback before sleep",
-    "trigger": {
-      "$trigger_type": "system",
-      "event_type": "system_sleep"
-    },
+    "triggers": [{
+        "$trigger_type": "system",
+        "event_type": "system_sleep"
+      }],
     "actions": [
       {
         "$action_type": "audio_control",
@@ -379,10 +379,10 @@ polling.
   {
     "id": "rule_unmute_on_resume",
     "name": "Unmute playback after resume",
-    "trigger": {
-      "$trigger_type": "system",
-      "event_type": "system_resume"
-    },
+    "triggers": [{
+        "$trigger_type": "system",
+        "event_type": "system_resume"
+      }],
     "actions": [
       {
         "$action_type": "audio_control",
@@ -403,10 +403,10 @@ the process does not appear within 60 seconds; use `"continue"` to run the follo
 {
   "id": "rule_launch_game_priority",
   "name": "Launch the game with high priority",
-  "trigger": {
-    "$trigger_type": "hotkey",
-    "key_combination": "CTRL+ALT+G"
-  },
+  "triggers": [{
+      "$trigger_type": "hotkey",
+      "key_combination": "CTRL+ALT+G"
+    }],
   "actions": [
     {
       "$action_type": "start_process",

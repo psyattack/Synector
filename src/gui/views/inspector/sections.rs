@@ -58,7 +58,7 @@ pub(crate) fn render_rule_editor(ui: &mut Ui, state: &mut GuiState, rule: &mut R
 
             // 1. Basic Info & Icon Avatar
             let loc = state.loc();
-            let is_manual = rule.trigger.as_ref().is_none_or(|t| matches!(t, Trigger::Manual));
+            let is_manual = rule.triggers.is_empty();
 
             widgets::section_heading(ui, loc.inspector_eyebrow_rule_details);
 
