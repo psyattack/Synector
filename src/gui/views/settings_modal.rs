@@ -116,6 +116,10 @@ const SETTINGS_SECTIONS: [SettingsSection; 3] = [
     SettingsSection::Updates,
 ];
 
+/// Vertical gap between the blocks, and therefore also between the search field and the first
+/// block: the field hands this spacing to the layout, so the page keeps one rhythm.
+const BLOCK_GAP: f32 = 16.0;
+
 impl SettingsSection {
     /// Name of the block. The cards themselves stay untitled; the name is the block's identity and
     /// a search alias, so a query that names the block keeps all of its rows.
@@ -259,13 +263,14 @@ pub(crate) fn render_settings_body(ui: &mut Ui, state: &mut GuiState) {
     let mut changes = SettingsChanges::default();
 
     // The field spans the page and sits above the scroll area, so it stays reachable while a
-    // long page is scrolled.
+    // long page is scrolled. It leaves the block gap behind it instead of its own spacing, so the
+    // first block starts exactly as far below the field as the blocks are from each other.
+    ui.spacing_mut().item_spacing.y = BLOCK_GAP;
     widgets::catalog_search_box(
         ui,
         &mut state.settings_search_query,
         loc.settings_search_placeholder,
     );
-    ui.add_space(14.0);
 
     let filter = SettingsFilter::new(&state.settings_search_query);
     let mut ctx = RowContext {
@@ -284,7 +289,7 @@ pub(crate) fn render_settings_body(ui: &mut Ui, state: &mut GuiState) {
         // like on the other views.
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 16.0;
+            ui.spacing_mut().item_spacing.y = BLOCK_GAP;
             let mut any_shown = false;
             for section in SETTINGS_SECTIONS {
                 render_section(ui, section, &mut ctx, &filter, &mut any_shown);
@@ -1492,5 +1497,75 @@ mod tests {
             "the settings view must not stop the daemon: masking applies on the next start and \
              {shutdown_request} also closes the GUI, dropping unsaved drafts"
         );
+    }
+
+    /// SPACING: the gap from the search field to the first block is the gap the blocks keep
+    /// between each other, so the field does not float above the page.
+    #[test]
+    fn test_search_field_keeps_the_block_gap() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply_theme(
+            &ctx,
+            crate::config::AppTheme::Dark,
+            crate::config::UiSkin::Modern,
+            None,
+        );
+        let t = Tokens::get(&ctx);
+        let mut state = settings_state();
+        let size = vec2(1000.0, 3000.0);
+
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| render_settings_body(ui, &mut state));
+            },
+        );
+        output.textures_delta.clear();
+
+        let mut rects = Vec::new();
+        for clipped in &output.shapes {
+            collect_rect_shapes(&clipped.shape, &mut rects);
+        }
+
+        // The blocks are the page-wide sunken cards; the field is the page-wide outlined rect
+        // above them (it is background-free, so the card fill does not match it).
+        let mut cards: Vec<Rect> = rects
+            .iter()
+            .filter(|(rect, fill, _)| *fill == t.sunken && rect.width() > size.x * 0.9)
+            .map(|(rect, _, _)| *rect)
+            .collect();
+        cards.sort_by(|a, b| a.top().partial_cmp(&b.top()).unwrap());
+        let field = rects
+            .iter()
+            .find(|(rect, fill, stroke)| {
+                *fill == Color32::TRANSPARENT && stroke.width > 0.0 && rect.width() > size.x * 0.9
+            })
+            .map(|(rect, _, _)| *rect)
+            .expect("the search field paints its page-wide outline");
+
+        assert!(cards.len() >= 2, "the page paints its blocks: {cards:?}");
+        let to_first = cards[0].top() - field.bottom();
+        let between = cards[1].top() - cards[0].bottom();
+        assert!(
+            (to_first - between).abs() < 0.5,
+            "the field is {to_first} px above the first block, but the blocks are {between} px \
+             apart"
+        );
+    }
+
+    fn collect_rect_shapes(shape: &egui::Shape, out: &mut Vec<(Rect, Color32, Stroke)>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push((rect.rect, rect.fill, rect.stroke)),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_rect_shapes(shape, out);
+                }
+            }
+            _ => {}
+        }
     }
 }
