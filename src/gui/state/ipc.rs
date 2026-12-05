@@ -984,6 +984,10 @@ mod tests {
             id: "rule_direct".into(),
             name: "Direct".into(),
             is_enabled: false,
+            actions: vec![crate::models::Action::Notification {
+                title: "Direct".into(),
+                message: "tick".into(),
+            }],
             ..Rule::default()
         };
 

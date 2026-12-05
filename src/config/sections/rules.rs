@@ -150,6 +150,10 @@ mod tests {
         Rule {
             id: id.to_string(),
             name: name.to_string(),
+            actions: vec![crate::models::Action::Notification {
+                title: name.to_string(),
+                message: String::new(),
+            }],
             ..Default::default()
         }
     }
@@ -187,7 +191,7 @@ mod tests {
         let raw = r#"{
             "version": 1,
             "rules": [
-                {"id": "rule_good", "name": "Good"},
+                {"id": "rule_good", "name": "Good", "actions": [{"$action_type": "notification", "title": "Good", "message": "tick"}]},
                 {"id": "rule_typo", "name": "Typo", "max_execution": 5}
             ]
         }"#;
@@ -200,6 +204,7 @@ mod tests {
 
     /// U12-002 residual: a hand-edited rule with a custom quota window the CLI/GUI reject is
     /// skipped on its own, like an unknown key, instead of loading and being silently clamped.
+    /// A hand-written empty action pipeline is dropped the same way.
     #[test]
     fn rules_file_skips_rules_with_invalid_values() {
         let dir = temp_dir("rules-invalid-values");
@@ -207,13 +212,15 @@ mod tests {
         let raw = r#"{
             "version": 1,
             "rules": [
-                {"id": "rule_good", "name": "Good"},
+                {"id": "rule_good", "name": "Good", "actions": [{"$action_type": "notification", "title": "Good", "message": "tick"}]},
                 {
                     "id": "rule_bad_window",
                     "name": "Bad Window",
                     "max_executions": 5,
-                    "quota_period": {"custom": {"value": 100001, "unit": "hours"}}
-                }
+                    "quota_period": {"custom": {"value": 100001, "unit": "hours"}},
+                    "actions": [{"$action_type": "notification", "title": "Bad Window", "message": "tick"}]
+                },
+                {"id": "rule_empty_pipeline", "name": "Empty Pipeline", "actions": []}
             ]
         }"#;
         fs::write(&path, raw).expect("write rules");

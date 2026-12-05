@@ -77,7 +77,6 @@ pub static STRINGS: Strings = Strings {
     rules_summary_trigger_once: "ONCE AT {}",
     rules_summary_trigger_startup: "ON APP STARTUP",
     rules_summary_trigger_shutdown: "ON APP SHUTDOWN",
-    rules_summary_no_actions: "NO ACTIONS",
     rules_default_new_name: "New Rule",
     rules_tip_drag_rule: "Drag to reorder rule",
     rules_sort_default: "Default",
@@ -330,7 +329,7 @@ pub static STRINGS: Strings = Strings {
     inspector_cond_file_path_label: "TARGET FILE OR FOLDER PATH",
     inspector_cond_file_state_label: "FILE SYSTEM STATE",
     inspector_eyebrow_actions_pipeline: "ACTION PIPELINE",
-    inspector_btn_save_rule: "SAVE RULE",
+    inspector_btn_save_rule: "SAVE",
     inspector_btn_cancel: "CANCEL",
     inspector_btn_reset: "RESET",
 

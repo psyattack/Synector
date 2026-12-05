@@ -315,6 +315,10 @@ mod tests {
         Rule {
             id: id.to_string(),
             name: name.to_string(),
+            actions: vec![crate::models::Action::Notification {
+                title: name.to_string(),
+                message: String::new(),
+            }],
             ..Default::default()
         }
     }

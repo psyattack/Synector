@@ -209,8 +209,10 @@ fn kind_paint(kind: Kind, t: &Tokens, hover: f32, compact: bool) -> KindPaint {
     }
 }
 
-/// The paint pass shared by both button helpers: fades disabled content, fills the
-/// frame, centres the galley and registers the label with egui.
+/// The paint pass shared by both button helpers: paints the frame, centres the galley and
+/// registers the label with egui. A disabled control is an inert ghost — the variant's fill is
+/// dropped for a hairline and the label takes the muted role — instead of fading the whole
+/// paint, which pushed alpha through both the fill and the text and left the label unreadable.
 fn paint_kind_button(
     ui: &Ui,
     t: &Tokens,
@@ -220,25 +222,29 @@ fn paint_kind_button(
     enabled: bool,
     paint: KindPaint,
 ) {
-    let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.4) };
+    let (fill, stroke, ink) = if enabled {
+        (paint.fill, paint.stroke, paint.ink)
+    } else {
+        (Color32::TRANSPARENT, t.hairline(), t.muted)
+    };
     ui.painter().rect(
         resp.rect,
         CornerRadius::same(t.metrics().control_radius),
-        fade(paint.fill),
-        Stroke::new(paint.stroke.width, fade(paint.stroke.color)),
+        fill,
+        stroke,
         egui::StrokeKind::Inside,
     );
-    if paint.gloss {
+    if enabled && paint.gloss {
         // A lit inner edge, inset by the corner radius so it never crosses the rounding.
         let inset = t.metrics().control_radius.min(6) as f32;
         let top = resp.rect.top() + 1.0;
         ui.painter().hline(
             resp.rect.x_range().shrink(inset),
             top,
-            Stroke::new(1.0, fade(t.surface_highlight())),
+            Stroke::new(1.0, t.surface_highlight()),
         );
     }
-    paint_centred(ui, resp.rect, galley, fade(paint.ink));
+    paint_centred(ui, resp.rect, galley, ink);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
 }
 

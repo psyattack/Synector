@@ -64,17 +64,13 @@ pub(super) fn render_track_pipeline(
     widgets::hud(ui, "➔", t.faint);
 
     // 4. Action Steps (No step numbering! The running step is highlighted only.)
-    if rule.actions.is_empty() {
-        widgets::hud(ui, loc.rules_summary_no_actions, t.muted);
-    } else {
-        for (a_idx, action) in rule.actions.iter().enumerate() {
-            if a_idx > 0 {
-                widgets::hud(ui, "➔", t.faint);
-            }
-
-            let is_current = exec_opt.is_some_and(|e| e.current_step == a_idx);
-            render_action_chip(ui, action, is_current, t.ink, loc, t);
+    for (a_idx, action) in rule.actions.iter().enumerate() {
+        if a_idx > 0 {
+            widgets::hud(ui, "➔", t.faint);
         }
+
+        let is_current = exec_opt.is_some_and(|e| e.current_step == a_idx);
+        render_action_chip(ui, action, is_current, t.ink, loc, t);
     }
 
     // 5. Companion/owned resources are marked inline on the action chip, so no extra badge.

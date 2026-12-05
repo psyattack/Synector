@@ -746,6 +746,10 @@ mod tests {
             id: "share_dialog_format_rule".into(),
             name: "Share dialog format".into(),
             trigger: Some(crate::models::Trigger::Manual),
+            actions: vec![crate::models::Action::Notification {
+                title: "Share dialog format".into(),
+                message: "tick".into(),
+            }],
             ..Default::default()
         };
         let (payload, _) = crate::sharing::build_payload(vec![rule], &[], &[]);

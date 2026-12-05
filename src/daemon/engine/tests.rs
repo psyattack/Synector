@@ -1807,11 +1807,19 @@ async fn test_sync_rules_replaces_set_preserves_counters_and_reloads_once() {
         Rule {
             id: "keep".into(),
             name: "Keep renamed".into(),
+            actions: vec![Action::Notification {
+                title: "Keep renamed".into(),
+                message: "tick".into(),
+            }],
             ..Default::default()
         },
         Rule {
             id: "new".into(),
             name: "New".into(),
+            actions: vec![Action::Notification {
+                title: "New".into(),
+                message: "tick".into(),
+            }],
             // Sync files define rules, not execution history: these must be dropped.
             execution_count: 9,
             last_executed_at: Some("2026-02-02 00:00:00".into()),
@@ -1842,6 +1850,10 @@ async fn test_import_rules_starts_new_rules_with_a_clean_runtime() {
         id: "imported".into(),
         name: "Imported".into(),
         trigger: Some(Trigger::Manual),
+        actions: vec![Action::Notification {
+            title: "Imported".into(),
+            message: "tick".into(),
+        }],
         // Counters in a rule file are not execution history.
         execution_count: 7,
         last_executed_at: Some("2026-03-03 00:00:00".into()),
@@ -2053,6 +2065,10 @@ async fn test_save_rule_resets_counters_only_when_quota_is_redefined() {
         execution_count: 4,
         last_executed_at: Some("2026-11-19 10:00:00".into()),
         quota_window_start: Some("2026-11-19 09:00:00".into()),
+        actions: vec![Action::Notification {
+            title: "Quota edit".into(),
+            message: "tick".into(),
+        }],
         ..Default::default()
     });
     let mut engine = DaemonEngine::new(config);
@@ -3188,12 +3204,20 @@ async fn test_sync_rules_rejects_invalid_set_and_keeps_the_stored_set() {
             id: "duplicate".into(),
             name: "First".into(),
             trigger: Some(Trigger::Manual),
+            actions: vec![Action::Notification {
+                title: "First".into(),
+                message: "tick".into(),
+            }],
             ..Default::default()
         },
         Rule {
             id: "duplicate".into(),
             name: "Second".into(),
             trigger: Some(Trigger::Manual),
+            actions: vec![Action::Notification {
+                title: "Second".into(),
+                message: "tick".into(),
+            }],
             ..Default::default()
         },
     ];

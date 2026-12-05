@@ -342,20 +342,23 @@ Invoke-RestMethod http://127.0.0.1:48123/api/v1/trigger/backup
 - `lifetime: "until_trigger_process_exit"` needs a process trigger firing on `started`;
 - tag colours must be six ASCII hex digits, written as `#RRGGBB` (the leading `#` is optional in a
   rule file);
+- at least one action is required: an empty `actions` array is rejected because every runtime path
+  skips a rule with nothing to run;
 - an infinite macro requires a global-hotkey trigger.
 
 Non-blocking warnings cover rules that are valid but likely not what the author intended: no trigger,
-an empty action pipeline, `max_executions: 0`, a `quota_period` without `max_executions`, missing
-macro presets or overlays, an empty `start_process` path, a `rule_control` step with an empty target,
-a missing target or a call to the rule itself, and a wait or check that observes an empty or unknown
-rule.
+`max_executions: 0`, a `quota_period` without `max_executions`, missing macro presets or overlays,
+an empty `start_process` path, a `rule_control` step with an empty target, a missing target or a call
+to the rule itself, and a wait or check that observes an empty or unknown rule.
 
 The Rule Builder runs the same validator before it saves: the errors are listed in the inspector and
-the editor stays open, so an invalid draft is never sent. The daemon also runs it before it applies
-a change: a rule draft saved from the Rule Builder (`SaveRule`) and a `SyncRules` replace are
-rejected with the validation message, and a rejected write leaves the stored rules untouched.
-`--rules-sync` also validates the whole desired set before sending it, so a bad rule or a duplicate
-id fails without changing the configuration.
+the editor stays open, so an invalid draft is never sent. It also keeps the Save button disabled
+while the draft has no action, so an empty pipeline is refused before the click instead of being
+reported after it. The daemon also runs the validator before it applies a change: a rule draft saved
+from the Rule Builder (`SaveRule`) and a `SyncRules` replace are rejected with the validation
+message, and a rejected write leaves the stored rules untouched. `--rules-sync` also validates the
+whole desired set before sending it, so a bad rule or a duplicate id fails without changing the
+configuration.
 
 ## Discovering the schema
 

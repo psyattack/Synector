@@ -75,7 +75,6 @@ pub struct Strings {
     pub rules_summary_trigger_once: &'static str,
     pub rules_summary_trigger_startup: &'static str,
     pub rules_summary_trigger_shutdown: &'static str,
-    pub rules_summary_no_actions: &'static str,
     pub rules_default_new_name: &'static str,
     pub rules_tip_drag_rule: &'static str,
     pub rules_sort_default: &'static str,

@@ -413,6 +413,10 @@ mod tests {
             id: "rule_catalog_constructor_test".to_string(),
             name: "Catalog constructor test".to_string(),
             trigger,
+            actions: vec![crate::models::Action::Notification {
+                title: "Catalog constructor test".to_string(),
+                message: String::new(),
+            }],
             ..crate::models::Rule::default()
         }
     }

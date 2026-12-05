@@ -77,7 +77,6 @@ pub static STRINGS: Strings = Strings {
     rules_summary_trigger_once: "ОДНОКРАТНО В {}",
     rules_summary_trigger_startup: "ПРИ ЗАПУСКЕ ПРИЛОЖЕНИЯ",
     rules_summary_trigger_shutdown: "ПРИ ЗАКРЫТИИ ПРИЛОЖЕНИЯ",
-    rules_summary_no_actions: "НЕТ ДЕЙСТВИЙ",
     rules_default_new_name: "Новое правило",
     rules_tip_drag_rule: "Перетащите для изменения порядка правила",
     rules_sort_default: "По умолчанию",
@@ -330,7 +329,7 @@ pub static STRINGS: Strings = Strings {
     inspector_cond_file_path_label: "ПУТЬ К ФАЙЛУ ИЛИ ПАПКЕ",
     inspector_cond_file_state_label: "СОСТОЯНИЕ ФАЙЛА",
     inspector_eyebrow_actions_pipeline: "ЦЕПОЧКА ДЕЙСТВИЙ",
-    inspector_btn_save_rule: "СОХРАНИТЬ ПРАВИЛО",
+    inspector_btn_save_rule: "СОХРАНИТЬ",
     inspector_btn_cancel: "ОТМЕНА",
     inspector_btn_reset: "СБРОС",
 

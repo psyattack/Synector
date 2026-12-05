@@ -428,35 +428,46 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                                 ui.add_space(2.0);
                             }
                             ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 8.0;
-
-                                if widgets::button_with_height(ui, loc.inspector_btn_save_rule, Kind::Primary, 120.0, footer_control_h).clicked() {
-                                    // Same contract as `--rules-apply`: validate the draft with the
-                                    // shared model validator and keep the editor open on errors.
-                                    let mut candidate = rule.clone();
-                                    if candidate.name.trim().is_empty() {
-                                        candidate.name = loc.rules_default_new_name.to_string();
-                                    }
-                                    let errors = crate::validation::validate_rules(std::slice::from_ref(&candidate));
-                                    if errors.is_empty() {
-                                        store_save_errors(ui.ctx(), &rule.id, Vec::new());
-                                        state.save_rule(candidate);
-                                    } else {
-                                        store_save_errors(ui.ctx(), &rule.id, errors);
-                                    }
-                                }
-
-                                if widgets::button_with_height(ui, loc.inspector_btn_reset, Kind::Secondary, 0.0, footer_control_h).clicked() {
-                                    state.reset_builder_state();
-                                }
-
-                                if widgets::button_with_height(ui, loc.inspector_btn_cancel, Kind::Secondary, 0.0, footer_control_h).clicked() {
-                                    state.close_editor();
+                                // The footer mirrors the old grouping: the guide glyph leads at
+                                // the left edge and the action cluster trails, so the primary
+                                // action sits at the trailing edge (Cancel, Reset, Save).
+                                if widgets::glyph_button(ui, Glyph::Question, loc.footer_guide_tip).clicked() {
+                                    state.show_guide_modal = true;
                                 }
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if widgets::glyph_button(ui, Glyph::Question, loc.footer_guide_tip).clicked() {
-                                        state.show_guide_modal = true;
+                                    ui.spacing_mut().item_spacing.x = 8.0;
+
+                                    // A rule with no action can never run: the primary action stays
+                                    // disabled until the pipeline holds at least one step.
+                                    ui.add_enabled_ui(!rule.actions.is_empty(), |ui| {
+                                        // `disable()` fades everything painted in the scope; the button
+                                        // paints its own ghost state, so keep its label readable instead
+                                        // of dimming it twice.
+                                        ui.set_opacity(1.0);
+                                        if widgets::button_with_height(ui, loc.inspector_btn_save_rule, Kind::Primary, 0.0, footer_control_h).clicked() {
+                                            // Same contract as `--rules-apply`: validate the draft with the
+                                            // shared model validator and keep the editor open on errors.
+                                            let mut candidate = rule.clone();
+                                            if candidate.name.trim().is_empty() {
+                                                candidate.name = loc.rules_default_new_name.to_string();
+                                            }
+                                            let errors = crate::validation::validate_rules(std::slice::from_ref(&candidate));
+                                            if errors.is_empty() {
+                                                store_save_errors(ui.ctx(), &rule.id, Vec::new());
+                                                state.save_rule(candidate);
+                                            } else {
+                                                store_save_errors(ui.ctx(), &rule.id, errors);
+                                            }
+                                        }
+                                    });
+
+                                    if widgets::button_with_height(ui, loc.inspector_btn_reset, Kind::Secondary, 0.0, footer_control_h).clicked() {
+                                        state.reset_builder_state();
+                                    }
+
+                                    if widgets::button_with_height(ui, loc.inspector_btn_cancel, Kind::Secondary, 0.0, footer_control_h).clicked() {
+                                        state.close_editor();
                                     }
                                 });
                             });
@@ -926,6 +937,96 @@ mod tests {
         assert!(
             ctx.data(|data| data.get_temp::<(bool, String, std::time::Instant)>(result_id).is_none()),
             "the editor must not store a PASS/FAIL badge payload"
+        );
+    }
+
+    /// The footer mirrors the studio grouping: the guide leads at the left edge and the action
+    /// cluster trails, so Cancel, Reset and the primary Save read left to right.
+    #[test]
+    fn footer_mirrors_the_action_cluster() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        let mut state = preset_drawer_state(Action::Notification {
+            title: "Tick".into(),
+            message: "Body".into(),
+        });
+        let (frame, panel) = settled_drawer_frame(&ctx, &mut state);
+        let footer_top = panel.bottom() - 120.0;
+        let x_of = |label: &str| -> f32 {
+            frame
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text)
+                        if text.galley.text() == label && text.pos.y >= footer_top =>
+                    {
+                        Some(text.pos.x)
+                    }
+                    _ => None,
+                })
+                .next()
+                .unwrap_or_else(|| panic!("{label} is painted in the footer"))
+        };
+        let cancel = x_of("CANCEL");
+        let reset = x_of("RESET");
+        let save = x_of("SAVE");
+        let guide = x_of(egui_phosphor::regular::QUESTION_MARK);
+        assert!(cancel < reset, "Cancel must lead Reset: {cancel} vs {reset}");
+        assert!(reset < save, "Reset must lead Save: {reset} vs {save}");
+        assert!(
+            guide < cancel,
+            "the guide leads the action cluster: {guide} vs {cancel}"
+        );
+    }
+
+    /// A rule with no action can never run, so the editor's primary action stays disabled until
+    /// the pipeline holds one. A disabled control paints as an inert ghost: a hairline frame and
+    /// the muted label role, which stays readable instead of fading into the surface.
+    #[test]
+    fn save_stays_disabled_until_the_pipeline_has_an_action() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        let t = Tokens::get(&ctx);
+        let mut state = preset_drawer_state(Action::Notification {
+            title: "Tick".into(),
+            message: "Body".into(),
+        });
+
+        // The footer is the lowest "SAVE" label in the drawer; other surfaces never paint one.
+        let save_ink = |output: &egui::FullOutput| -> egui::Color32 {
+            output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) if text.galley.text() == "SAVE" => {
+                        text.override_text_color.map(|ink| (text.pos.y, ink))
+                    }
+                    _ => None,
+                })
+                .max_by(|left, right| left.0.total_cmp(&right.0))
+                .map(|(_, ink)| ink)
+                .expect("the save button paints its label")
+        };
+
+        let (enabled, _) = settled_drawer_frame(&ctx, &mut state);
+        let enabled_ink = save_ink(&enabled);
+
+        state
+            .editing_rule
+            .as_mut()
+            .expect("the editor is open")
+            .actions
+            .clear();
+        let (disabled, _) = settled_drawer_frame(&ctx, &mut state);
+        let disabled_ink = save_ink(&disabled);
+
+        assert_ne!(
+            disabled_ink, enabled_ink,
+            "an empty pipeline must paint the save action disabled"
+        );
+        assert_eq!(
+            disabled_ink, t.muted,
+            "the disabled label must use the readable muted role, not a faded kind ink"
         );
     }
 

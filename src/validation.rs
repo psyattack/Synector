@@ -54,6 +54,15 @@ pub(crate) fn validate_rules(rules: &[Rule]) -> Vec<String> {
                 ));
             }
         }
+        // An empty pipeline is not a draft: every runtime path skips it, so storing it would
+        // only hide that the rule can never run. The Rule Builder disables its Save button
+        // before this check can fire; the CLI, imports and the daemon's IPC path report it.
+        if rule.actions.is_empty() {
+            errors.push(format!(
+                "rule #{number} ({}): the action pipeline needs at least one action",
+                display_id(rule)
+            ));
+        }
         if let Some(message) = rule.tag_color_error() {
             errors.push(format!(
                 "rule #{number} ({}): {message}",
@@ -162,11 +171,6 @@ pub(crate) fn rule_warnings(rules: &[Rule], cfg: &AppConfig) -> Vec<String> {
         if rule.trigger.is_none() {
             warnings.push(format!(
                 "rule #{number} ({id}): no trigger, it runs only on demand (--run-rule, the GUI, or a rule_control call)"
-            ));
-        }
-        if rule.actions.is_empty() {
-            warnings.push(format!(
-                "rule #{number} ({id}): the action pipeline is empty"
             ));
         }
         if rule.max_executions == Some(0) {
@@ -352,6 +356,19 @@ mod tests {
     }
 
     #[test]
+    fn test_validate_rejects_an_empty_action_pipeline() {
+        let mut rule = rule_with_notification("empty_pipeline");
+        rule.actions.clear();
+        let errors = validate_rules(&[rule]);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("needs at least one action")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
     fn test_validate_trigger_requirements() {
         let mut rule = rule_with_notification("process_rule");
         rule.trigger = Some(Trigger::Process {
@@ -437,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn test_warnings_for_missing_preset_and_empty_pipeline() {
+    fn test_warnings_for_missing_preset_and_until_condition() {
         let cfg = AppConfig::default();
         let mut rule = rule_with_notification("preset_rule");
         rule.actions.push(Action::Macro {

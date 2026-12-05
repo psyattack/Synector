@@ -33,5 +33,8 @@ mod tests {
         ] {
             assert!(text.contains(needle), "schema missing {needle}");
         }
+        // A present `actions` array is never empty, and the schema states it so an agent
+        // authoring rules sees the limit before `--rules-apply` rejects the rule.
+        assert_eq!(json["properties"]["actions"]["minItems"], 1);
     }
 }
