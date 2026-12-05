@@ -85,6 +85,8 @@ pub struct ModalHeader<'a> {
     pub glyph: Option<&'a str>,
     /// Glyph size in points: 16 for the standard dialogs, 18 for the studio and guide headers.
     pub glyph_size: f32,
+    /// Tooltip of the header close glyph. An empty tip hides the glyph: the confirmation dialogs
+    /// dismiss only through their own actions.
     pub close_tip: &'a str,
     pub left_pad: f32,
     pub glyph_pad: f32,
@@ -127,7 +129,9 @@ pub fn render_modal_header(
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(header.right_pad);
-            if widgets::glyph_button_quiet(ui, Glyph::Close, header.close_tip).clicked() {
+            if !header.close_tip.is_empty()
+                && widgets::glyph_button_quiet(ui, Glyph::Close, header.close_tip).clicked()
+            {
                 *close_requested = true;
             }
             trailing(ui);

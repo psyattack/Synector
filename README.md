@@ -66,7 +66,7 @@ exposes an event source — process lifecycle, macro recording, webhooks, power 
 * **Process and overlay lifetimes** — keep a helper tool, HUD or recorder until the triggering app exits, close it with the rule run, or leave it detached; the daemon owns the exact PID and overlay show, so cleanup never hits an unrelated process.
 * **Overlay Studio (HUD)** — WYSIWYG GPU-accelerated overlays: crosshairs, telemetry badges, graphs, timers, media widgets, interactive controls, multi-monitor placement and anti-capture protection.
 * **Macro Studio** — keyboard and mouse recording, scan-code playback that games accept, humanized motion, camera turns, Run/Stop/Toggle operations and reusable presets.
-* **Scripting and CLI automation** — embedded Lua with the `syn` API, PowerShell and Batch actions; JSON rule authoring via `--rules-apply`/`--rules-sync` with schema, template and reference discovery ([CLI reference](docs/RULE_AUTHORING.md)); `SYN1:` share codes, desktop shortcuts and `--run-rule`.
+* **Scripting and CLI automation** — embedded Lua with the `syn` API, PowerShell and Batch actions; JSON rule authoring via `--rules-apply`/`--rules-sync` with schema, template and reference discovery ([CLI reference](docs/RULE_AUTHORING.md)); `SYN1:` share codes, a **Share** dialog that exports hand-picked rules or library entries to a file or the clipboard (code, package JSON or raw rules JSON) and imports any of them, desktop shortcuts and `--run-rule`.
 * **System and device control** — working-set trimming, CPU priority and affinity, firewall toggles, window actions, master/per-app volume, channel balance, audio format and default playback/recording device switching.
 * **Observability** — an analytics dialog with rule-counter, session, load and success-rate KPIs, a live CPU/RAM chart with the daemon's own usage, executions by source, 24-hour activity, top rules, rules that need attention and the in-app log stream, plus daily rotating log files.
 * **Global search** — one header field searches rules, settings, the activity log, overlay and macro presets and the rule-builder catalogs; results are grouped and open the matching surface with the query already in place.
@@ -194,13 +194,16 @@ cmd /c "Synector.exe --rules-validate rule.json"
 cmd /c "Synector.exe --rules-apply rule.json"
 cmd /c "Synector.exe --rules-sync rule.json --dry-run --json"
 cmd /c "Synector.exe --rules-share my_rule"
+cmd /c "Synector.exe --share-export rules.syn.json"
+cmd /c "Synector.exe --library-export library.syn.json --presets hud,macro"
+cmd /c "Synector.exe --rules-import-share rules.syn.json --enable-imported"
 ```
 
 `Synector.exe` is a Windows GUI-subsystem executable, so PowerShell neither waits for it nor captures
 its output; `cmd /c` does both (see [console notes](docs/RULE_AUTHORING.md#console-notes)).
 
 See [docs/RULE_AUTHORING.md](docs/RULE_AUTHORING.md) for the full command reference, quota semantics,
-JSON report shapes and `SYN1:` share-code behavior, and [docs/EXAMPLES.md](docs/EXAMPLES.md) for
+JSON report shapes, share codes and exchange-file formats, and [docs/EXAMPLES.md](docs/EXAMPLES.md) for
 complete recipes you can validate and apply.
 
 ## Documentation

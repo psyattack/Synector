@@ -120,6 +120,8 @@ pub enum ShareError {
     EmptyPayload,
     /// JSON shape is not a share payload.
     InvalidPayload,
+    /// The text is neither a share code nor any supported JSON file.
+    UnrecognizedFormat,
     /// The code was produced by a newer, unsupported Synector format.
     UnsupportedVersion(u32),
 }
@@ -147,6 +149,7 @@ pub fn error_text(error: &ShareError) -> &'static str {
         ShareError::TooManyLibraryItems => "share code contains too many library items",
         ShareError::EmptyPayload => "share code contains no automations",
         ShareError::InvalidPayload => "share code does not contain valid automation data",
+        ShareError::UnrecognizedFormat => "unrecognized share file format",
         ShareError::UnsupportedVersion(_) => "share code was created by a newer Synector version",
     }
 }

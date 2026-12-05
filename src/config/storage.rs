@@ -407,6 +407,37 @@ impl<T: Serialize> SectionSpec<T> {
     }
 }
 
+/// Writes user-facing text through a sibling temp file and a rename, the same way the config
+/// sections do, so a crash or a full disk never leaves the previous file truncated. Exports from
+/// the CLI and the GUI share this one writer.
+pub(crate) fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    let mut tmp_name = path.as_os_str().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = PathBuf::from(tmp_name);
+    {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+    }
+    // Antivirus and indexers can hold a fresh file open for a moment on Windows; a short retry
+    // keeps a transient share violation from losing the write.
+    let mut last_error = None;
+    for attempt in 0..3 {
+        match fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(err) => last_error = Some(err),
+        }
+        if attempt < 2 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    let _ = fs::remove_file(&tmp);
+    Err(last_error.unwrap_or_else(|| std::io::Error::other("atomic rename failed")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

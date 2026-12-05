@@ -82,7 +82,7 @@ cargo run -- --status        # print daemon status over IPC and exit
 | IPC framing shared by client and server | `src/ipc/framing.rs` |
 | Overlay wire encoding | `src/ipc/overlay_wire.rs` |
 | Configuration persistence | `src/config/` (facade `src/config.rs`) |
-| Share codes | `src/sharing/` (facade `src/sharing.rs`; stages `format`, `payload`, `encode`, `decode`, `import`, `assets`) |
+| Share codes | `src/sharing/` (facade `src/sharing.rs`; stages `format`, `payload`, `encode`, `decode`, `import`, `assets`, `files` — the last one is the exchange-file layer shared by the CLI and the GUI) |
 | Clipboard access | `src/clipboard.rs` (`copy_text_to_clipboard`, `read_text`) |
 | Desktop shortcut generation | `src/shortcut.rs` (`.lnk` for direct rule launch; a same-named foreign shortcut is never overwritten) |
 | Autostart registration | `src/autorun.rs` |

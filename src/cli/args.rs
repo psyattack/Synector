@@ -13,7 +13,9 @@ pub const USAGE: &str = r#"Synector - rule authoring from the command line
   --rules-list [--json]       List configured rules and their triggers
   --rules-export [<file>]     Print all rules as JSON, optionally to a file
   --rules-share [<id>]        Print a compact SYN1: share code for one rule or all rules
-  --rules-import-share <code|file|->  Import automation(s) from a SYN1: share code
+  --share-export [<file>]     Export all rules and their presets as a share package
+  --library-export [<file>]   Export the library (all presets, or --presets ids) as a package
+  --rules-import-share <code|file|->  Import automations from a share code or exchange file
   --rules-delete <id>         Delete one rule by id
   --rules-sync <file|->       Make the configured rules match the file exactly (upsert and delete missing)
   --rules-enable <id>         Enable one rule
@@ -24,9 +26,12 @@ pub const USAGE: &str = r#"Synector - rule authoring from the command line
   --rules-reference           Print a human-readable reference of every trigger, action and condition
   --rules-template <t[:a]>    Print a ready-to-edit rule skeleton for a trigger and action
   --json                      Machine-readable output for validate/apply/sync/list/export/
-                              share/import-share/delete/enable/disable/reset
+                              share/share-export/library-export/import-share/delete/enable/
+                              disable/reset
   --dry-run                   With --rules-apply or --rules-sync: report changes without writing
   --enable-imported           With --rules-import-share: enable the imported rules (default: disabled)
+  --presets <id,id,...>       With --library-export: export only these overlay/macro preset ids
+  --code                      With --share-export or --library-export: write a SYN1: code
   --help                      Print this help
 
 A rule file is one rule object, an array of rules, or {"rules": [...]}. Every rule
@@ -35,17 +40,28 @@ over IPC; without a daemon the same upsert is written to rules.json and takes ef
 on the next daemon start. Runtime counters (execution_count, last_executed_at) live in
 runtime.json and are preserved when an existing rule is updated.
 
-Share codes are compact SYN1: strings that also carry the macro presets and overlays
-the rules reference. Imported automations are disabled by default; pass
---enable-imported to activate them immediately. Codes are imported from the argument
-itself, from a file, or from stdin with "-".
+--share-export and --library-export write a share package as pretty JSON, or as a
+SYN1: code with --code. A code is the compact form that also carries the macro presets
+and overlays the rules reference. --rules-import-share accepts a code, a package JSON
+or a raw rules JSON file and detects the format from the content; imported automations
+are disabled by default, and --enable-imported activates them immediately. Input comes
+from the argument itself, from a file, or from stdin with "-".
 
 Use --rules-schema for machine-readable discovery (AI agents, IDE, validators) and
 --rules-reference for a compact human-readable catalogue.
 "#;
 
 /// Flags that modify a command instead of selecting one.
-const MODIFIER_FLAGS: &[&str] = &[flags::JSON, flags::DRY_RUN, flags::ENABLE_IMPORTED];
+const MODIFIER_FLAGS: &[&str] = &[
+    flags::JSON,
+    flags::DRY_RUN,
+    flags::ENABLE_IMPORTED,
+    flags::CODE,
+];
+
+/// Modifier flags that take a value.
+#[cfg(test)]
+const VALUE_MODIFIER_FLAGS: &[&str] = &[flags::PRESETS];
 
 /// One rule-authoring command. The command is resolved before anything runs, so the priority that
 /// used to be implicit in the ordered `if` chain is gone: two command flags in one invocation are
@@ -67,6 +83,8 @@ pub(super) enum Command {
     List,
     Export,
     Share,
+    ShareExport,
+    LibraryExport,
     ImportShare,
 }
 
@@ -99,6 +117,8 @@ impl Command {
             flags::RULES_LIST => Self::List,
             flags::RULES_EXPORT => Self::Export,
             flags::RULES_SHARE => Self::Share,
+            flags::SHARE_EXPORT => Self::ShareExport,
+            flags::LIBRARY_EXPORT => Self::LibraryExport,
             flags::RULES_IMPORT_SHARE => Self::ImportShare,
             _ => return None,
         })
@@ -109,7 +129,9 @@ impl Command {
             Self::Help | Self::Example | Self::Schema | Self::Reference | Self::List => {
                 CommandArgument::None
             }
-            Self::Template | Self::Export | Self::Share => CommandArgument::Optional,
+            Self::Template | Self::Export | Self::Share | Self::ShareExport | Self::LibraryExport => {
+                CommandArgument::Optional
+            }
             Self::Validate
             | Self::Apply
             | Self::Sync
@@ -127,7 +149,7 @@ impl Command {
             Self::Template => "a trigger[:action] spec",
             Self::Validate | Self::Apply | Self::Sync => "a file path or -",
             Self::Delete | Self::Enable | Self::Disable | Self::Reset => "a rule id",
-            Self::Export => "an output file path",
+            Self::Export | Self::ShareExport | Self::LibraryExport => "an output file path",
             Self::Share => "a rule id or name",
             Self::ImportShare => "a share code, file path or -",
             Self::Help | Self::Example | Self::Schema | Self::Reference | Self::List => {
@@ -141,11 +163,13 @@ pub(super) fn is_known_flag(arg: &str) -> bool {
     Command::from_flag(arg).is_some() || MODIFIER_FLAGS.contains(&arg)
 }
 
-/// A validated invocation: exactly one command and its optional value.
+/// A validated invocation: exactly one command, its optional value and any value modifier.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Invocation {
     pub(super) command: Command,
     pub(super) value: Option<String>,
+    /// The `--presets` list, when the invocation carries one.
+    pub(super) presets: Option<String>,
 }
 
 /// True when argv contains a `--rules*` spelling that matches no command while no known flag is
@@ -218,17 +242,64 @@ pub(super) fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
 
     // Everything else must be a modifier. A typo like `--dry-runn` used to be ignored, so the
     // command ran for real; rejecting it is the point of [U13-001].
+    let mut presets = None;
+    let mut presets_value_position = None;
     for (position, argument) in args.iter().enumerate() {
-        if position == flag_position || Some(position) == value_position {
+        if position == flag_position
+            || Some(position) == value_position
+            || Some(position) == presets_value_position
+        {
             continue;
         }
         if MODIFIER_FLAGS.contains(&argument.as_str()) {
             continue;
         }
+        if argument == flags::PRESETS {
+            if presets.is_some() {
+                return Err(format!("{} is given more than once", flags::PRESETS));
+            }
+            let Some(list) = args.get(position + 1) else {
+                return Err(format!(
+                    "{} requires a comma-separated list of preset ids",
+                    flags::PRESETS
+                ));
+            };
+            if list.starts_with('-') || list.trim().is_empty() {
+                return Err(format!(
+                    "{} requires a comma-separated list of preset ids",
+                    flags::PRESETS
+                ));
+            }
+            presets = Some(list.clone());
+            presets_value_position = Some(position + 1);
+            continue;
+        }
         return Err(format!("unexpected argument \"{argument}\""));
     }
 
-    Ok(Invocation { command, value })
+    if presets.is_some() && command != Command::LibraryExport {
+        return Err(format!(
+            "{} is only valid with {}",
+            flags::PRESETS,
+            flags::LIBRARY_EXPORT
+        ));
+    }
+    if has_flag(args, flags::CODE)
+        && !matches!(command, Command::ShareExport | Command::LibraryExport)
+    {
+        return Err(format!(
+            "{} is only valid with {} or {}",
+            flags::CODE,
+            flags::SHARE_EXPORT,
+            flags::LIBRARY_EXPORT
+        ));
+    }
+
+    Ok(Invocation {
+        command,
+        value,
+        presets,
+    })
 }
 
 /// The value attached to `flag`, if the next argument can be a value. `-` is stdin.
@@ -283,6 +354,8 @@ pub(crate) fn command_spellings() -> Vec<&'static str> {
         ("--rules-list", Command::List),
         ("--rules-export", Command::Export),
         ("--rules-share", Command::Share),
+        ("--share-export", Command::ShareExport),
+        ("--library-export", Command::LibraryExport),
         ("--rules-import-share", Command::ImportShare),
     ];
     for (spelling, command) in commands {
@@ -297,6 +370,7 @@ pub(crate) fn command_spellings() -> Vec<&'static str> {
         .iter()
         .map(|(spelling, _)| *spelling)
         .chain(MODIFIER_FLAGS.iter().copied())
+        .chain(VALUE_MODIFIER_FLAGS.iter().copied())
         .collect()
 }
 
@@ -392,6 +466,53 @@ mod tests {
         assert_eq!(invocation.value, None);
     }
 
+    #[test]
+    fn test_presets_and_code_modifiers_are_validated() {
+        let invocation = parse_invocation(&cli_args(&[
+            "--library-export",
+            "library.json",
+            "--presets",
+            "a,b",
+        ]))
+        .expect("library export with a selection");
+        assert_eq!(invocation.command, Command::LibraryExport);
+        assert_eq!(invocation.value.as_deref(), Some("library.json"));
+        assert_eq!(invocation.presets.as_deref(), Some("a,b"));
+
+        // The value modifier may stand before the command flag.
+        let invocation = parse_invocation(&cli_args(&["--presets", "a", "--library-export"]))
+            .expect("modifier before the command");
+        assert_eq!(invocation.presets.as_deref(), Some("a"));
+        assert_eq!(invocation.value, None);
+
+        let message =
+            parse_invocation(&cli_args(&["--share-export", "share.json", "--presets", "a"]))
+                .expect_err("presets only apply to the library export");
+        assert!(message.contains("--library-export"), "{message}");
+
+        let message = parse_invocation(&cli_args(&["--library-export", "--presets"]))
+            .expect_err("a presets value is required");
+        assert!(message.contains("comma-separated list"), "{message}");
+
+        let message = parse_invocation(&cli_args(&[
+            "--library-export",
+            "--presets",
+            "a",
+            "--presets",
+            "b",
+        ]))
+        .expect_err("presets are given once");
+        assert!(message.contains("more than once"), "{message}");
+
+        let invocation =
+            parse_invocation(&cli_args(&["--share-export", "--code"])).expect("a code export");
+        assert_eq!(invocation.command, Command::ShareExport);
+
+        let message = parse_invocation(&cli_args(&["--rules-export", "--code"]))
+            .expect_err("code only applies to the new exports");
+        assert!(message.contains("--share-export"), "{message}");
+    }
+
     /// The complete user-visible help text. It is a frozen contract ([U13-001][U13-014]): scripts,
     /// docs and users read it, so changing it must be a deliberate edit of this golden too.
     const GOLDEN_USAGE: &str = r#"Synector - rule authoring from the command line
@@ -401,7 +522,9 @@ mod tests {
   --rules-list [--json]       List configured rules and their triggers
   --rules-export [<file>]     Print all rules as JSON, optionally to a file
   --rules-share [<id>]        Print a compact SYN1: share code for one rule or all rules
-  --rules-import-share <code|file|->  Import automation(s) from a SYN1: share code
+  --share-export [<file>]     Export all rules and their presets as a share package
+  --library-export [<file>]   Export the library (all presets, or --presets ids) as a package
+  --rules-import-share <code|file|->  Import automations from a share code or exchange file
   --rules-delete <id>         Delete one rule by id
   --rules-sync <file|->       Make the configured rules match the file exactly (upsert and delete missing)
   --rules-enable <id>         Enable one rule
@@ -412,9 +535,12 @@ mod tests {
   --rules-reference           Print a human-readable reference of every trigger, action and condition
   --rules-template <t[:a]>    Print a ready-to-edit rule skeleton for a trigger and action
   --json                      Machine-readable output for validate/apply/sync/list/export/
-                              share/import-share/delete/enable/disable/reset
+                              share/share-export/library-export/import-share/delete/enable/
+                              disable/reset
   --dry-run                   With --rules-apply or --rules-sync: report changes without writing
   --enable-imported           With --rules-import-share: enable the imported rules (default: disabled)
+  --presets <id,id,...>       With --library-export: export only these overlay/macro preset ids
+  --code                      With --share-export or --library-export: write a SYN1: code
   --help                      Print this help
 
 A rule file is one rule object, an array of rules, or {"rules": [...]}. Every rule
@@ -423,10 +549,12 @@ over IPC; without a daemon the same upsert is written to rules.json and takes ef
 on the next daemon start. Runtime counters (execution_count, last_executed_at) live in
 runtime.json and are preserved when an existing rule is updated.
 
-Share codes are compact SYN1: strings that also carry the macro presets and overlays
-the rules reference. Imported automations are disabled by default; pass
---enable-imported to activate them immediately. Codes are imported from the argument
-itself, from a file, or from stdin with "-".
+--share-export and --library-export write a share package as pretty JSON, or as a
+SYN1: code with --code. A code is the compact form that also carries the macro presets
+and overlays the rules reference. --rules-import-share accepts a code, a package JSON
+or a raw rules JSON file and detects the format from the content; imported automations
+are disabled by default, and --enable-imported activates them immediately. Input comes
+from the argument itself, from a file, or from stdin with "-".
 
 Use --rules-schema for machine-readable discovery (AI agents, IDE, validators) and
 --rules-reference for a compact human-readable catalogue.
@@ -472,6 +600,8 @@ Use --rules-schema for machine-readable discovery (AI agents, IDE, validators) a
             ("--rules-sync", Command::Sync, Some("rules.json")),
             ("--rules-export", Command::Export, Some("rules.json")),
             ("--rules-share", Command::Share, Some("rule_id")),
+            ("--share-export", Command::ShareExport, Some("share.json")),
+            ("--library-export", Command::LibraryExport, Some("library.json")),
             ("--rules-import-share", Command::ImportShare, Some("SYN1:abc")),
             ("--rules-delete", Command::Delete, Some("rule_id")),
             ("--rules-enable", Command::Enable, Some("rule_id")),

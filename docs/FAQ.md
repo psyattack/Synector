@@ -36,6 +36,7 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
   - [How do I trigger Synector from another program?](#how-do-i-trigger-synector-from-another-program)
   - [Why does a hotkey not respond?](#why-does-a-hotkey-not-respond)
   - [Are share codes safe?](#are-share-codes-safe)
+  - [How do I export or import rules as a file?](#how-do-i-export-or-import-rules-as-a-file)
   - [PowerShell does not show CLI output](#powershell-does-not-show-cli-output)
 - [Troubleshooting](#troubleshooting)
   - [The daemon does not start or exits immediately](#the-daemon-does-not-start-or-exits-immediately)
@@ -131,8 +132,9 @@ independent override.
 ### How do I back up or move my setup?
 
 Stop Synector first, then copy the whole `%LOCALAPPDATA%\Synector\` directory. For rules alone,
-`Synector.exe --rules-export rules.json` or a `SYN1:` share code is enough. While the daemon is
-running it is the only writer, so editing the files underneath it is not supported.
+`Synector.exe --rules-export rules.json`, a `SYN1:` share code or the **SHARE** dialog in the rules
+list is enough. While the daemon is running it is the only writer, so editing the files underneath it
+is not supported.
 
 ### A configuration file is corrupt or I want a clean start
 
@@ -287,6 +289,16 @@ the key is held; repeat-while-held without hold mode loops until the hotkey is p
 rules are created disabled by default; review them before enabling. A share code can contain scripts,
 webhook actions and other powerful steps, so only import codes from people you trust. See
 [ARCHITECTURE.md#sharing-and-backup](ARCHITECTURE.md#sharing-and-backup).
+
+### How do I export or import rules as a file?
+
+Open the rules list and press **SHARE**. The dialog exports a hand-picked set of rules — or, on the
+library side, hand-picked overlay and macro presets — as a share package JSON, raw rules JSON or a
+`SYN1:` code, to the clipboard or a file, and imports any of those by content. The same formats are
+available from the command line: `--rules-export` (raw rules), `--share-export` (package),
+`--library-export` (library, optionally `--presets`), and `--rules-import-share <file>`; add `--code`
+to write a `SYN1:` file instead of JSON. Imported rules are disabled by default — tick *Enable
+imported rules* in the dialog or pass `--enable-imported` on the CLI.
 
 ### PowerShell does not show CLI output
 

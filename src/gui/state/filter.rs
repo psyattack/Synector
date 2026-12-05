@@ -1,5 +1,5 @@
 //! Rules-list filtering: the distinct-tag aggregation and the visibility predicate shared by
-//! `GuiState::visible_rules` and `rules_view::visible_rule_order`.
+//! `rules_view::visible_rule_order` and the global search.
 
 use crate::models::Rule;
 
@@ -27,24 +27,10 @@ impl GuiState {
         }
         map.into_values().collect()
     }
-
-    /// Rules matching the active tag filter and search query.
-    pub fn visible_rules(&self) -> Vec<Rule> {
-        let rules = self
-            .daemon_state
-            .as_ref()
-            .map(|s| s.config.rules.clone())
-            .unwrap_or_default();
-        let needle = self.search_query.trim().to_lowercase();
-        rules
-            .into_iter()
-            .filter(|rule| rule_matches_visible_filters(rule, self.selected_tag_filter.as_deref(), &needle))
-            .collect()
-    }
 }
 
-/// True when a rule matches the tag filter and search query — the same predicate
-/// `GuiState::visible_rules` applies to the "copy all" export (U05-013).
+/// True when a rule matches the tag filter and search query — the same predicate the rules list
+/// and the global search use to decide which rules are visible.
 pub(crate) fn rule_matches_visible_filters(rule: &Rule, tag_filter: Option<&str>, needle_lower: &str) -> bool {
     if let Some(tag_name) = tag_filter {
         if !rule.tags.iter().any(|t| t.name.eq_ignore_ascii_case(tag_name)) {
@@ -62,45 +48,35 @@ pub(crate) fn rule_matches_visible_filters(rule: &Rule, tag_filter: Option<&str>
 mod tests {
     use super::*;
 
-    fn state_with_shared_rules() -> GuiState {
-        let mut state = GuiState::new();
-        let json = serde_json::json!({
-            "autorun_enabled": false,
-            "uptime_secs": 0,
-            "daemon_memory_bytes": 0,
-            "daemon_cpu_usage": 0.0,
-            "active_rules_count": 3,
-            "total_rules_count": 3,
-            "config": {
-                "rules": [
-                    {"id": "work_rule", "name": "Work Profile", "tags": [{"name": "Work"}]},
-                    {"id": "game_rule", "name": "Game Boost", "tags": [{"name": "Gaming"}]},
-                    {"id": "misc_rule", "name": "Misc Workflow"}
-                ]
-            },
-            "logs": []
-        });
-        state.daemon_state =
-            Some(serde_json::from_value(json).expect("daemon state deserializes"));
-        state
+    fn tagged_rule(id: &str, name: &str, tags: &[&str]) -> Rule {
+        Rule {
+            id: id.to_string(),
+            name: name.to_string(),
+            tags: tags
+                .iter()
+                .map(|tag| crate::models::RuleTag {
+                    name: (*tag).to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
     }
 
     #[test]
-    fn test_visible_rules_respect_tag_filter_and_search() {
-        let mut state = state_with_shared_rules();
-        assert_eq!(state.visible_rules().len(), 3);
+    fn test_the_visibility_predicate_matches_tags_and_search() {
+        let work = tagged_rule("work_rule", "Work Profile", &["Work"]);
+        let game = tagged_rule("game_rule", "Game Boost", &["Gaming"]);
+        let misc = tagged_rule("misc_rule", "Misc Workflow", &[]);
 
-        state.selected_tag_filter = Some("Work".into());
-        let filtered = state.visible_rules();
-        assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0].id, "work_rule");
+        assert!(rule_matches_visible_filters(&work, None, ""));
+        assert!(rule_matches_visible_filters(&work, Some("Work"), ""));
+        assert!(!rule_matches_visible_filters(&game, Some("Work"), ""));
 
-        state.selected_tag_filter = None;
-        state.search_query = "work".into();
-        let searched = state.visible_rules();
-        assert_eq!(searched.len(), 2, "name and tag matches are both kept");
-
-        state.search_query = "nothing-matches".into();
-        assert!(state.visible_rules().is_empty());
+        // The query matches the name and the tags alike.
+        assert!(rule_matches_visible_filters(&work, None, "work"));
+        assert!(rule_matches_visible_filters(&misc, None, "work"));
+        assert!(rule_matches_visible_filters(&game, None, "gaming"));
+        assert!(!rule_matches_visible_filters(&game, None, "nothing-matches"));
     }
 }

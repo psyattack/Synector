@@ -12,17 +12,23 @@
 //! imports never carry runtime counters or sender-local icon and image paths.
 //!
 //! The implementation is split by stage into the `format`, `payload`, `encode`, `decode`,
-//! `import` and `assets` submodules; this module keeps the original flat surface.
+//! `import`, `assets` and `files` submodules; `files` is the exchange-file layer (raw rules JSON,
+//! package JSON and code text) shared by the CLI and the GUI, and this module keeps the original
+//! flat surface.
 
 mod assets;
 mod decode;
 mod encode;
+mod files;
 mod format;
 mod import;
 mod payload;
 
 pub use decode::decode_and_decompress;
 pub use encode::{build_payload, compress_and_encode};
+pub use files::{
+    detect_and_parse, library_payload, render as render_share_file, ParsedShare, ShareFileFormat,
+};
 pub use format::{
     error_text, ShareError, ShareWarning, MAX_CODE_CHARS, MAX_PAYLOAD_BYTES, MAX_SHARE_OVERLAYS,
     MAX_SHARE_PRESETS, MAX_SHARE_RULES, SHARE_PREFIX, SHARE_VERSION,

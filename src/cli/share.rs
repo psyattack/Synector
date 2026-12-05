@@ -1,8 +1,12 @@
 //! Share-code command bodies and the English CLI wording for share notices.
 
+use std::collections::BTreeSet;
+use std::path::Path;
+
 use serde_json::json;
 
-use crate::config::RulesFile;
+use crate::config::{write_text_atomic, RulesFile};
+use crate::sharing::ShareFileFormat;
 use crate::validation::validate_rules;
 
 use super::commands::target_name;
@@ -66,18 +70,184 @@ pub(super) fn cmd_share(selector: Option<&str>, json_output: bool) -> i32 {
     }
 }
 
+/// Exports all rules and the library entries they reference as a share package (or a code).
+pub(super) fn cmd_share_export(output: Option<&str>, code: bool, json_output: bool) -> i32 {
+    let (cfg, _) = match current_config() {
+        Ok(value) => value,
+        Err(err) => return fail_with(json_output, &err),
+    };
+    if cfg.rules.is_empty() {
+        return fail_with(json_output, "no rules configured to share");
+    }
+    let (payload, warnings) =
+        crate::sharing::build_payload(cfg.rules.clone(), &cfg.overlays, &cfg.macro_presets);
+    let format = if code {
+        ShareFileFormat::Code
+    } else {
+        ShareFileFormat::PackageJson
+    };
+    emit_share_payload(payload, warnings, format, output, json_output)
+}
+
+/// Exports the whole library, or the presets named by `--presets`, as a share package (or a code).
+pub(super) fn cmd_library_export(
+    output: Option<&str>,
+    presets: Option<&str>,
+    code: bool,
+    json_output: bool,
+) -> i32 {
+    let (cfg, _) = match current_config() {
+        Ok(value) => value,
+        Err(err) => return fail_with(json_output, &err),
+    };
+    let (overlays, presets) = match presets {
+        None => (cfg.overlays.clone(), cfg.macro_presets.clone()),
+        Some(list) => match select_library_presets(&cfg.overlays, &cfg.macro_presets, list) {
+            Ok(selection) => selection,
+            Err(error) => return fail_with(json_output, &error),
+        },
+    };
+    if overlays.is_empty() && presets.is_empty() {
+        return fail_with(json_output, "the library is empty");
+    }
+    let (payload, warnings) = crate::sharing::library_payload(overlays, presets);
+    let format = if code {
+        ShareFileFormat::Code
+    } else {
+        ShareFileFormat::PackageJson
+    };
+    emit_share_payload(payload, warnings, format, output, json_output)
+}
+
+/// Resolves a comma-separated `--presets` list against the library: ids are matched among both the
+/// overlay and the macro preset libraries, and an id that names nothing is an error.
+fn select_library_presets(
+    overlays: &[crate::models::OverlayDefinition],
+    presets: &[crate::models::MacroPreset],
+    list: &str,
+) -> Result<
+    (
+        Vec<crate::models::OverlayDefinition>,
+        Vec<crate::models::MacroPreset>,
+    ),
+    String,
+> {
+    let selected: BTreeSet<&str> = list
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .collect();
+    if selected.is_empty() {
+        return Err("no preset ids were given".to_string());
+    }
+    let overlays: Vec<_> = overlays
+        .iter()
+        .filter(|overlay| selected.contains(overlay.id.as_str()))
+        .cloned()
+        .collect();
+    let presets: Vec<_> = presets
+        .iter()
+        .filter(|preset| selected.contains(preset.id.as_str()))
+        .cloned()
+        .collect();
+    let unknown: Vec<&str> = selected
+        .iter()
+        .copied()
+        .filter(|id| {
+            !overlays.iter().any(|overlay| overlay.id == *id)
+                && !presets.iter().any(|preset| preset.id == *id)
+        })
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!("unknown preset id(s): {}", unknown.join(", ")));
+    }
+    Ok((overlays, presets))
+}
+
+/// Writes a rendered exchange to a file, prints it, or emits the machine-readable form.
+fn emit_share_payload(
+    payload: crate::sharing::SharePayload,
+    warnings: Vec<crate::sharing::ShareWarning>,
+    format: ShareFileFormat,
+    output: Option<&str>,
+    json_output: bool,
+) -> i32 {
+    let warning_texts: Vec<String> = warnings.iter().map(share_warning_text_cli).collect();
+    let rendered = match crate::sharing::render_share_file(&payload, format) {
+        Ok(rendered) => rendered,
+        Err(err) => {
+            return fail_with(
+                json_output,
+                &format!("cannot export: {}", crate::sharing::error_text(&err)),
+            )
+        }
+    };
+    for warning in &warning_texts {
+        crate::logging::warn("CLI", warning);
+    }
+
+    if let Some(path) = output.filter(|path| *path != "-") {
+        if let Err(err) = write_text_atomic(Path::new(path), &rendered) {
+            return fail_with(json_output, &format!("cannot write {path}: {err}"));
+        }
+        if json_output {
+            emit_json(json!({
+                "ok": true,
+                "file": path,
+                "format": format.extension(),
+                "bytes": rendered.len(),
+                "rules": payload.rules.len(),
+                "overlays": payload.overlays.len(),
+                "macro_presets": payload.macro_presets.len(),
+                "warnings": warning_texts,
+            }));
+        } else {
+            for warning in &warning_texts {
+                eprintln!("warning: {warning}");
+            }
+            println!(
+                "Exported {} rule(s), {} overlay(s), {} preset(s) to {path}",
+                payload.rules.len(),
+                payload.overlays.len(),
+                payload.macro_presets.len()
+            );
+        }
+        return 0;
+    }
+
+    if json_output && format == ShareFileFormat::Code {
+        emit_json(json!({
+            "ok": true,
+            "format": "code",
+            "code": rendered.trim_end(),
+            "bytes": rendered.len(),
+            "rules": payload.rules.len(),
+            "overlays": payload.overlays.len(),
+            "macro_presets": payload.macro_presets.len(),
+            "warnings": warning_texts,
+        }));
+        return 0;
+    }
+    // Warnings go to stderr so the machine-readable stdout stays clean under --json too.
+    for warning in &warning_texts {
+        eprintln!("warning: {warning}");
+    }
+    print!("{rendered}");
+    0
+}
+
 /// Imports a share code from a literal argument, a file path, or stdin (`-`).
 pub(super) fn cmd_import_share(raw_argument: &str, json_output: bool, enable: bool) -> i32 {
     let raw = match read_share_argument(raw_argument) {
         Ok(raw) => raw,
         Err(err) => return fail_with(json_output, &err),
     };
-    let payload = match crate::sharing::decode_and_decompress(&raw) {
-        Ok(payload) => payload,
+    let payload = match crate::sharing::detect_and_parse(&raw) {
+        Ok(parsed) => parsed.payload,
         Err(err) => {
             return fail_with(
                 json_output,
-                &format!("invalid share code: {}", crate::sharing::error_text(&err)),
+                &format!("invalid share input: {}", crate::sharing::error_text(&err)),
             )
         }
     };
@@ -241,5 +411,38 @@ mod tests {
             share_warning_text_cli(&crate::sharing::ShareWarning::CustomIconDropped),
             "custom icon is not included"
         );
+    }
+
+    #[test]
+    fn test_library_selection_matches_both_kinds_and_reports_unknown_ids() {
+        let overlays = vec![
+            crate::models::OverlayDefinition::default_new_overlay(),
+            {
+                let mut overlay = crate::models::OverlayDefinition::default_new_overlay();
+                overlay.id = "hud".into();
+                overlay
+            },
+        ];
+        let presets = vec![crate::models::MacroPreset {
+            id: "macro".into(),
+            name: "Macro".into(),
+            events: vec![],
+            repeat: 1,
+            speed: 1.0,
+            infinite: false,
+        }];
+
+        let (picked_overlays, picked_presets) =
+            select_library_presets(&overlays, &presets, "hud, macro").expect("both kinds");
+        assert_eq!(picked_overlays.len(), 1);
+        assert_eq!(picked_overlays[0].id, "hud");
+        assert_eq!(picked_presets.len(), 1);
+        assert_eq!(picked_presets[0].id, "macro");
+
+        let error = select_library_presets(&overlays, &presets, "hud, ghost")
+            .expect_err("an unknown id is an error");
+        assert!(error.contains("ghost"), "{error}");
+
+        assert!(select_library_presets(&overlays, &presets, " , ").is_err());
     }
 }

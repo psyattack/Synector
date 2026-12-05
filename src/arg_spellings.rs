@@ -51,11 +51,15 @@ pub(crate) const RULES_LIST: &str = "--rules-list";
 pub(crate) const RULES_EXPORT: &str = "--rules-export";
 pub(crate) const RULES_SHARE: &str = "--rules-share";
 pub(crate) const RULES_IMPORT_SHARE: &str = "--rules-import-share";
+pub(crate) const SHARE_EXPORT: &str = "--share-export";
+pub(crate) const LIBRARY_EXPORT: &str = "--library-export";
 
 // Rule-authoring modifiers.
 pub(crate) const JSON: &str = "--json";
 pub(crate) const DRY_RUN: &str = "--dry-run";
 pub(crate) const ENABLE_IMPORTED: &str = "--enable-imported";
+pub(crate) const PRESETS: &str = "--presets";
+pub(crate) const CODE: &str = "--code";
 
 /// Every spelling this module declares, in one place, for the uniqueness gate.
 #[cfg(test)]
@@ -65,7 +69,8 @@ const ALL: &[&str] = &[
     CALIBRATION, DURATION, OVERRIDE_TEXT, OVERLAY_DATA, RULES_EXAMPLE, RULES_SCHEMA,
     RULES_REFERENCE, RULES_TEMPLATE, RULES_VALIDATE, RULES_APPLY, RULES_SYNC, RULES_DELETE,
     RULES_ENABLE, RULES_DISABLE, RULES_RESET, RULES_LIST, RULES_EXPORT, RULES_SHARE,
-    RULES_IMPORT_SHARE, JSON, DRY_RUN, ENABLE_IMPORTED,
+    RULES_IMPORT_SHARE, SHARE_EXPORT, LIBRARY_EXPORT, JSON, DRY_RUN, ENABLE_IMPORTED, PRESETS,
+    CODE,
 ];
 
 #[cfg(test)]

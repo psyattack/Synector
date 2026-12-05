@@ -70,9 +70,13 @@ pub(crate) enum Argument {
     RulesExport,
     RulesShare,
     RulesImportShare,
+    ShareExport,
+    LibraryExport,
     Json,
     DryRun,
     EnableImported,
+    Presets,
+    Code,
 }
 
 /// One process spelling and who owns it.
@@ -296,6 +300,18 @@ pub(crate) const ARGS: &[ArgSpec] = &[
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
+    ArgSpec {
+        spelling: crate::arg_spellings::SHARE_EXPORT,
+        argument: Argument::ShareExport,
+        claims: &[Surface::RuleCli],
+        arity: Arity::Value,
+    },
+    ArgSpec {
+        spelling: crate::arg_spellings::LIBRARY_EXPORT,
+        argument: Argument::LibraryExport,
+        claims: &[Surface::RuleCli],
+        arity: Arity::Value,
+    },
     // Rule-authoring modifiers.
     ArgSpec {
         spelling: crate::arg_spellings::JSON,
@@ -312,6 +328,18 @@ pub(crate) const ARGS: &[ArgSpec] = &[
     ArgSpec {
         spelling: crate::arg_spellings::ENABLE_IMPORTED,
         argument: Argument::EnableImported,
+        claims: &[Surface::RuleCli],
+        arity: Arity::Switch,
+    },
+    ArgSpec {
+        spelling: crate::arg_spellings::PRESETS,
+        argument: Argument::Presets,
+        claims: &[Surface::RuleCli],
+        arity: Arity::Value,
+    },
+    ArgSpec {
+        spelling: crate::arg_spellings::CODE,
+        argument: Argument::Code,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },

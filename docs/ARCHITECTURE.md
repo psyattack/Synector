@@ -407,9 +407,18 @@ and button icon paths are dropped with a notice. A truncated or altered code fai
 instead of decoding to garbage, and the comparison accumulates every differing byte. Decoding is
 bounded (4 MiB of code, 8 MiB of decompressed payload, 500 rules, 500 overlays and 500 presets), so a
 hostile code cannot exhaust memory. Export compresses on a worker thread and copies the code to the
-clipboard; import is one daemon-owned `ImportShare` request that applies rules plus library entries
-and creates the rules disabled by default. JSON files remain the backup format: `--rules-export` and
-the CLI authoring commands cover file-based migration.
+clipboard or writes it to a chosen file; import is one daemon-owned `ImportShare` request that
+applies rules plus library entries and creates the rules disabled by default.
+
+`src/sharing/files.rs` is the one file layer behind the CLI and the share dialog: it renders the
+payload as raw rules JSON (the `--rules-export` shape), as package JSON or as a `SYN1:` code, builds
+library-only packages from selected presets, and detects an import by content instead of by
+extension. Raw rules are wrapped into a rules-only package and take the same import path as a code,
+so the daemon still validates and merges them; a package written by a newer payload version is
+refused. The GUI dialog (`src/gui/views/share_modal.rs`) picks the rules or the library entries
+individually, scrolls its own page, and stages the parsed import with its counts and warnings before
+the user confirms; the two header buttons for clipboard copy and clipboard import became that one
+dialog, and it shares the regular modal open/close transition.
 
 ## Installation forms and updates
 

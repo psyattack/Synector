@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use crate::config::RulesFile;
+use crate::config::{write_text_atomic, RulesFile};
 use crate::ipc::IpcClient;
 use crate::models::{QuotaPeriod, Rule, Trigger};
 use crate::validation::{rule_warnings, validate_rules};
@@ -18,10 +18,9 @@ use super::json::{
 };
 use super::rules_io::{
     classify_rules, forget_runtime_counters, parse_rules_json, parse_rules_json_for_sync, plan_sync,
-    read_input, reset_redefined_quota_runtime, save_rules, take_rule, upsert_rules,
-    write_text_atomic, ApplyReport,
+    read_input, reset_redefined_quota_runtime, save_rules, take_rule, upsert_rules, ApplyReport,
 };
-use super::share::{cmd_import_share, cmd_share};
+use super::share::{cmd_import_share, cmd_library_export, cmd_share, cmd_share_export};
 use super::target::{
     apply_via_daemon, config_source, current_config, daemon_config, daemon_took_over_after_snapshot,
     delete_via_daemon, load_config_for_cli, reset_via_daemon, sync_via_daemon, toggle_via_daemon,
@@ -58,12 +57,17 @@ const EXAMPLE_RULES_JSON: &str = r#"[
 
 pub(super) fn dispatch(args: &[String]) -> i32 {
     let json_output = has_flag(args, "--json");
-    let Invocation { command, value } = match resolve_invocation(args, json_output) {
+    let Invocation {
+        command,
+        value,
+        presets,
+    } = match resolve_invocation(args, json_output) {
         Ok(invocation) => invocation,
         Err(exit_code) => return exit_code,
     };
     let dry_run = has_flag(args, "--dry-run");
     let enable_imported = has_flag(args, "--enable-imported");
+    let code = has_flag(args, "--code");
     let value = value.as_deref().unwrap_or_default();
 
     match command {
@@ -88,6 +92,17 @@ pub(super) fn dispatch(args: &[String]) -> i32 {
         Command::List => cmd_list(json_output),
         Command::Export => cmd_export(Some(value).filter(|value| !value.is_empty()), json_output),
         Command::Share => cmd_share(Some(value).filter(|value| !value.is_empty()), json_output),
+        Command::ShareExport => cmd_share_export(
+            Some(value).filter(|value| !value.is_empty()),
+            code,
+            json_output,
+        ),
+        Command::LibraryExport => cmd_library_export(
+            Some(value).filter(|value| !value.is_empty()),
+            presets.as_deref(),
+            code,
+            json_output,
+        ),
         Command::ImportShare => cmd_import_share(value, json_output, enable_imported),
     }
 }

@@ -667,7 +667,6 @@ pub enum Glyph {
     Play,
     Stop,
     Edit,
-    Share,
     Shortcut,
     Trash,
     Question,
@@ -685,7 +684,6 @@ impl Glyph {
             Self::Play => Some(egui_phosphor::regular::PLAY),
             Self::Stop => Some(egui_phosphor::regular::STOP),
             Self::Edit => Some(egui_phosphor::regular::PENCIL_SIMPLE),
-            Self::Share => Some(egui_phosphor::regular::SHARE_NETWORK),
             Self::Shortcut => Some(egui_phosphor::regular::ARROW_SQUARE_OUT),
             Self::Trash => Some(egui_phosphor::regular::TRASH),
             Self::Question => Some(egui_phosphor::regular::QUESTION_MARK),
@@ -787,11 +785,18 @@ enum GlyphChrome {
     Quiet,
     /// Transparent at every state; a hairline border is the only surface.
     Outlined,
+    /// The standard surface with the glyph in the palette's alarm ink.
+    Danger,
 }
 
 /// Icon button with custom size and active state.
 pub fn glyph_button_custom(ui: &mut Ui, glyph: Glyph, size: f32, active: bool, tip: &str) -> Response {
     glyph_button_impl(ui, glyph, size, None, active, GlyphChrome::Framed, tip)
+}
+
+/// The destructive icon button: the framed surface with the glyph in the palette's alarm ink.
+pub fn glyph_button_danger(ui: &mut Ui, glyph: Glyph, size: f32, tip: &str) -> Response {
+    glyph_button_impl(ui, glyph, size, None, false, GlyphChrome::Danger, tip)
 }
 
 fn glyph_button_impl(
@@ -832,6 +837,14 @@ fn glyph_button_impl(
                 (Color32::TRANSPARENT, Stroke::NONE, t.ink)
             }
         }
+        GlyphChrome::Danger => (
+            t.glass_button(if hovered { 1.0 } else { 0.0 }),
+            Stroke::new(
+                metrics.hairline_w,
+                t.line.lerp_to_gamma(t.bad, if hovered { 1.0 } else { 0.0 }),
+            ),
+            t.bad,
+        ),
         GlyphChrome::Framed if metrics.skin == UiSkin::Modern => {
             if active {
                 (
@@ -1376,7 +1389,6 @@ mod tests {
             Glyph::Play,
             Glyph::Stop,
             Glyph::Edit,
-            Glyph::Share,
             Glyph::Shortcut,
             Glyph::Trash,
             Glyph::Question,

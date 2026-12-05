@@ -446,17 +446,7 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                                     }
                                 }
 
-                                if !state.is_creating_new_rule
-                                    && widgets::button_with_height(ui, loc.inspector_btn_clone, Kind::Secondary, 0.0, footer_control_h)
-                                        .clicked()
-                                {
-                                    state.clone_rule(&rule);
-                                }
-
-                                if state.is_creating_new_rule
-                                    && widgets::button_with_height(ui, loc.inspector_btn_reset, Kind::Secondary, 0.0, footer_control_h)
-                                        .clicked()
-                                {
+                                if widgets::button_with_height(ui, loc.inspector_btn_reset, Kind::Secondary, 0.0, footer_control_h).clicked() {
                                     state.reset_builder_state();
                                 }
 

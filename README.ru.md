@@ -82,7 +82,7 @@ Synector общается с Windows напрямую: Win32 API, именова
   очеловеченное движение, повороты камеры, операции Run/Stop/Toggle и переиспользуемые пресеты.
 * **Скрипты и автоматизация из CLI** — встроенный Lua с API `syn`, действия PowerShell и Batch;
   авторство правил в JSON через `--rules-apply`/`--rules-sync` со схемой, шаблонами и справочником
-  ([справочник CLI](docs/RULE_AUTHORING.md)); share-коды `SYN1:`, ярлыки на рабочем столе и
+  ([справочник CLI](docs/RULE_AUTHORING.md)); share-коды `SYN1:`, диалог «Обмен» с выбором правил или записей библиотеки и экспортом в файл или буфер (код, JSON-пакет или JSON правил), а также импортом любого из них, ярлыки на рабочем столе и
   `--run-rule`.
 * **Управление системой и устройствами** — обрезка рабочего набора, приоритет и сродство CPU,
   переключение брандмауэра, действия с окнами, общая громкость и громкость приложений, баланс
@@ -228,13 +228,16 @@ cmd /c "Synector.exe --rules-validate rule.json"
 cmd /c "Synector.exe --rules-apply rule.json"
 cmd /c "Synector.exe --rules-sync rule.json --dry-run --json"
 cmd /c "Synector.exe --rules-share my_rule"
+cmd /c "Synector.exe --share-export rules.syn.json"
+cmd /c "Synector.exe --library-export library.syn.json --presets hud,macro"
+cmd /c "Synector.exe --rules-import-share rules.syn.json --enable-imported"
 ```
 
 `Synector.exe` — исполняемый файл Windows с GUI-подсистемой, поэтому PowerShell не дожидается его
 завершения и не перехватывает вывод; `cmd /c` делает и то и другое
 ([заметки о консоли](docs/RULE_AUTHORING.md#console-notes)).
 
-Полный справочник команд, семантику квот, форматы JSON-отчётов и поведение share-кодов `SYN1:`
+Полный справочник команд, семантику квот, форматы JSON-отчётов, share-коды и форматы файлов обмена
 смотрите в [docs/RULE_AUTHORING.md](docs/RULE_AUTHORING.md), а готовые рецепты — в
 [docs/EXAMPLES.md](docs/EXAMPLES.md).
 

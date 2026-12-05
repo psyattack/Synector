@@ -22,7 +22,9 @@ Related documents: [documentation map](README.md) · [rule examples](EXAMPLES.md
 | `--rules-enable <id>`, `--rules-disable <id>` | Toggle one rule |
 | `--rules-reset <id>` | Clear `execution_count`/`last_executed_at`/quota anchor and re-enable |
 | `--rules-share [<id>]` | Print a `SYN1:` share code for one rule (id or name) or all rules |
-| `--rules-import-share <code\|file\|->` | Import rules from a `SYN1:` share code |
+| `--share-export [<file>]` | Export all rules and the library entries they reference as a share package |
+| `--library-export [<file>]` | Export the library (all presets, or the `--presets` ids) as a share package |
+| `--rules-import-share <code\|file\|->` | Import automations from a code or an exchange file |
 | `--rules-example` | Print an example rule file |
 | `--rules-schema` | Print the draft-07 JSON Schema for one rule object |
 | `--rules-reference` | Print a human-readable catalogue of triggers/actions/conditions |
@@ -31,12 +33,30 @@ Related documents: [documentation map](README.md) · [rule examples](EXAMPLES.md
 
 Flags:
 
-- `--json` switches most commands (validate/apply/sync/list/export/delete/enable/disable/reset/share/
-  import-share) to machine-readable output.
+- `--json` switches most commands (validate/apply/sync/list/export/share/share-export/
+  library-export/import-share/delete/enable/disable/reset) to machine-readable output.
 - `--dry-run` previews `--rules-apply` and `--rules-sync` without writing anything.
 - `--enable-imported` makes `--rules-import-share` enable the imported rules. Without it, imported
   rules are created disabled.
+- `--code` makes `--share-export` and `--library-export` write a `SYN1:` code instead of package JSON.
+- `--presets <id,id,...>` limits `--library-export` to the named overlay and macro preset ids; an
+  unknown id is an error, and without the flag the whole library is exported.
 - A path of `-` reads the rule file or share code from stdin.
+
+### Exchange files
+
+The CLI and the GUI share one file layer (`src/sharing/files.rs`). Three shapes are accepted:
+
+- a `SYN1:` code, the compact clipboard form;
+- a share package JSON (`version`, `app_version`, `created_at`, `rules`, `overlays`,
+  `macro_presets`), which is what `--share-export` and `--library-export` write;
+- raw rules JSON (an array, one rule object or `{"rules": [...]}`), the `--rules-export` shape.
+
+Import never trusts an extension: `--rules-import-share` classifies the content. A code is decoded
+with the usual checksum, a package is validated like a pasted code, raw rules are wrapped into a
+rules-only package with the same share semantics (rules disabled unless `--enable-imported`,
+duplicates skipped), and anything else is rejected as an unrecognized format. A package produced by a
+newer `version` is refused. `--rules-apply` stays the separate upsert path for rule files.
 
 Arguments are validated against the selected command: an unknown argument such as `--dry-runn`, two
 command flags in one invocation or the same flag twice prints the command reference and exits with
@@ -393,15 +413,23 @@ overlays the exported rules reference, resets sender-local runtime counters and 
 overlay image and button icon paths (with a warning). `--json` returns
 `{"ok": true, "rules": N, "bytes": N, "code": "SYN1:...", "warnings": [...]}`.
 
+`--share-export [<file>]` writes the same package as pretty JSON (rules plus the library entries
+they reference) and `--library-export [<file>]` writes a library-only package, either with the whole
+library or with `--presets <id,id,...>`; both accept `--code` to write the compact `SYN1:` text
+instead. With a file they print a one-line summary (or a JSON envelope with `--json`); without one
+they print the exchange content to stdout.
+
 `--rules-import-share <code|file|->` decodes a code from the argument, a file or stdin, verifies its
 SHA-256 checksum and bounded payload, and imports the rules plus the library entries they need. A
 literal argument must start with `SYN1:`; any other non-`-` argument is read as a file path, and a
-missing path is reported as a read error. Duplicates are skipped by content, colliding ids are
-re-identified, and imported rules are created disabled unless `--enable-imported` is passed. Library
-entries whose content already exists locally are reused instead of duplicated, so importing the
-same code twice adds nothing; bundled overlay button and toggle targets are re-pointed at the final
-rule ids, and a target that neither the code nor the local rules provide is reported as a warning.
-One code carries at most 500 rules, 500 overlays and 500 macro presets.
+missing path is reported as a read error. Exchange files are detected by content (see
+[Exchange files](#exchange-files)): a package JSON or raw rules JSON from a file is imported with the
+same semantics as a code. Duplicates are skipped by content, colliding ids are re-identified, and
+imported rules are created disabled unless `--enable-imported` is passed. Library entries whose
+content already exists locally are reused instead of duplicated, so importing the same code twice
+adds nothing; bundled overlay button and toggle targets are re-pointed at the final rule ids, and a
+target that neither the code nor the local rules provide is reported as a warning. One code carries
+at most 500 rules, 500 overlays and 500 macro presets.
 
 ## Ready-to-use recipes
 

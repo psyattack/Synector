@@ -17,6 +17,12 @@ pub(super) struct PendingMacroSave {
     pub(super) preset_id: String,
 }
 
+/// A rule waiting for the delete confirmation dialog.
+pub(crate) struct PendingRuleDelete {
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
 impl GuiState {
     pub fn initial_new_rule(&self) -> Rule {
         Rule {
@@ -54,12 +60,31 @@ impl GuiState {
         self.editing_rule = Some(rule);
     }
 
+    /// Resets the editor's draft: a new rule starts from the initial skeleton, an existing rule
+    /// reloads its saved definition. Either way the undo history starts over from the reset state.
     pub fn reset_builder_state(&mut self) {
         self.builder_draft = None;
         self.close_action_catalog();
         if self.is_creating_new_rule {
             self.editing_rule = Some(self.initial_new_rule());
+        } else if let Some(id) = self.editing_rule.as_ref().map(|rule| rule.id.clone()) {
+            if let Some(saved) = self
+                .daemon_state
+                .as_ref()
+                .and_then(|daemon| {
+                    daemon
+                        .config
+                        .rules
+                        .iter()
+                        .find(|rule| rule.id == id)
+                        .cloned()
+                })
+            {
+                self.editing_rule = Some(saved);
+            }
         }
+        self.undo_stack.clear();
+        self.redo_stack.clear();
     }
 
     /// Collects the overlay ids referenced by one action. Branch traversal is
@@ -299,6 +324,57 @@ impl GuiState {
         );
     }
 
+    /// Opens the delete confirmation for one rule. The rule is removed only from the dialog's
+    /// Delete button, never from the row button itself.
+    pub fn request_rule_delete(&mut self, id: &str) {
+        let name = self
+            .daemon_state
+            .as_ref()
+            .and_then(|daemon| {
+                daemon
+                    .config
+                    .rules
+                    .iter()
+                    .find(|rule| rule.id == id)
+                    .map(|rule| rule.name.clone())
+            })
+            .or_else(|| {
+                self.editing_rule
+                    .as_ref()
+                    .filter(|rule| rule.id == id)
+                    .map(|rule| rule.name.clone())
+            })
+            .unwrap_or_default();
+        self.pending_rule_delete = Some(PendingRuleDelete {
+            id: id.to_string(),
+            name,
+        });
+        self.delete_confirm_open = true;
+    }
+
+    /// Starts the confirmation's close transition; the state survives until the animation ends.
+    pub fn cancel_rule_delete(&mut self) {
+        self.delete_confirm_open = false;
+    }
+
+    /// Deletes the pending rule and starts the confirmation's close transition.
+    pub fn confirm_rule_delete(&mut self) {
+        self.delete_confirm_open = false;
+        if let Some(id) = self
+            .pending_rule_delete
+            .as_ref()
+            .map(|pending| pending.id.clone())
+        {
+            self.delete_rule(&id);
+        }
+    }
+
+    /// Drops the confirmation state once the close animation has finished.
+    pub fn finish_rule_delete(&mut self) {
+        self.pending_rule_delete = None;
+        self.delete_confirm_open = false;
+    }
+
     pub fn clone_rule(&mut self, rule: &Rule) {
         let cloned = rule.clone_with_new_id();
         let new_name = cloned.name.clone();
@@ -529,6 +605,67 @@ mod tests {
         assert!(state.editing_rule.is_none());
         assert!(!state.is_creating_new_rule);
         assert_eq!(state.toasts.last_message(), Some(crate::i18n::get(state.language).toast_rule_saved));
+    }
+
+    fn state_with_saved_rule(rule: Rule) -> GuiState {
+        let mut state = GuiState::new();
+        let config = crate::config::AppConfig {
+            rules: vec![rule],
+            ..Default::default()
+        };
+        let json = serde_json::json!({
+            "autorun_enabled": false,
+            "uptime_secs": 0,
+            "daemon_memory_bytes": 0,
+            "active_rules_count": 0,
+            "total_rules_count": 0,
+            "config": config,
+            "logs": []
+        });
+        state.daemon_state = Some(serde_json::from_value(json).expect("daemon state"));
+        state
+    }
+
+    #[test]
+    fn test_rule_delete_needs_confirmation() {
+        let saved = Rule {
+            id: "saved_rule".into(),
+            name: "Saved rule".into(),
+            ..Default::default()
+        };
+        let mut state = state_with_saved_rule(saved);
+        state.request_rule_delete("saved_rule");
+        let pending = state.pending_rule_delete.as_ref().expect("the confirmation is armed");
+        assert_eq!(pending.name, "Saved rule");
+        assert!(state.delete_confirm_open);
+        assert!(state.is_modal_open(), "the confirmation blocks other surfaces");
+
+        state.cancel_rule_delete();
+        assert!(!state.delete_confirm_open, "the dialog closes at once");
+        assert!(
+            state.pending_rule_delete.is_some(),
+            "the content survives the close animation"
+        );
+        state.finish_rule_delete();
+        assert!(state.pending_rule_delete.is_none());
+    }
+
+    #[test]
+    fn test_reset_restores_the_saved_rule() {
+        let saved = Rule {
+            id: "saved_rule".into(),
+            name: "Saved rule".into(),
+            ..Default::default()
+        };
+        let mut state = state_with_saved_rule(saved.clone());
+        state.edit_rule(saved);
+        state.editing_rule.as_mut().expect("draft").name = "Dirty".into();
+        state.reset_builder_state();
+        assert_eq!(
+            state.editing_rule.as_ref().expect("draft").name,
+            "Saved rule",
+            "reset goes back to the saved definition"
+        );
     }
 
     #[test]

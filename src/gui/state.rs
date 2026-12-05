@@ -36,6 +36,10 @@ pub use self::modals::{
     MacroEditorModalState, ProcessCategoryFilter, ProcessPickerTarget, ProcessSortColumn,
     RuleSortMode, TriggerCatalogState,
 };
+pub(crate) use self::drafts::PendingRuleDelete;
+pub(crate) use self::share::{
+    ShareExportScope, ShareExportTarget, ShareModalState, ShareTab, StagedShareImport,
+};
 pub use self::overlay_studio::{ColorPickerTarget, OverlayStudioState};
 
 pub(crate) use self::filter::rule_matches_visible_filters;
@@ -97,6 +101,10 @@ pub struct GuiState {
     pub(crate) show_analytics_modal: bool,
     /// The settings dialog, opened from the header glyph.
     pub(crate) show_settings_modal: bool,
+    /// The share dialog; `None` when it is closed.
+    pub(crate) share_modal: Option<ShareModalState>,
+    /// Whether the share dialog is open or still closing its animation.
+    pub(crate) share_modal_open: bool,
     /// The header global search results panel. It is shown while the header field holds a query
     /// and is open; applying a result closes it or opens the target surface.
     pub(crate) search_overlay_open: bool,
@@ -142,6 +150,9 @@ pub struct GuiState {
     updates: Updates,
     /// Macro preset saves awaiting confirmation.
     pending_macro_saves: Vec<PendingMacroSave>,
+    /// The rule awaiting the delete confirmation, and whether that dialog is open or closing.
+    pub(crate) pending_rule_delete: Option<PendingRuleDelete>,
+    pub(crate) delete_confirm_open: bool,
 }
 
 impl GuiState {
@@ -198,6 +209,8 @@ impl GuiState {
             show_guide_modal: false,
             show_analytics_modal: false,
             show_settings_modal: false,
+            share_modal: None,
+            share_modal_open: false,
             search_overlay_open: false,
             analytics: None,
             analytics_log_level: Default::default(),
@@ -227,6 +240,8 @@ impl GuiState {
             daemon_sync: DaemonSync::new(),
             updates: Updates::new(),
             pending_macro_saves: Vec::new(),
+            pending_rule_delete: None,
+            delete_confirm_open: false,
         }
     }
 

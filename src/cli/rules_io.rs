@@ -1,7 +1,7 @@
 //! Rule-file reading and parsing, rule-set planning and the offline `rules.json` / `runtime.json`
 //! persistence helpers.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::Path;
 
 use serde_json::Value;
@@ -296,37 +296,6 @@ pub(super) fn take_rule(rules: &mut Vec<Rule>, id: &str) -> Option<Rule> {
     Some(rules.remove(position))
 }
 
-/// Writes text through a sibling temp file and a rename, the same way the config sections do, so a
-/// crash or full disk during `--rules-export <file>` never leaves the previous export truncated
-/// ([U13-013]).
-pub(super) fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut tmp_name = path.as_os_str().to_os_string();
-    tmp_name.push(".tmp");
-    let tmp = std::path::PathBuf::from(tmp_name);
-    {
-        let mut file = std::fs::File::create(&tmp)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-    }
-    // Antivirus and indexers can hold a fresh file open for a moment on Windows; a short retry
-    // keeps a transient share violation from losing the write.
-    let mut last_error = None;
-    for attempt in 0..3 {
-        match std::fs::rename(&tmp, path) {
-            Ok(()) => return Ok(()),
-            Err(err) => last_error = Some(err),
-        }
-        if attempt < 2 {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-    let _ = std::fs::remove_file(&tmp);
-    Err(last_error.unwrap_or_else(|| std::io::Error::other("atomic rename failed")))
-}
-
 /// Test-only: the minimal valid rule the rule-set and share-import planning tests build on.
 #[cfg(test)]
 pub(super) fn rule_with_notification(id: &str) -> Rule {
@@ -345,6 +314,7 @@ pub(super) fn rule_with_notification(id: &str) -> Rule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::write_text_atomic;
 
     #[test]
     fn test_parse_single_object() {

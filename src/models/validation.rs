@@ -488,6 +488,7 @@ const TRIGGER_VARIANTS: &[(&str, &[&str])] = &[
             "interval_sec",
             "daily_time",
             "days_of_week",
+            "exact_time",
             "day_of_month",
             "target_datetime",
         ],

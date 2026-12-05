@@ -3,6 +3,7 @@
 //! uppercase mono badges, and inverted action buttons.
 
 use egui::Ui;
+use crate::gui::components::modal::{render_modal_header, Modal, ModalHeader};
 use crate::gui::components::widgets::{self, Kind};
 use crate::gui::state::rule_matches_visible_filters;
 use crate::gui::state::{GuiState, RuleSortMode};
@@ -28,7 +29,6 @@ enum RuleRowIntent {
     Edit(Rule),
     Toggle { id: String, enabled: bool },
     Delete(String),
-    Share(Rule),
     Shortcut(Rule),
     Clone(Rule),
     TestRun(String),
@@ -162,22 +162,9 @@ pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
 
                 ui.add_space(4.0);
 
-                // Export all rules to clipboard
-                if widgets::button(ui, loc.rules_btn_copy_all, Kind::Secondary, 0.0)
-                    .on_hover_text(loc.rules_btn_copy_all_tip)
-                    .clicked()
-                {
-                    state.copy_all_rules_to_clipboard(ui.ctx());
-                }
-
-                ui.add_space(4.0);
-
-                // Import rules from clipboard
-                if widgets::button(ui, loc.rules_btn_import, Kind::Secondary, 0.0)
-                    .on_hover_text(loc.rules_btn_import_tip)
-                    .clicked()
-                {
-                    state.import_rules_from_clipboard(ui.ctx());
+                // Share dialog: file/clipboard export and import of rules and the library.
+                if widgets::button(ui, loc.rules_btn_share, Kind::Secondary, 0.0).clicked() {
+                    state.open_share_modal();
                 }
             });
         });
@@ -226,8 +213,7 @@ pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
             match intent {
                 RuleRowIntent::Edit(rule) => state.edit_rule(rule),
                 RuleRowIntent::Toggle { id, enabled } => state.toggle_rule(&id, enabled),
-                RuleRowIntent::Delete(id) => state.delete_rule(&id),
-                RuleRowIntent::Share(rule) => state.copy_single_rule_to_clipboard(ui.ctx(), &rule),
+                RuleRowIntent::Delete(id) => state.request_rule_delete(&id),
                 RuleRowIntent::Shortcut(rule) => state.create_shortcut_dialog(&rule),
                 RuleRowIntent::Clone(rule) => state.clone_rule(&rule),
                 RuleRowIntent::TestRun(id) => state.test_run_rule(&id),
@@ -235,12 +221,161 @@ pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
             }
         }
     });
+    render_delete_confirm(ui.ctx(), state);
+}
+
+/// Confirmation for the row's destructive action. The dialog keeps its content during the close
+/// animation, and the state is dropped once the animation ends.
+fn render_delete_confirm(ctx: &egui::Context, state: &mut GuiState) {
+    let Some(pending) = state.pending_rule_delete.as_ref() else {
+        return;
+    };
+    let loc = state.loc();
+    let t = Tokens::get(ctx);
+    let is_open = state.delete_confirm_open;
+    let rule_name = pending.name.clone();
+    let mut confirm = false;
+    let mut cancel = false;
+    let response = Modal::new("delete-rule-modal", is_open)
+        .width_fraction(0.36)
+        .height_fraction(0.30)
+        .min_size(egui::vec2(420.0, 210.0))
+        .max_size(egui::vec2(560.0, 300.0))
+        .header_height(56.0)
+        .footer_height(64.0)
+        .show(ctx, &t, |frame| {
+            frame.header(|ui, close_req| {
+                render_modal_header(
+                    ui,
+                    close_req,
+                    &t,
+                    ModalHeader {
+                        glyph: Some(egui_phosphor::regular::TRASH),
+                        glyph_size: 16.0,
+                        // No close glyph: a confirmation dismisses only through its actions.
+                        close_tip: "",
+                        left_pad: 20.0,
+                        glyph_pad: 10.0,
+                        right_pad: 20.0,
+                        item_spacing_x: Some(10.0),
+                    },
+                    |ui| {
+                        widgets::hud(ui, loc.delete_rule_title, t.ink_strong);
+                    },
+                    |_ui| {},
+                );
+            });
+            frame.body(|ui| {
+                let rect = ui.max_rect().shrink2(egui::vec2(20.0, 16.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    ui.set_width(rect.width());
+                    ui.set_height(rect.height());
+                    ui.label(
+                        egui::RichText::new(loc.delete_rule_text.replace("{}", &rule_name))
+                            .size(12.0)
+                            .color(t.ink),
+                    );
+                });
+            });
+            frame.footer(|ui, _close_req| {
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(20.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(20.0);
+                        if is_open
+                            && widgets::button(ui, loc.rules_btn_delete, Kind::Danger, 0.0).clicked()
+                        {
+                            confirm = true;
+                        }
+                        if is_open
+                            && widgets::button(ui, loc.inspector_btn_cancel, Kind::Secondary, 0.0)
+                                .clicked()
+                        {
+                            cancel = true;
+                        }
+                    });
+                });
+            });
+        });
+    let Some(response) = response else {
+        state.finish_rule_delete();
+        return;
+    };
+    if confirm {
+        state.confirm_rule_delete();
+    } else if cancel || response.close_requested {
+        state.cancel_rule_delete();
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::models::{Action, Trigger};
+
+    fn collect_text(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn test_delete_confirmation_renders_the_rule_name() {
+        let rule = Rule {
+            id: "r1".into(),
+            name: "Saved rule".into(),
+            ..Default::default()
+        };
+        let mut state = state_with_rules(vec![rule]);
+        state.language = crate::i18n::Language::English;
+        state.request_rule_delete("r1");
+        let loc = crate::i18n::get(crate::i18n::Language::English);
+
+        let ctx = egui::Context::default();
+        crate::gui::theme::install_fonts(&ctx);
+        crate::gui::theme::apply_theme(
+            &ctx,
+            crate::config::AppTheme::Dark,
+            crate::config::UiSkin::Modern,
+            None,
+        );
+        let mut texts = Vec::new();
+        for time in [0.0, 0.1] {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1180.0, 800.0),
+                    )),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| render_delete_confirm(ctx, &mut state),
+            );
+            output.textures_delta.clear();
+            texts.clear();
+            for clipped in &output.shapes {
+                collect_text(&clipped.shape, &mut texts);
+            }
+        }
+        assert!(texts.iter().any(|text| text == loc.delete_rule_title));
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("Saved rule")),
+            "the confirmation names the rule: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|text| text.contains(loc.rules_btn_delete)),
+            "the confirm button reuses the delete label"
+        );
+    }
 
     fn state_with_rules(rules: Vec<Rule>) -> GuiState {
         let mut state = GuiState::new();
@@ -359,7 +494,7 @@ mod tests {
     }
 
     #[test]
-    fn test_view_order_matches_visible_rules_export() {
+    fn test_view_order_matches_the_visible_rules_filter() {
         let rules = sample_rules();
         let mut state = state_with_rules(rules.clone());
 
@@ -388,11 +523,22 @@ mod tests {
                 .iter()
                 .map(|&idx| state.daemon_state.as_ref().unwrap().config.rules[idx].id.clone())
                 .collect();
-            let export_ids: Vec<String> = state.visible_rules().into_iter().map(|r| r.id).collect();
+            let needle = state.search_query.trim().to_lowercase();
+            let filtered_ids: Vec<String> = rules
+                .iter()
+                .filter(|rule| {
+                    rule_matches_visible_filters(
+                        rule,
+                        state.selected_tag_filter.as_deref(),
+                        &needle,
+                    )
+                })
+                .map(|rule| rule.id.clone())
+                .collect();
 
             assert_eq!(
-                view_ids, export_ids,
-                "the rules view and the copy-all export must share one filter (tag={tag:?}, query={query:?})"
+                view_ids, filtered_ids,
+                "the rules view and the shared filter must agree (tag={tag:?}, query={query:?})"
             );
         }
     }

@@ -1317,6 +1317,37 @@ fn test_validate_rule_keys_rejects_typos() {
 }
 
 #[test]
+fn test_validate_rule_keys_accepts_exact_time_on_schedule_triggers() {
+    // The key table must track the schedule variant: a rule saved with `exact_time` used to be
+    // skipped on load as an unknown key, which made the schedule half of a rule set disappear.
+    let rule = Rule {
+        id: "exact".into(),
+        name: "Exact".into(),
+        trigger: Some(Trigger::Schedule {
+            schedule_type: ScheduleType::Daily,
+            interval_sec: 0,
+            daily_time: Some("09:00:00".into()),
+            days_of_week: Vec::new(),
+            exact_time: true,
+            day_of_month: None,
+            target_datetime: None,
+        }),
+        actions: vec![Action::Notification {
+            title: "T".into(),
+            message: "M".into(),
+        }],
+        ..Default::default()
+    };
+    let value = serde_json::to_value(&rule).expect("serialize");
+    assert_eq!(value["trigger"]["exact_time"], serde_json::json!(true));
+    assert!(
+        validate_rule_keys(&value).is_ok(),
+        "{:?}",
+        validate_rule_keys(&value)
+    );
+}
+
+#[test]
 fn test_schedule_per_type_validation() {
     let schedule = |schedule_type: ScheduleType,
                     interval_sec: u64,

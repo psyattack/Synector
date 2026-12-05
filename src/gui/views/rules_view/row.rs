@@ -231,7 +231,7 @@ pub(super) fn render_track_row(
                     },
                 );
 
-                // 5. Far Right Controls: TOGGLE SWITCH (far right) + DELETE + SHARE + CLONE + EDIT + RUN
+                // 5. Far Right Controls: TOGGLE SWITCH (far right) + DELETE + SHORTCUT + CLONE + EDIT + RUN
                 ui.allocate_ui_with_layout(
                     vec2(ui.available_width(), row_inner_h),
                     egui::Layout::right_to_left(egui::Align::Center),
@@ -248,17 +248,12 @@ pub(super) fn render_track_row(
                             ui.add_space(4.0);
                         }
 
-                        // 2. Delete
-                        if widgets::glyph_button_custom(ui, Glyph::Trash, 26.0, false, loc.rules_btn_delete).clicked() {
+                        // 2. Delete (red: it asks for confirmation before deleting)
+                        if widgets::glyph_button_danger(ui, Glyph::Trash, 26.0, loc.rules_btn_delete).clicked() {
                             intents.push(RuleRowIntent::Delete(rule.id.clone()));
                         }
 
-                        // 3. Share
-                        if widgets::glyph_button_custom(ui, Glyph::Share, 26.0, false, loc.rules_btn_copy_single_tip).clicked() {
-                            intents.push(RuleRowIntent::Share(rule.clone()));
-                        }
-
-                        // 3.5. Shortcut
+                        // 3. Shortcut
                         if widgets::glyph_button_custom(ui, Glyph::Shortcut, 26.0, false, loc.rules_btn_create_shortcut_tip).clicked() {
                             intents.push(RuleRowIntent::Shortcut(rule.clone()));
                         }
