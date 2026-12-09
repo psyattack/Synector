@@ -1,5 +1,43 @@
 # Changelog
 
+## [3.5.0](https://github.com/psyattack/Synector/compare/v3.4.0...v3.5.0) - 2026-12-10
+
+### Added
+- Multi-Tag Rule Filter: the rules-list tag filter now takes several tags at once and shows only the rules that carry every selected tag. The picker keeps its popup open while tags are toggled, lists them as selectable rows with a hover and a selection tint instead of checkboxes, drops a tag once its last rule disappears, and summarises several picks as a count in both catalogs.
+
+### Changed
+- Console CLI (breaking): rule authoring moved out of `Synector.exe` into `Synector-cli.exe`, a regular console program that ships in the setup and the portable archive and is always updated together with the application. PowerShell and other tools now wait for it and read its output and exit code without `cmd /c`, while the application itself treats the `--rules-*` commands as unknown arguments.
+- Interface Skins Removed (breaking): the Classic generation and the `ui_skin` setting are gone and the window always renders the Modern look. Appearance settings keep the palette, the *Follow Windows Theme* switch and the accent colour.
+- Header Update Indicator: the status bar is removed. The header shows the update state as a glyph — an accent dot while a release waits, the download percentage while it runs — and clicking it opens the release notes dialog.
+- Share and Manage Dialogs: both dialogs use the same selectable-card rows, the page switch, export scope and global pause moved into the modal header, and the import preview names the incoming format and item counts. A manual rule now shows a locked-on enable switch that explains itself in a tooltip.
+- Portable Updates: the updater replaces the application and the CLI together and restores both when the new build never starts; an installed copy reports the failed start instead of replacing anything.
+- Installation: the PowerShell bootstrap line is gone; install from the setup executable or the portable archive.
+
+### Fixed
+- Header and Search Fields: icon glyphs sit centred on their anchor again after the icon font moved to the upstream crate.
+
+<details><summary>Detailed Changelog</summary>
+
+### Added
+- **gui:** redesign the share and manage dialogs (by @psyattack in 21d0a55)
+- **gui:** filter rules by several selected tags (by @psyattack in d2cc39b)
+
+### Changed
+- **deps:** update crates (by @psyattack in 58b9340)
+- **deps:** update crates (by @psyattack in d5c9690)
+- remove dependabot configuration (by @psyattack in 3334eae)
+- **cli:** move rule authoring into a separate console crate (by @psyattack in 70304b2)
+- **gui:** replace the status bar with a header update indicator (by @psyattack in ec5214c)
+- rename NOTICES.md to THIRD_PARTY_NOTICES.md (by @psyattack in 0083315)
+- **gui:** remove the interface skins concept (by @psyattack in ae7cbac)
+- **workspace:** split the application into four library crates (by @psyattack in 3326a33)
+
+### Fixed
+- **gui:** keep phosphor icon glyphs on their anchor (by @psyattack in 0ebe42b)
+
+</details>
+
+
 ## [3.4.0](https://github.com/psyattack/Synector/compare/v3.3.0...v3.4.0) - 2026-12-05
 
 ### Added
