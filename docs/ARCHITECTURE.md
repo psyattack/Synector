@@ -94,29 +94,29 @@ then are runtime counters and overlay positions flushed.
 
 Every colour and geometry value comes from one token layer, `crates/ui/src/theme.rs` (facade over
 `crates/ui/src/theme/`): `tokens` owns the dark and light palettes and the resolved value a view reads,
-`skin` the geometry, density and stroke metrics, `style` the egui `Visuals`, `motion` the platform
+`metrics` the geometry, density and stroke table, `style` the egui `Visuals`, `motion` the platform
 motion permission, `paint` the shared painting helpers and `fonts` the bundled type stacks.
 
-Palette and skin are independent axes: a view asks for a role (`t.sunken`), a helper
-(`t.hairline()`) or a metric (`t.metrics().card_radius`) instead of branching on either. The two
-skins differ in how they compose chrome — the classic one is flat and opaque, while the modern
-default lifts tinted translucent surfaces — and both must stay readable in both palettes. A user
-accent re-tints `Palette::accent` and derives a readable `accent_ink`; it applies at once instead of
-fading, because a fade would chase the colour picker's drag.
+The palette is the only user-facing axis: a view asks for a role (`t.sunken`), a helper
+(`t.hairline()`) or a metric (`t.metrics().card_radius`) instead of branching on it. One geometry
+table renders in both palettes, lifting tinted translucent surfaces off a quiet page wash so every
+role stays readable in the dark and the light one. A user accent re-tints `Palette::accent` and
+derives a readable `accent_ink`; it applies at once instead of fading, because a fade would chase
+the colour picker's drag.
 
 Windows decides the interface language once, and the palette continuously if asked to: the first
 launch adopts the Windows UI language and persists it, and *Follow Windows Theme* re-reads the
 Windows light/dark setting at most once a second without a restart. A missing or unreadable value
 keeps the configured theme, and automatic switching raises no toast and writes nothing to disk.
 
-Motion has two owners: the skin sets the durations and `theme::motion` asks Windows whether
+Motion has two owners: the metrics set the durations and `theme::motion` asks Windows whether
 client-area animations are enabled (`SPI_GETCLIENTAREAANIMATION`). When the system says no, every
 duration collapses to zero and no transition schedules a repaint. Components animate user-triggered
 state only, never decoration. A palette change cross-fades the colour roles, and the window backdrop
 is painted once behind every panel.
 
 A convention test, `views_never_pick_a_literal_frame_radius`, walks `crates/ui/src/views/**` and fails if
-a `Frame` carries a literal corner radius instead of a skin helper.
+a `Frame` carries a literal corner radius instead of a metrics helper.
 
 ## Window shell, dialogs and global search
 
@@ -141,8 +141,8 @@ while a repeated message restarts its toast instead of stacking a duplicate. The
 window bottom, so the newest toast keeps its slot when an older one leaves; at rest the cards overlap
 slightly, and hovering the stack spreads them to full spacing with a short transition and pauses every
 countdown. A click anywhere on a card dismisses it through the same exit as the auto-hide. The card is monochrome glass
-in both palettes on purpose and takes only its corner radius from the skin's popup radius, its
-elevation from the skin's shadow and its reveal duration from the skin's toast motion; with
+in both palettes on purpose and takes only its corner radius from the popup metric, its
+elevation from the metrics' shadow and its reveal duration from the metrics' toast motion; with
 client-area animations disabled the toast appears and leaves instantly, and the hover spread is
 immediate.
 

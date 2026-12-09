@@ -310,9 +310,9 @@ fn render_process_select_cell(
     name: &str,
 ) {
     ui.vertical_centered(|ui| {
-        // The table row is denser than the skin's control row (36 against the modern 38), so the
-        // button is sized to the row instead of the control height: a full-height button drew
-        // over the select button of the next row.
+        // The table row is denser than the control row (36 against 38), so the button is sized
+        // to the row instead of the control height: a full-height button drew over the select
+        // button of the next row.
         let row_h = ui.available_height();
         let btn_h = (row_h - 8.0).clamp(22.0, theme::control_height(ui));
         ui.add_space(((row_h - btn_h) * 0.5).max(0.0));

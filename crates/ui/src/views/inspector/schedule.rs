@@ -471,7 +471,6 @@ mod tests {
         crate::theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
         let t = crate::theme::Tokens::get(&ctx);

@@ -22,7 +22,7 @@ mod sections;
 mod storage;
 
 pub use app::AppConfig;
-pub use sections::{AppTheme, Library, RuleRuntime, RulesFile, RuntimeState, Settings, UiSkin, WindowState};
+pub use sections::{AppTheme, Library, RuleRuntime, RulesFile, RuntimeState, Settings, WindowState};
 pub use storage::{write_bytes_atomic, write_text_atomic};
 
 /// Schema version stamped into every config file. Bump it when a section layout

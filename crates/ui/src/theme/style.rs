@@ -6,7 +6,7 @@
 
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 
-use synector_core::config::{AppTheme, UiSkin};
+use synector_core::config::AppTheme;
 
 use super::fonts::medium;
 use super::motion;
@@ -21,7 +21,7 @@ pub fn framed_control_height(ui: &egui::Ui) -> f32 {
     (text_h + 2.0 * ui.spacing().button_padding.y).ceil()
 }
 
-/// The control height of the active skin. `apply_theme` writes it into egui's spacing, so a view
+/// The control height of the interface. `apply_theme` writes it into egui's spacing, so a view
 /// asks for it here instead of repeating a literal, and a dense local layout can still lower it
 /// for its own scope.
 pub fn control_height(ui: &egui::Ui) -> f32 {
@@ -49,12 +49,11 @@ pub fn scrim(t: &Tokens, amount: f32) -> Color32 {
 
 fn visuals(t: &Tokens) -> Visuals {
     let m = t.metrics();
-    let modern = m.skin == UiSkin::Modern;
     let mut v = if t.dark { Visuals::dark() } else { Visuals::light() };
     v.panel_fill = t.bg;
     v.window_fill = t.bg;
     v.extreme_bg_color = t.sunken;
-    v.text_edit_bg_color = Some(if modern { t.glass_button(0.0) } else { t.sunken });
+    v.text_edit_bg_color = Some(t.glass_button(0.0));
     v.faint_bg_color = t.sunken;
     v.code_bg_color = t.sunken;
     v.window_stroke = Stroke::new(m.hairline_w, t.line_strong);
@@ -70,11 +69,10 @@ fn visuals(t: &Tokens) -> Visuals {
     v.error_fg_color = t.bad;
 
     // Native widgets (ComboBox, DragValue, checkboxes, default-framed text edits) share the
-    // field material: a translucent tint with the same border as the secondary buttons. The
-    // classic generation keeps its flat, opaque chrome.
-    let rest_fill = if modern { t.glass_button(0.0) } else { t.bg };
-    let hover_fill = if modern { t.glass_button(0.6) } else { t.raised() };
-    let active_fill = if modern { t.glass_button(1.0) } else { t.raised() };
+    // field material: a translucent tint with the same border as the secondary buttons.
+    let rest_fill = t.glass_button(0.0);
+    let hover_fill = t.glass_button(0.6);
+    let active_fill = t.glass_button(1.0);
     let rest_stroke = t.field_stroke().color;
     for (w, fill, stroke, fg) in [
         (&mut v.widgets.noninteractive, t.bg, t.line, t.muted),
@@ -93,22 +91,21 @@ fn visuals(t: &Tokens) -> Visuals {
     v
 }
 
-pub fn apply_theme(ctx: &egui::Context, theme: AppTheme, skin: UiSkin, accent: Option<[u8; 3]>) {
+pub fn apply_theme(ctx: &egui::Context, theme: AppTheme, accent: Option<[u8; 3]>) {
     let previous_theme = ctx.data(|data| data.get_temp::<AppTheme>(egui::Id::unique("app_theme")));
     let previous_accent = ctx
         .data(|data| data.get_temp::<Option<[u8; 3]>>(super::tokens::accent_id()))
         .flatten();
     let fade_from =
         previous_theme.map(|theme| Palette::of(theme).with_optional_accent(previous_accent));
-    let tokens = Tokens::of(theme, skin).with_accent(accent);
+    let tokens = Tokens::of(theme).with_accent(accent);
     ctx.data_mut(|d| {
         d.insert_temp(egui::Id::unique("app_theme"), theme);
-        d.insert_temp(egui::Id::unique("app_skin"), skin);
         d.insert_temp(super::tokens::accent_id(), accent);
     });
 
-    // A palette change cross-fades; a skin change never does, because its palette is unchanged.
-    // An accent change is applied at once: fading it would chase the colour picker.
+    // A palette change cross-fades. An accent change is applied at once: fading it would chase
+    // the colour picker.
     if let Some(from) = fade_from {
         if from != tokens.palette() {
             super::tokens::begin_palette_fade(ctx, from, tokens.palette(), motion::duration(0.18));
@@ -124,8 +121,8 @@ pub fn apply_theme(ctx: &egui::Context, theme: AppTheme, skin: UiSkin, accent: O
     } else {
         egui::ThemePreference::Light
     });
-    ctx.set_visuals_of(egui::Theme::Dark, visuals(&Tokens::of(AppTheme::Dark, skin)));
-    ctx.set_visuals_of(egui::Theme::Light, visuals(&Tokens::of(AppTheme::Light, skin)));
+    ctx.set_visuals_of(egui::Theme::Dark, visuals(&Tokens::of(AppTheme::Dark)));
+    ctx.set_visuals_of(egui::Theme::Light, visuals(&Tokens::of(AppTheme::Light)));
     ctx.set_visuals(visuals(&tokens));
 
     let metrics = tokens.metrics();
@@ -136,8 +133,8 @@ pub fn apply_theme(ctx: &egui::Context, theme: AppTheme, skin: UiSkin, accent: O
         style.spacing.interact_size.y = metrics.control_h;
         style.spacing.menu_margin = egui::Margin::same(4);
         style.spacing.window_margin = egui::Margin::same(4);
-        // Popups, tooltips and smooth scrolling inherit this; a skin with motion disabled
-        // collapses it to zero so no transition schedules a repaint.
+        // Popups, tooltips and smooth scrolling inherit this; the metrics collapse it to zero
+        // when motion is disabled so no transition schedules a repaint.
         style.animation_time = motion::duration(metrics.motion.base);
         style.text_styles = [
             (
@@ -186,26 +183,26 @@ mod tests {
         // The regression scenario: apply a dark palette while the Light preference is active.
         // The palette must land in the Dark style, not stay in Light, while `Tokens::get`
         // reports the new theme from the first frame on.
-        apply_theme(&ctx, AppTheme::Light, UiSkin::Classic, None);
+        apply_theme(&ctx, AppTheme::Light, None);
         super::super::tokens::finish_palette_fade(&ctx);
         assert_eq!(Tokens::get(&ctx), Tokens::LIGHT);
         assert_eq!(ctx.global_style().visuals.panel_fill, Tokens::LIGHT.bg);
 
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Classic, None);
+        apply_theme(&ctx, AppTheme::Dark, None);
         // A theme change starts a cross-fade; settle it before asserting the target palette.
         super::super::tokens::finish_palette_fade(&ctx);
         assert_eq!(Tokens::get(&ctx), Tokens::DARK);
         assert_eq!(ctx.global_style().visuals.panel_fill, Tokens::DARK.bg);
         assert_eq!(
             ctx.global_style().visuals.text_edit_bg_color,
-            Some(Tokens::DARK.sunken)
+            Some(Tokens::DARK.glass_button(0.0))
         );
     }
 
     #[test]
     fn a_finished_palette_fade_lands_the_target_visuals() {
         let ctx = egui::Context::default();
-        apply_theme(&ctx, AppTheme::Light, UiSkin::Modern, None);
+        apply_theme(&ctx, AppTheme::Light, None);
         // The fade is started explicitly because `apply_theme` sizes it from the platform motion
         // permission, which this test must not depend on.
         super::super::tokens::begin_palette_fade(&ctx, Palette::DARK, Palette::LIGHT, 0.18);
@@ -242,40 +239,27 @@ mod tests {
     }
 
     #[test]
-    fn modern_native_widgets_share_the_field_material() {
+    fn native_widgets_share_the_field_material() {
         let ctx = egui::Context::default();
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
+        apply_theme(&ctx, AppTheme::Dark, None);
         let tokens = Tokens::get(&ctx);
         let rest = tokens.glass_button(0.0);
         assert_eq!(ctx.global_style().visuals.widgets.inactive.bg_fill, rest);
         assert_eq!(ctx.global_style().visuals.text_edit_bg_color, Some(rest));
-        assert!(rest.a() < 255, "native widgets are translucent in the modern skin");
-
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Classic, None);
-        assert_eq!(
-            ctx.global_style().visuals.widgets.inactive.bg_fill,
-            Tokens::of(AppTheme::Dark, UiSkin::Classic).bg,
-            "the classic skin keeps its flat opaque chrome"
-        );
+        assert!(rest.a() < 255, "native widgets are translucent");
     }
 
     #[test]
-    fn applying_a_skin_keeps_the_palette_and_changes_the_geometry() {
+    fn apply_theme_applies_the_default_geometry() {
         let ctx = egui::Context::default();
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
-        let modern = Tokens::get(&ctx);
-        assert_eq!(modern.palette(), Tokens::DARK.palette());
-        assert_eq!(modern.metrics().skin, UiSkin::Modern);
+        apply_theme(&ctx, AppTheme::Dark, None);
+        let t = Tokens::get(&ctx);
+        assert_eq!(t.palette(), Tokens::DARK.palette());
+        assert_eq!(t.metrics(), crate::theme::Metrics::DEFAULT);
         assert_eq!(
             ctx.global_style().visuals.widgets.inactive.corner_radius,
-            CornerRadius::same(modern.metrics().control_radius)
+            CornerRadius::same(t.metrics().control_radius)
         );
-
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Classic, None);
-        assert_eq!(Tokens::get(&ctx).metrics().skin, UiSkin::Classic);
-        assert_eq!(
-            ctx.global_style().visuals.widgets.inactive.corner_radius,
-            CornerRadius::same(0)
-        );
+        assert_eq!(ctx.global_style().spacing.interact_size.y, t.metrics().control_h);
     }
 }

@@ -1,17 +1,17 @@
 //! Colour palettes and the resolved per-frame design tokens.
 //!
-//! A [`Palette`] owns the colour roles of one theme; [`Metrics`] (in `skin`) owns the geometry,
-//! density and stroke metrics of the active visual generation. [`Tokens`] is the single value a
-//! view reads — `t.bg`, `t.hairline()`, `t.metrics()` — so a view never branches on the theme or
-//! on the skin. [`Tokens::get`] resolves both axes from egui's temporary data every frame.
+//! A [`Palette`] owns the colour roles of one theme; [`Metrics`] (in `metrics`) owns the
+//! geometry, density and stroke metrics of the interface. [`Tokens`] is the single value a view
+//! reads — `t.bg`, `t.hairline()`, `t.metrics()` — so a view never branches on the theme.
+//! [`Tokens::get`] resolves both layers from egui's temporary data every frame.
 
 use std::ops::Deref;
 
 use egui::{Color32, Stroke};
 
-use synector_core::config::{AppTheme, UiSkin};
+use synector_core::config::AppTheme;
 
-use super::skin::Metrics;
+use super::metrics::Metrics;
 
 const fn ink_alpha(rgb: u32, alpha: u8) -> Color32 {
     let [_, r, g, b] = rgb.to_be_bytes();
@@ -286,7 +286,7 @@ pub(crate) fn finish_palette_fade(ctx: &egui::Context) {
     ctx.data_mut(|data| data.remove_temp::<PaletteFade>(fade_id()));
 }
 
-/// The resolved design tokens of one frame: the active palette plus the active skin metrics.
+/// The resolved design tokens of one frame: the active palette plus the interface metrics.
 ///
 /// `Tokens` dereferences to its [`Palette`], so existing `t.bg` / `t.ink_strong` reads keep
 /// working while geometry comes from `t.metrics()`.
@@ -297,30 +297,27 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    pub fn of(theme: AppTheme, skin: UiSkin) -> Self {
+    pub fn of(theme: AppTheme) -> Self {
         Self {
             palette: Palette::of(theme),
-            metrics: Metrics::of(skin),
+            metrics: Metrics::DEFAULT,
         }
     }
 
-    /// The tokens (palette and skin) the context is currently rendering with. During a palette
-    /// cross-fade the colours are the blend; the skin metrics are always the target's, and a
-    /// user-chosen accent is applied last so it survives the fade.
+    /// The tokens (palette and metrics) the context is currently rendering with. During a palette
+    /// cross-fade the colours are the blend, and a user-chosen accent is applied last so it
+    /// survives the fade.
     pub fn get(ctx: &egui::Context) -> Self {
         let theme = ctx
             .data(|d| d.get_temp::<AppTheme>(egui::Id::unique("app_theme")))
             .unwrap_or(AppTheme::Dark);
-        let skin = ctx
-            .data(|d| d.get_temp::<UiSkin>(egui::Id::unique("app_skin")))
-            .unwrap_or_default();
         let mut palette = fading_palette(ctx, Palette::of(theme));
         if let Some(accent) = ctx.data(|d| d.get_temp::<Option<[u8; 3]>>(accent_id())).flatten() {
             palette = palette.with_accent(accent);
         }
         Self {
             palette,
-            metrics: Metrics::of(skin),
+            metrics: Metrics::DEFAULT,
         }
     }
 
@@ -332,7 +329,7 @@ impl Tokens {
         self
     }
 
-    /// Geometry, density and stroke metrics of the active skin.
+    /// Geometry, density and stroke metrics of the interface.
     pub fn metrics(&self) -> Metrics {
         self.metrics
     }
@@ -420,11 +417,7 @@ impl Tokens {
     /// `apply_theme` gives the native widgets, exposed so a hand-painted field can match the
     /// input next to it.
     pub fn field_stroke(&self) -> Stroke {
-        let color = if self.metrics.skin == UiSkin::Modern {
-            self.line.lerp_to_gamma(self.line_strong, 0.55)
-        } else {
-            self.line
-        };
+        let color = self.line.lerp_to_gamma(self.line_strong, 0.55);
         Stroke::new(self.metrics.hairline_w, color)
     }
 
@@ -453,19 +446,14 @@ impl Tokens {
         egui::CornerRadius::same(self.metrics.inset_radius)
     }
 
-    /// Corner radius of a side panel that touches the window edge: square in the classic
-    /// generation, rounded on its inner edge in the modern one.
+    /// Corner radius of a side panel that touches the window edge: rounded on its inner edge.
     pub fn drawer_corner(&self) -> egui::CornerRadius {
         let r = self.metrics.card_radius;
-        if r == 0 {
-            egui::CornerRadius::ZERO
-        } else {
-            egui::CornerRadius {
-                nw: r,
-                ne: 0,
-                sw: r,
-                se: 0,
-            }
+        egui::CornerRadius {
+            nw: r,
+            ne: 0,
+            sw: r,
+            se: 0,
         }
     }
 }
@@ -480,16 +468,16 @@ impl Deref for Tokens {
 
 #[cfg(test)]
 impl Tokens {
-    /// Classic dark tokens: the baseline the GUI tests assert against.
+    /// Dark tokens: the baseline the GUI tests assert against.
     pub const DARK: Self = Self {
         palette: Palette::DARK,
-        metrics: Metrics::CLASSIC,
+        metrics: Metrics::DEFAULT,
     };
 
-    /// Classic light tokens, for contrast assertions.
+    /// Light tokens, for contrast assertions.
     pub const LIGHT: Self = Self {
         palette: Palette::LIGHT,
-        metrics: Metrics::CLASSIC,
+        metrics: Metrics::DEFAULT,
     };
 }
 
@@ -502,49 +490,30 @@ mod tests {
     fn palette_follows_the_configured_theme() {
         assert_eq!(Palette::of(AppTheme::Dark), Palette::DARK);
         assert_eq!(Palette::of(AppTheme::Light), Palette::LIGHT);
-        assert_eq!(
-            Tokens::of(AppTheme::Dark, UiSkin::Classic),
-            Tokens::DARK
-        );
-        assert_eq!(
-            Tokens::of(AppTheme::Light, UiSkin::Classic),
-            Tokens::LIGHT
-        );
+        assert_eq!(Tokens::of(AppTheme::Dark), Tokens::DARK);
+        assert_eq!(Tokens::of(AppTheme::Light), Tokens::LIGHT);
         assert_ne!(Tokens::DARK.palette, Tokens::LIGHT.palette);
     }
 
     #[test]
-    fn the_two_skins_differ_in_geometry_but_share_the_palette() {
-        let classic = Tokens::of(AppTheme::Dark, UiSkin::Classic);
-        let modern = Tokens::of(AppTheme::Dark, UiSkin::Modern);
-        assert_eq!(classic.palette(), modern.palette());
-        assert_ne!(classic.metrics(), modern.metrics());
-        assert_eq!(classic.metrics().card_radius, 0);
-        assert!(modern.metrics().card_radius > classic.metrics().card_radius);
-        assert!(modern.metrics().control_h > classic.metrics().control_h);
-    }
-
-    #[test]
-    fn classic_metrics_keep_the_studio_geometry() {
+    fn the_default_metrics_keep_the_interface_geometry() {
         let t = Tokens::DARK;
         let metrics = t.metrics();
         assert_eq!(metrics.control_h, CONTROL_H);
         assert_eq!(metrics.header_h, HEADER_H);
         assert_eq!(metrics.footer_h, FOOTER_H);
-        assert_eq!(metrics.card_radius, 0, "the classic skin is square");
-        assert_eq!(metrics.control_radius, 0);
-        assert_eq!(metrics.field_radius, 6);
-        assert_eq!(metrics.surface_alpha, 255, "classic surfaces are opaque");
+        assert_eq!(metrics.card_radius, 14);
+        assert_eq!(metrics.control_radius, 10);
+        assert_eq!(metrics.field_radius, 12);
+        assert_eq!(metrics.surface_alpha, 224, "surfaces are translucent");
         assert_eq!(t.hairline(), Stroke::new(1.0, t.line));
     }
 
     #[test]
-    fn modern_surfaces_are_translucent_and_lifted() {
-        let modern = Tokens::of(AppTheme::Dark, UiSkin::Modern);
-        assert!(modern.surface().a() < 255);
-        assert!(modern.raised().r() > modern.surface().r());
-        let classic = Tokens::of(AppTheme::Dark, UiSkin::Classic);
-        assert_eq!(classic.surface(), classic.bg);
+    fn surfaces_are_translucent_and_lifted() {
+        let t = Tokens::of(AppTheme::Dark);
+        assert!(t.surface().a() < 255);
+        assert!(t.raised().r() > t.surface().r());
     }
 
     #[test]

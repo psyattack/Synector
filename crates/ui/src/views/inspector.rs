@@ -300,12 +300,10 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                 .as_ref()
                 .map(|rule| load_save_errors(ctx, &rule.id))
                 .unwrap_or_default();
-            // One footer height for both skins: the historical 52 px strip, and one content
-            // height too. The skin's control row (34 px classic, 38 px modern) used to make the
-            // bar's contents different heights, so the strip is centred around the classic row in
-            // both generations and the footer reads the same after a skin switch.
+            // One footer height: the 52 px strip is centred around a 34 px footer row, so its
+            // contents stay the same height as the status bar's.
             let strip_h = 52.0;
-            let footer_control_h = theme::CONTROL_H;
+            let footer_control_h = theme::FOOTER_ROW_H;
             let footer_margin = ((strip_h - footer_control_h) / 2.0).max(0.0).round() as i8;
             let footer_h = if is_editing_rule {
                 strip_h
@@ -730,7 +728,6 @@ mod tests {
         theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
         let mut state = GuiState::new();

@@ -85,7 +85,7 @@ must not reach into a layer above it.
 | Catalog modal shell (entry definition, chrome, filtering, lifecycle) | `crates/ui/src/components/catalog_modal.rs`; per-kind tables and commit adapters stay in `crates/ui/src/views/catalogs/` |
 | Shared GUI primitives (positional `{}` fill, drag-and-drop math/painters, modal header, HSVA colour editor, tag pills, charts) | `crates/ui/src/components/text.rs`, `crates/ui/src/components/dnd.rs`, `crates/ui/src/components/modal.rs`, `crates/ui/src/components/color_picker.rs`, `crates/ui/src/components/chips.rs`, `crates/ui/src/components/charts.rs` |
 | Studio preset picker shared by the overlay and macro studios | `crates/ui/src/views/presets.rs` (each studio keeps its own modal shell, data source and load/delete/save effects) |
-| Design tokens, palettes and skins | `crates/ui/src/theme/` (facade `crates/ui/src/theme.rs`; `tokens`, `skin`, `style`, `motion`, `paint`, `fonts`); the `AppTheme` type, its defaults and the Windows palette lookup live in `crates/core/src/config/sections/settings.rs` |
+| Design tokens and palettes | `crates/ui/src/theme/` (facade `crates/ui/src/theme.rs`; `tokens`, `metrics`, `style`, `motion`, `paint`, `fonts`); the `AppTheme` type, its defaults and the Windows palette lookup live in `crates/core/src/config/sections/settings.rs` |
 | Localization | `crates/core/src/i18n.rs` (catalogs, `Language`, Windows UI-language detection), `crates/core/src/i18n/strings.rs`, `crates/core/src/i18n/en.rs`, `crates/core/src/i18n/ru.rs` |
 | In-app guide | `crates/ui/src/views/guide_modal.rs` |
 | CLI rule authoring | `src/cli/` (facade `src/cli.rs`); one daemon IPC round-trip adapter and the post-snapshot offline→daemon transition helper in `src/cli/target.rs` |

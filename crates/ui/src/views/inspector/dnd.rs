@@ -28,7 +28,7 @@ pub(crate) fn dnd_preview_action<'a>(
 }
 
 /// Inspector pipeline drop line: 22 px, 0.18 s, rail inset 24/8 and a haloed 12 px bead. The
-/// corner follows the skin, so a rounded generation gets a capsule instead of a rectangle.
+/// corner follows the metrics, so the line reads as a capsule instead of a rectangle.
 fn drop_line_style(t: &Tokens) -> dnd::DropLineStyle {
     dnd::DropLineStyle {
         height: 22.0,

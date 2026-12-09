@@ -1,21 +1,22 @@
-//! Skin metrics: geometry, density, strokes, elevation and motion of one visual generation.
+//! Interface metrics: geometry, density, strokes, elevation and motion.
 //!
-//! A view reads the resolved [`Tokens`](super::Tokens) and its metrics, so the classic
-//! generation (the original studio identity: hard edges, hairline rules, square chrome) and the
-//! modern one share one code path. [`Metrics::of`] is the only mapping from [`UiSkin`] to
-//! values; a component that genuinely composes an element differently per generation (a toggle, a
-//! filter cell, a badge) reads `Metrics::skin` for that one branch, never to pick a colour.
+//! A view reads the resolved [`Tokens`](super::Tokens) and its metrics, so a control's corner
+//! radius, a row height, a hairline width or a transition time is decided here and nowhere else.
+//! Components that genuinely compose an element from its size (a toggle, a filter cell, a badge)
+//! take those numbers from the same table.
 
-use synector_core::config::UiSkin;
+/// Height of a control row: buttons, inputs and filter cells.
+pub const CONTROL_H: f32 = 38.0;
 
-/// Height of buttons, inputs and filter cells in the classic skin.
-pub const CONTROL_H: f32 = 34.0;
-
-/// Height of the top navigation/title bar in the classic skin.
+/// Height of the top navigation/title bar.
 pub const HEADER_H: f32 = 48.0;
 
-/// Height of the bottom telemetry/status bar in the classic skin.
+/// Height of the bottom telemetry/status bar.
 pub const FOOTER_H: f32 = 34.0;
+
+/// Height of a control placed inside a footer strip. The strip is shorter than a regular control
+/// row, so its buttons and fields pin this height instead of following [`CONTROL_H`].
+pub const FOOTER_ROW_H: f32 = 34.0;
 
 /// The precision `.hud-label`: 11 px Geist Mono 500, uppercase, 0.15 em letter-spacing.
 pub const HUD_SIZE: f32 = 11.0;
@@ -34,7 +35,7 @@ pub struct Shadow {
     pub offset_y: i8,
 }
 
-/// Motion timings of one skin, in seconds. The OS can still switch motion off entirely; the
+/// Motion timings of the interface, in seconds. The OS can still switch motion off entirely; the
 /// durations are the intent, not the guarantee.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Motion {
@@ -52,17 +53,13 @@ pub struct Motion {
     pub toast: f32,
 }
 
-/// Geometry, density, stroke, elevation and motion metrics of one skin.
+/// Geometry, density, stroke, elevation and motion metrics of the interface.
 ///
-/// Every field has a single owner: the skin. A view or a component that needs a radius, a row
-/// height, a hairline width or a transition time reads it here instead of hard-coding a number,
-/// which is what lets a second generation ship without a second view tree.
+/// Every field has a single owner: this table. A view or a component that needs a radius, a row
+/// height, a hairline width or a transition time reads it here or through [`super::Tokens`]
+/// instead of hard-coding a number, which is what keeps one visual generation across every view.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
-    /// Which generation these metrics describe; components use it only where the two
-    /// generations genuinely compose an element differently (a toggle, a filter cell), never to
-    /// pick a colour.
-    pub skin: UiSkin,
     /// Outer card and preview-tile radius.
     pub card_radius: u8,
     /// Radius of buttons and framed controls.
@@ -98,42 +95,8 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    /// The original studio generation: hard edges, hairline rules, dense rows.
-    pub const CLASSIC: Self = Self {
-        skin: UiSkin::Classic,
-        card_radius: 0,
-        control_radius: 0,
-        field_radius: 6,
-        chip_radius: 3,
-        inset_radius: 2,
-        modal_radius: 2,
-        popup_radius: 0,
-        control_h: CONTROL_H,
-        header_h: HEADER_H,
-        footer_h: FOOTER_H,
-        toggle_w: 38.0,
-        toggle_h: 20.0,
-        hairline_w: 1.0,
-        surface_alpha: 255,
-        shadow: Shadow {
-            dark_alpha: 140,
-            light_alpha: 36,
-            blur: 24,
-            offset_y: 8,
-        },
-        motion: Motion {
-            fast: 0.10,
-            base: 0.15,
-            drawer: 0.22,
-            modal_open: 0.24,
-            modal_close: 0.16,
-            toast: 0.18,
-        },
-    };
-
-    /// The modern generation: rounded layered surfaces, a sans-serif voice, softer elevation.
-    pub const MODERN: Self = Self {
-        skin: UiSkin::Modern,
+    /// The interface's geometry: rounded layered surfaces, translucent panels, softer elevation.
+    pub const DEFAULT: Self = Self {
         card_radius: 14,
         control_radius: 10,
         field_radius: 12,
@@ -141,7 +104,7 @@ impl Metrics {
         inset_radius: 10,
         modal_radius: 16,
         popup_radius: 12,
-        control_h: 38.0,
+        control_h: CONTROL_H,
         header_h: HEADER_H,
         footer_h: FOOTER_H,
         toggle_w: 40.0,
@@ -163,11 +126,4 @@ impl Metrics {
             toast: 0.20,
         },
     };
-
-    pub fn of(skin: UiSkin) -> Self {
-        match skin {
-            UiSkin::Classic => Self::CLASSIC,
-            UiSkin::Modern => Self::MODERN,
-        }
-    }
 }

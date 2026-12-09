@@ -2,8 +2,8 @@
 //!
 //! The material is deliberately monochrome and palette-independent — the same black glass with
 //! white text reads over any page in both themes, so these are not `Tokens` colour roles. Only
-//! the geometry follows the skin: the corner radius is the skin's popup radius, which keeps the
-//! classic generation square and gives the modern one its rounded pill.
+//! the geometry follows the metrics: the corner radius is the popup radius, the shadow and the
+//! reveal timing come from the same table.
 //!
 //! The stack is laid out here, not by egui: a fixed-position `Area` whose card rects are computed
 //! from the current messages, with the newest card anchored to the window bottom. That keeps the
@@ -62,7 +62,7 @@ fn spread_id() -> Id {
 /// Draws the toast stack and feeds the hover, the click and the countdown back into [`GuiState`].
 pub(crate) fn render_toasts(ctx: &egui::Context, state: &mut GuiState, t: &Tokens) {
     let now = Instant::now();
-    // The reveal and the exit both use the skin's duration, collapsed to zero when Windows asks
+    // The reveal and the exit both use the metrics' duration, collapsed to zero when Windows asks
     // for no animations: then a toast appears and leaves instantly.
     let motion = theme::motion::duration(t.metrics().motion.toast);
     state.toasts.remove_finished(now, Duration::from_secs_f32(motion));
@@ -256,7 +256,7 @@ fn scale_alpha(alpha: f32, base: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use synector_core::config::{AppTheme, UiSkin};
+    use synector_core::config::AppTheme;
     use crate::theme::{apply_theme, install_fonts};
 
     #[test]
@@ -324,29 +324,23 @@ mod tests {
         );
     }
 
-    /// The card's corner radius comes from the skin: the modern generation gets its rounded pill
-    /// and the classic one keeps the square edge, with no branch in the view.
+    /// The card's corner radius comes from the metrics, with no branch in the view.
     #[test]
-    fn the_card_uses_the_skin_popup_radius() {
-        for (skin, radius) in [(UiSkin::Modern, 12), (UiSkin::Classic, 0)] {
-            let cards = painted_cards(skin, "Configuration saved");
-            assert_eq!(cards.len(), 1, "{skin:?}: one toast is painted: {cards:?}");
-            let (rect, corner) = cards[0];
-            assert_eq!(
-                corner,
-                CornerRadius::same(radius),
-                "{skin:?}: the toast takes the skin's popup radius"
-            );
-            assert!(rect.width() > 0.0);
-            // The toast floats above the footer: even at the start of its rise it must not cover
-            // the footer strip.
-            let footer_top = 700.0 - Tokens::of(AppTheme::Dark, skin).metrics().footer_h;
-            assert!(
-                rect.bottom() <= footer_top + 0.5,
-                "{skin:?}: the toast covers the footer ({} vs {footer_top})",
-                rect.bottom()
-            );
-        }
+    fn the_card_uses_the_popup_radius() {
+        let cards = painted_cards("Configuration saved");
+        assert_eq!(cards.len(), 1, "one toast is painted: {cards:?}");
+        let (rect, corner) = cards[0];
+        let metrics = Tokens::of(AppTheme::Dark).metrics();
+        assert_eq!(corner, CornerRadius::same(metrics.popup_radius));
+        assert!(rect.width() > 0.0);
+        // The toast floats above the footer: even at the start of its rise it must not cover
+        // the footer strip.
+        let footer_top = 700.0 - metrics.footer_h;
+        assert!(
+            rect.bottom() <= footer_top + 0.5,
+            "the toast covers the footer ({} vs {footer_top})",
+            rect.bottom()
+        );
     }
 
     /// A long message wraps inside the card instead of running past the window edge.
@@ -354,7 +348,7 @@ mod tests {
     fn a_long_message_wraps_inside_the_max_width() {
         let long =
             "Failed to save settings: ".to_string() + &"the daemon refused the write ".repeat(12);
-        let cards = painted_cards(UiSkin::Modern, &long);
+        let cards = painted_cards(&long);
         let (rect, _) = cards[0];
         assert!(
             rect.width() <= TOAST_MAX_W + 0.5,
@@ -372,8 +366,8 @@ mod tests {
     fn the_newest_toast_sits_closest_to_the_footer() {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
-        let t = Tokens::of(AppTheme::Dark, UiSkin::Modern);
+        apply_theme(&ctx, AppTheme::Dark, None);
+        let t = Tokens::of(AppTheme::Dark);
         let mut state = GuiState::new();
         state.set_toast("older message");
         state.set_toast("newer message");
@@ -413,8 +407,8 @@ mod tests {
     fn hovering_the_stack_spreads_it() {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
-        let t = Tokens::of(AppTheme::Dark, UiSkin::Modern);
+        apply_theme(&ctx, AppTheme::Dark, None);
+        let t = Tokens::of(AppTheme::Dark);
         let mut state = GuiState::new();
         state.set_toast("older message");
         state.set_toast("newer message");
@@ -471,8 +465,8 @@ mod tests {
     fn clicking_a_toast_starts_its_exit() {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
-        let t = Tokens::of(AppTheme::Dark, UiSkin::Modern);
+        apply_theme(&ctx, AppTheme::Dark, None);
+        let t = Tokens::of(AppTheme::Dark);
         let mut state = GuiState::new();
         state.set_toast("Configuration saved");
 
@@ -566,13 +560,13 @@ mod tests {
         }
     }
 
-    /// Paints one toast with the given skin and returns the card rects (a shadow paints a
-    /// rounded rect too, so only the card's outlined rect is kept).
-    fn painted_cards(skin: UiSkin, message: &str) -> Vec<(egui::Rect, CornerRadius)> {
+    /// Paints one toast and returns the card rects (a shadow paints a rounded rect too, so only
+    /// the card's outlined rect is kept).
+    fn painted_cards(message: &str) -> Vec<(egui::Rect, CornerRadius)> {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        apply_theme(&ctx, AppTheme::Dark, skin, None);
-        let t = Tokens::of(AppTheme::Dark, skin);
+        apply_theme(&ctx, AppTheme::Dark, None);
+        let t = Tokens::of(AppTheme::Dark);
         let mut state = GuiState::new();
         state.set_toast(message);
 

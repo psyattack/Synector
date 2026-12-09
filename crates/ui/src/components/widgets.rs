@@ -5,7 +5,6 @@ use std::sync::Arc;
 use egui::{
     Color32, CornerRadius, Galley, Rect, Response, Sense, Stroke, Ui, pos2, vec2,
 };
-use synector_core::config::UiSkin;
 use crate::theme::{self, Tokens};
 
 pub use super::duration::{
@@ -15,9 +14,8 @@ pub use super::duration::{
 
 /// `text` laid out uppercase in `family`, `spacing` points between letters.
 ///
-/// The voice belongs to the design language, not to the skin: both generations keep the studio
-/// typography (mono caps labels, Archivo display), so a skin only changes geometry, surfaces and
-/// motion.
+/// The voice belongs to the design language: the studio typography (mono caps labels, Archivo
+/// display) is fixed, and the metrics only change geometry, surfaces and motion.
 pub fn caps(
     ui: &Ui,
     text: &str,
@@ -88,16 +86,12 @@ pub fn section_heading(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
-/// A small status badge: a chip in the label voice of the skin.
+/// A small status badge: a chip in the label voice of the interface.
 pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
     let t = Tokens::get(ui.ctx());
     let galley = caps(ui, text, 10.0, theme::mono(), 1.0, color);
     let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 12.0, 20.0), Sense::hover());
-    let fill = if t.metrics().skin == UiSkin::Classic {
-        t.sunken
-    } else {
-        t.raised()
-    };
+    let fill = t.raised();
     ui.painter().rect(
         rect,
         CornerRadius::same(t.metrics().control_radius),
@@ -147,65 +141,37 @@ struct KindPaint {
 
 /// Resolves a [`Kind`] once so [`button`] and [`compact_button`] always paint a variant
 /// the same way. `hover` is the eased 0..1 pointer state, so the transition is smooth without
-/// any view having to animate it. Compact buttons live in dense bars, so their resting
-/// `Secondary` fill uses the recessed surface.
-fn kind_paint(kind: Kind, t: &Tokens, hover: f32, compact: bool) -> KindPaint {
-    if t.metrics().skin == UiSkin::Modern {
-        // The modern generation: a monochrome call to action, lift-based secondary, no accent
-        // slabs. The accent is reserved for focus and selection.
-        return match kind {
-            Kind::Primary => KindPaint {
-                // The page colour is mixed in instead of lifting the fill through gamma: a gamma
-                // lift cannot dim the black primary of the light palette, so its hover would be
-                // invisible there.
-                fill: t.ink_strong.lerp_to_gamma(t.bg, 0.16 * hover),
-                stroke: Stroke::NONE,
-                ink: t.bg,
-                gloss: false,
-            },
-            Kind::Danger => KindPaint {
-                fill: t.bad.gamma_multiply(1.0 + 0.12 * hover),
-                stroke: Stroke::NONE,
-                ink: Color32::WHITE,
-                gloss: false,
-            },
-            Kind::Secondary => KindPaint {
-                // A translucent tint instead of an opaque grey slab: the page wash shows
-                // through, and the hover is felt in the border and the label.
-                fill: t.glass_button(hover),
-                stroke: Stroke::new(
-                    t.metrics().hairline_w,
-                    t.line.lerp_to_gamma(t.line_strong, 0.55 + 0.45 * hover),
-                ),
-                ink: t.ink.lerp_to_gamma(t.ink_strong, hover),
-                gloss: true,
-            },
-        };
-    }
-
-    let dim = 1.0 - 0.15 * hover;
+/// any view having to animate it.
+fn kind_paint(kind: Kind, t: &Tokens, hover: f32) -> KindPaint {
+    // A monochrome call to action, a lift-based secondary, no accent slabs. The accent is
+    // reserved for focus and selection.
     match kind {
         Kind::Primary => KindPaint {
-            fill: t.invert_bg.gamma_multiply(dim),
+            // The page colour is mixed in instead of lifting the fill through gamma: a gamma
+            // lift cannot dim the black primary of the light palette, so its hover would be
+            // invisible there.
+            fill: t.ink_strong.lerp_to_gamma(t.bg, 0.16 * hover),
             stroke: Stroke::NONE,
-            ink: t.invert_fg,
+            ink: t.bg,
             gloss: false,
         },
         Kind::Danger => KindPaint {
-            fill: t.bad.gamma_multiply(dim),
+            fill: t.bad.gamma_multiply(1.0 + 0.12 * hover),
             stroke: Stroke::NONE,
             ink: Color32::WHITE,
             gloss: false,
         },
-        Kind::Secondary => {
-            let rest = if compact { t.sunken } else { t.bg };
-            KindPaint {
-                fill: rest.lerp_to_gamma(t.invert_bg, hover),
-                stroke: Stroke::new(1.0, t.line_strong.gamma_multiply(1.0 - hover)),
-                ink: t.ink.lerp_to_gamma(t.invert_fg, hover),
-                gloss: false,
-            }
-        }
+        Kind::Secondary => KindPaint {
+            // A translucent tint instead of an opaque grey slab: the page wash shows through,
+            // and the hover is felt in the border and the label.
+            fill: t.glass_button(hover),
+            stroke: Stroke::new(
+                t.metrics().hairline_w,
+                t.line.lerp_to_gamma(t.line_strong, 0.55 + 0.45 * hover),
+            ),
+            ink: t.ink.lerp_to_gamma(t.ink_strong, hover),
+            gloss: true,
+        },
     }
 }
 
@@ -270,8 +236,8 @@ pub fn button(ui: &mut Ui, text: &str, kind: Kind, width: f32) -> Response {
     button_with_height(ui, text, kind, width, height)
 }
 
-/// Same button at an explicit height. Bars whose content must not follow the skin's control row
-/// (the rule editor's footer keeps one row height in both generations) pass their own height.
+/// Same button at an explicit height. Bars whose content must not follow the control row (the
+/// rule editor's footer keeps its own strip height) pass their own height.
 pub fn button_with_height(ui: &mut Ui, text: &str, kind: Kind, width: f32, height: f32) -> Response {
     let t = Tokens::get(ui.ctx());
     let galley = caps(ui, text, theme::HUD_SIZE, theme::mono_bold(), theme::BUTTON_SPACING, t.ink);
@@ -283,7 +249,7 @@ pub fn button_with_height(ui: &mut Ui, text: &str, kind: Kind, width: f32, heigh
     // One eased hover value per button: the transition lives in the theme layer, not in views.
     let hover_seconds = if theme::motion::scroll_in_progress(ui.ctx()) { 0.0 } else { t.metrics().motion.fast };
     let hover = theme::motion::animate_bool(ui.ctx(), resp.id.with("kind_hover"), hovered, hover_seconds);
-    let paint = kind_paint(kind, &t, hover, false);
+    let paint = kind_paint(kind, &t, hover);
     paint_kind_button(ui, &t, &resp, galley, text, enabled, paint);
     finish_kind_button(resp, enabled)
 }
@@ -333,7 +299,7 @@ pub fn full_width_action_button(
     resp.clicked()
 }
 
-/// Toggle switch with an animated track and thumb, sized and voiced by the active skin.
+/// Toggle switch with an animated track and thumb, sized and voiced by the metrics.
 pub fn toggle_switch(ui: &mut Ui, on: &mut bool) -> Response {
     let t = Tokens::get(ui.ctx());
     let metrics = t.metrics();
@@ -346,7 +312,7 @@ pub fn toggle_switch(ui: &mut Ui, on: &mut bool) -> Response {
     let enabled = ui.is_enabled();
     let hovered = resp.hovered() && enabled;
 
-    // The skin owns the duration, the OS owns whether motion is allowed at all.
+    // The metrics own the duration, the OS owns whether motion is allowed at all.
     let how_on = theme::motion::animate_bool(
         ui.ctx(),
         resp.id,
@@ -355,15 +321,7 @@ pub fn toggle_switch(ui: &mut Ui, on: &mut bool) -> Response {
     );
 
     let bg_color = {
-        let off_bg = if hovered {
-            t.line_strong
-        } else {
-            if metrics.skin == UiSkin::Modern {
-                t.raised()
-            } else {
-                t.sunken
-            }
-        };
+        let off_bg = if hovered { t.line_strong } else { t.raised() };
         let on_bg = if hovered { t.accent.gamma_multiply(0.85) } else { t.accent };
         off_bg.lerp_to_gamma(on_bg, how_on)
     };
@@ -419,7 +377,7 @@ pub fn compact_button(ui: &mut Ui, text: &str, kind: Kind, height: f32) -> Respo
 
     let hover_seconds = if theme::motion::scroll_in_progress(ui.ctx()) { 0.0 } else { t.metrics().motion.fast };
     let hover = theme::motion::animate_bool(ui.ctx(), resp.id.with("kind_hover"), hovered, hover_seconds);
-    let paint = kind_paint(kind, &t, hover, true);
+    let paint = kind_paint(kind, &t, hover);
     paint_kind_button(ui, &t, &resp, galley, text, enabled, paint);
     finish_kind_button(resp, enabled)
 }
@@ -441,12 +399,11 @@ impl<'a> Cell<'a> {
     }
 }
 
-/// Mutually exclusive options in a row of cells. The classic generation inverts the chosen
-/// cell; the modern one slides a lifted pill to it and drops the internal dividers.
+/// Mutually exclusive options in a row of cells: the chosen cell is lifted behind its label and
+/// the group shares one hairline outline instead of internal dividers.
 pub fn cells<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, Cell<'_>)]) -> bool {
     let t = Tokens::get(ui.ctx());
     let metrics = t.metrics();
-    let classic = metrics.skin == UiSkin::Classic;
     let radius = CornerRadius::same(metrics.control_radius);
     let mut changed = false;
     /// One laid-out segment: its rect, its label, an optional count and the ink it must be
@@ -469,11 +426,7 @@ pub fn cells<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, Cel
             let label = hud_galley(ui, cell.label, t.ink);
             let count = cell.count.map(|(n, highlight)| {
                 let c = if on {
-                    if classic {
-                        t.invert_fg.gamma_multiply(0.65)
-                    } else {
-                        t.muted
-                    }
+                    t.muted
                 } else {
                     highlight.filter(|_| n > 0).unwrap_or(t.faint)
                 };
@@ -484,10 +437,6 @@ pub fn cells<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, Cel
             let hovered = resp.hovered();
 
             let ink = if on || hovered { t.ink_strong } else { t.muted };
-            if classic && (on || hovered) {
-                let fill = if on { t.invert_bg } else { t.sunken };
-                ui.painter().rect_filled(rect, radius, fill);
-            }
 
             let resp = if !cell.tip.trim().is_empty() {
                 resp.on_hover_text(cell.tip)
@@ -498,14 +447,13 @@ pub fn cells<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, Cel
                 *value = *opt;
                 changed = true;
             }
-            let ink = if on && classic { t.invert_fg } else { ink };
             placed.push(PlacedCell { rect, label, count, ink, on });
         }
     });
 
     for cell in &placed {
-        // The modern chosen segment is simply lifted; there is no slide between options.
-        if cell.on && !classic {
+        // The chosen segment is simply lifted; there is no slide between options.
+        if cell.on {
             ui.painter().rect_filled(cell.rect.shrink(1.0), radius, t.raised_hover());
         }
         let text_rect = cell.rect.shrink2(vec2(12.0, 0.0));
@@ -517,14 +465,12 @@ pub fn cells<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, Cel
     }
 
     if let (Some(first), Some(last)) = (placed.first(), placed.last()) {
-        let p = ui.painter();
-        p.rect_stroke(first.rect.union(last.rect), radius, t.hairline(), egui::StrokeKind::Inside);
-        if classic {
-            let (top, bottom) = (first.rect.top(), first.rect.bottom());
-            for cell in placed.iter().skip(1) {
-                p.vline(cell.rect.left(), top..=bottom, t.hairline());
-            }
-        }
+        ui.painter().rect_stroke(
+            first.rect.union(last.rect),
+            radius,
+            t.hairline(),
+            egui::StrokeKind::Inside,
+        );
     }
 
     changed
@@ -771,8 +717,8 @@ pub fn glyph_button_quiet(ui: &mut Ui, glyph: Glyph, tip: &str) -> Response {
 }
 
 /// An outlined icon button with an explicit icon size and no fill at all: only the border marks
-/// the button in both skins. The header navigation uses it, so the glyph pair sits on the same
-/// surface as the title bar instead of on two grey slabs.
+/// the button. The header navigation uses it, so the glyph pair sits on the same surface as the
+/// title bar instead of on two grey slabs.
 pub fn glyph_button_outlined(
     ui: &mut Ui,
     glyph: Glyph,
@@ -820,8 +766,8 @@ fn glyph_button_impl(
     let hovered = resp.hovered();
     let p = ui.painter();
     let (fill, stroke, c) = match chrome {
-        // No fill in either skin: the border alone marks the button, and hover only strengthens
-        // the outline and the ink.
+        // No fill: the border alone marks the button, and hover only strengthens the outline
+        // and the ink.
         GlyphChrome::Outlined => (
             Color32::TRANSPARENT,
             if hovered {
@@ -831,7 +777,7 @@ fn glyph_button_impl(
             },
             if hovered { t.ink_strong } else { t.ink },
         ),
-        GlyphChrome::Quiet if metrics.skin == UiSkin::Modern => {
+        GlyphChrome::Quiet => {
             // No resting chrome at all; the hover supplies both the tint and the outline.
             if hovered {
                 (
@@ -851,7 +797,7 @@ fn glyph_button_impl(
             ),
             t.bad,
         ),
-        GlyphChrome::Framed if metrics.skin == UiSkin::Modern => {
+        GlyphChrome::Framed => {
             if active {
                 (
                     t.glass_button(1.0),
@@ -869,8 +815,6 @@ fn glyph_button_impl(
                 )
             }
         }
-        _ if active || hovered => (t.invert_bg, Stroke::NONE, t.invert_fg),
-        _ => (t.bg, Stroke::new(metrics.hairline_w, t.line_strong), t.ink),
     };
     p.rect(
         rect,
@@ -986,7 +930,7 @@ pub fn checkbox_group<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -
     ret
 }
 
-/// A compact checkbox that does not inflate to the skin's control height.
+/// A compact checkbox that does not inflate to the control height.
 pub fn checkbox(ui: &mut Ui, checked: &mut bool, text: impl Into<egui::WidgetText>) -> Response {
     let old_h = ui.spacing().interact_size.y;
     ui.spacing_mut().interact_size.y = 20.0;
@@ -1077,8 +1021,8 @@ pub fn header_search_id() -> egui::Id {
 }
 
 /// A catalog search input in the shared visual language: an embedded magnifying glass, a field
-/// radius from the active skin metrics, an integrated clear button, a background-free outlined
-/// field and subtle focus highlighting. It fills the available width.
+/// radius from the metrics, an integrated clear button, a background-free outlined field and
+/// subtle focus highlighting. It fills the available width.
 pub fn catalog_search_box(ui: &mut Ui, query: &mut String, hint_text: &str) -> Response {
     let t = Tokens::get(ui.ctx());
     let search_w = ui.available_width().max(60.0);
@@ -1095,7 +1039,7 @@ pub fn catalog_search_box(ui: &mut Ui, query: &mut String, hint_text: &str) -> R
 }
 
 /// The same search field with an explicit width, for toolbars that must not stretch. The height
-/// always comes from the active skin, like every other control.
+/// always comes from the metrics, like every other control.
 pub fn catalog_search_box_sized(
     ui: &mut Ui,
     query: &mut String,
@@ -1116,7 +1060,7 @@ pub fn catalog_search_box_sized(
 }
 
 /// The same search field with an explicit corner radius, so a catalog whose cards keep one radius
-/// across both skins can make the field above the grid share it. Fills the available width.
+/// can make the field above the grid share it. Fills the available width.
 pub fn catalog_search_box_with_corner(
     ui: &mut Ui,
     query: &mut String,
@@ -1166,7 +1110,7 @@ fn search_field(
     let is_hovered = box_resp.hovered();
     // Every search field is background-free: a default-weight outline is the only chrome. The
     // same hairline answers the pointer and the accent answers focus, so no field grows a
-    // thicker ring or a fill in either skin.
+    // thicker ring or a fill.
     let border = if is_focused {
         Stroke::new(t.metrics().hairline_w, t.accent_ink)
     } else if is_hovered {
@@ -1266,7 +1210,6 @@ mod tests {
         crate::theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
 
@@ -1312,7 +1255,6 @@ mod tests {
         crate::theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
 
@@ -1364,7 +1306,6 @@ mod tests {
         crate::theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
         let mut output = ctx.run_ui(
@@ -1392,15 +1333,16 @@ mod tests {
         assert!(seen, "the icon must be painted");
     }
 
+    /// The primary button must show hover feedback in every palette, without changing its label.
     #[test]
-    fn modern_primary_reacts_to_hover_in_both_palettes() {
+    fn primary_reacts_to_hover_in_both_palettes() {
         for theme in [
             synector_core::config::AppTheme::Dark,
             synector_core::config::AppTheme::Light,
         ] {
-            let t = Tokens::of(theme, UiSkin::Modern);
-            let rest = kind_paint(Kind::Primary, &t, 0.0, false);
-            let hovered = kind_paint(Kind::Primary, &t, 1.0, false);
+            let t = Tokens::of(theme);
+            let rest = kind_paint(Kind::Primary, &t, 0.0);
+            let hovered = kind_paint(Kind::Primary, &t, 1.0);
             assert_ne!(
                 rest.fill, hovered.fill,
                 "the primary button must show hover feedback in {theme:?}"
@@ -1410,29 +1352,23 @@ mod tests {
     }
 
     #[test]
-    fn kind_paint_resolves_every_variant_for_both_button_sizes() {
+    fn kind_paint_resolves_every_variant() {
         let t = Tokens::DARK;
 
-        let primary = kind_paint(Kind::Primary, &t, 0.0, false);
-        assert_eq!(primary.fill, t.invert_bg);
-        assert_eq!(primary.ink, t.invert_fg);
+        let primary = kind_paint(Kind::Primary, &t, 0.0);
+        assert_eq!(primary.fill, t.ink_strong);
+        assert_eq!(primary.ink, t.bg);
         assert_eq!(primary.stroke, Stroke::NONE);
-        // The compact helper used to paint Primary with the accent colour instead.
-        let primary_compact = kind_paint(Kind::Primary, &t, 0.0, true);
-        assert_eq!(primary_compact.fill, t.invert_bg);
-        assert_eq!(primary_compact.ink, t.invert_fg);
-        assert_ne!(kind_paint(Kind::Primary, &t, 1.0, false).fill, t.invert_bg);
+        assert_ne!(kind_paint(Kind::Primary, &t, 1.0).fill, t.ink_strong);
 
-        let secondary = kind_paint(Kind::Secondary, &t, 0.0, false);
-        assert_eq!(secondary.fill, t.bg);
+        let secondary = kind_paint(Kind::Secondary, &t, 0.0);
+        assert_eq!(secondary.fill, t.glass_button(0.0));
         assert_eq!(secondary.ink, t.ink);
         assert_eq!(secondary.stroke.width, 1.0);
-        assert_eq!(kind_paint(Kind::Secondary, &t, 0.0, true).fill, t.sunken);
-        let secondary_hovered = kind_paint(Kind::Secondary, &t, 1.0, false);
-        assert_eq!(secondary_hovered.fill, t.invert_bg);
-        assert_eq!(secondary_hovered.ink, t.invert_fg);
+        let secondary_hovered = kind_paint(Kind::Secondary, &t, 1.0);
+        assert_eq!(secondary_hovered.ink, t.ink_strong);
 
-        let danger = kind_paint(Kind::Danger, &t, 0.0, true);
+        let danger = kind_paint(Kind::Danger, &t, 0.0);
         assert_eq!(danger.fill, t.bad);
         assert_eq!(danger.ink, Color32::WHITE);
     }

@@ -68,7 +68,7 @@ fn dnd_drop_target<'a>(ids: &[&'a str], src_idx: usize, dst_slot: usize) -> Opti
 }
 
 /// Rules list drop line: 16 px, 0.16 s, rail inset 16/16 and a plain 20 px bead. The corner
-/// follows the skin, so a rounded generation gets a capsule instead of a rectangle.
+/// follows the metrics, so the line reads as a capsule instead of a rectangle.
 fn rule_drop_line_style(t: &Tokens) -> dnd::DropLineStyle {
     dnd::DropLineStyle {
         height: 16.0,

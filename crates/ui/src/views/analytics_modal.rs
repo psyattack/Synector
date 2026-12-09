@@ -1301,7 +1301,6 @@ mod tests {
         crate::theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
         let t = Tokens::get(&ctx);
@@ -1371,7 +1370,7 @@ mod tests {
     fn card_titles_share_one_top_inset() {
         let ctx = egui::Context::default();
         theme::install_fonts(&ctx);
-        let t = Tokens::of(synector_core::config::AppTheme::Dark, synector_core::config::UiSkin::Modern);
+        let t = Tokens::of(synector_core::config::AppTheme::Dark);
         let loc = synector_core::i18n::get(synector_core::i18n::Language::English);
         let state = analytics_state();
         let snapshot = state.analytics.as_ref();

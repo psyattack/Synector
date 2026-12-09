@@ -3,27 +3,19 @@
 //! Owner of the presentation helpers that are neither colour roles nor geometry metrics, so a
 //! view does not grow its own copy of the resolution rules.
 
-use egui::{Color32, Context, CornerRadius, Mesh, Shape};
+use egui::{Color32, Context, Mesh, Shape};
 use egui::epaint::Vertex;
-
-use synector_core::config::UiSkin;
 
 use super::tokens::Tokens;
 
 /// Paints the surface every panel sits on.
 ///
-/// The classic skin paints the flat page colour. The modern skin paints a quiet two-stop wash
-/// instead, because its panels are translucent ([`Tokens::surface`]) and need something layered
-/// to sit on; the wash is derived from the palette, never from a decorative accent, so it works
-/// in both palettes and never turns into a glow.
+/// A quiet two-stop wash, because the panels are translucent ([`Tokens::surface`]) and need
+/// something layered to sit on; the wash is derived from the palette, never from a decorative
+/// accent, so it works in both palettes and never turns into a glow.
 pub(crate) fn paint_backdrop(ctx: &Context, t: &Tokens) {
     let rect = ctx.content_rect();
     let painter = ctx.layer_painter(egui::LayerId::background());
-
-    if t.metrics().skin == UiSkin::Classic {
-        painter.rect_filled(rect, CornerRadius::ZERO, t.bg);
-        return;
-    }
 
     let (top, bottom) = if t.dark {
         (t.bg.gamma_multiply(1.12), t.bg.gamma_multiply(0.88))
@@ -62,7 +54,7 @@ pub(crate) fn paint_backdrop(ctx: &Context, t: &Tokens) {
 /// A recessed bordered surface: a well, a card body or an inset panel.
 ///
 /// Views use this instead of repeating `Frame::new().fill(sunken).stroke(hairline)` with a
-/// literal radius, so an inset surface follows the skin.
+/// literal radius, so an inset surface follows the metrics.
 pub(crate) fn well(t: &Tokens) -> egui::Frame {
     egui::Frame::new()
         .fill(t.sunken)
@@ -87,21 +79,19 @@ mod tests {
     use synector_core::models::RuleTag;
 
     #[test]
-    fn backdrop_paints_one_layer_for_both_skins_and_palettes() {
-        for skin in [UiSkin::Classic, UiSkin::Modern] {
-            for theme in [AppTheme::Dark, AppTheme::Light] {
-                let ctx = egui::Context::default();
-                let tokens = Tokens::of(theme, skin);
-                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                    paint_backdrop(ui.ctx(), &tokens);
-                });
-                // A test does not upload textures, and an unhandled delta panics on drop.
-                output.textures_delta.clear();
-                assert!(
-                    !output.shapes.is_empty(),
-                    "the backdrop must paint something for {skin:?}/{theme:?}"
-                );
-            }
+    fn backdrop_paints_one_layer_for_both_palettes() {
+        for theme in [AppTheme::Dark, AppTheme::Light] {
+            let ctx = egui::Context::default();
+            let tokens = Tokens::of(theme);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                paint_backdrop(ui.ctx(), &tokens);
+            });
+            // A test does not upload textures, and an unhandled delta panics on drop.
+            output.textures_delta.clear();
+            assert!(
+                !output.shapes.is_empty(),
+                "the backdrop must paint something for {theme:?}"
+            );
         }
     }
 

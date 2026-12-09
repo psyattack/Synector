@@ -85,7 +85,6 @@ pub struct GuiState {
     /// Whether the palette follows the Windows colour scheme; `theme` is then the effective
     /// palette and the persisted fallback at once.
     pub(crate) follow_system_theme: bool,
-    pub(crate) ui_skin: synector_core::config::UiSkin,
     pub(crate) accent: Option<String>,
     pub(crate) toasts: ToastStack,
     pub(crate) is_daemon_connected: bool,
@@ -205,7 +204,6 @@ impl GuiState {
             language: settings.language,
             theme: settings.theme,
             follow_system_theme: settings.follow_system_theme,
-            ui_skin: settings.ui_skin,
             accent: settings.accent,
             toasts: ToastStack::default(),
             is_daemon_connected: false,
@@ -312,11 +310,6 @@ impl GuiState {
         if let Some(system) = synector_core::config::AppTheme::system() {
             self.theme = system;
         }
-    }
-
-    /// Switches the visual generation. The palette is untouched: the two axes are independent.
-    pub fn set_ui_skin(&mut self, skin: synector_core::config::UiSkin) {
-        self.ui_skin = skin;
     }
 
     /// Sets the custom accent (`#RRGGBB`), or clears it back to the palette default.

@@ -64,7 +64,6 @@ struct TagPillChrome {
 pub(crate) struct TagPillStyle {
     /// Pill height in points; callers allocate or place the rect with it.
     pub(crate) height: f32,
-    corner: u8,
     pad_left: f32,
     pad_right: f32,
     min_width: f32,
@@ -77,10 +76,9 @@ pub(crate) struct TagPillStyle {
 }
 
 impl TagPillStyle {
-    /// Rules-list card pill: 17 px tall, corner 3, mono 9.5 text, phosphor 10 galley icon.
+    /// Rules-list card pill: 17 px tall, mono 9.5 text, phosphor 10 galley icon.
     pub(crate) const CARD: Self = Self {
         height: 17.0,
-        corner: 3,
         pad_left: 5.0,
         pad_right: 5.0,
         min_width: 18.0,
@@ -96,10 +94,9 @@ impl TagPillStyle {
         hover_chrome: None,
     };
 
-    /// Inspector editor pill: 20 px tall, corner 10, 10 medium text, 14 px icon slot at 11 px.
+    /// Inspector editor pill: 20 px tall, 10 medium text, 14 px icon slot at 11 px.
     pub(crate) const INSPECTOR_EDITOR: Self = Self {
         height: 20.0,
-        corner: 10,
         pad_left: 8.0,
         pad_right: 16.0,
         min_width: 0.0,
@@ -119,10 +116,9 @@ impl TagPillStyle {
         hover_chrome: None,
     };
 
-    /// Inspector picker pill: 18 px tall, corner 9, 9.5 medium text, 12 px icon slot at 10 px.
+    /// Inspector picker pill: 18 px tall, 9.5 medium text, 12 px icon slot at 10 px.
     pub(crate) const INSPECTOR_PICKER: Self = Self {
         height: 18.0,
-        corner: 9,
         pad_left: 6.0,
         pad_right: 8.0,
         min_width: 0.0,
@@ -218,11 +214,7 @@ pub(crate) fn paint_tag_pill(
         _ => style.chrome,
     };
     let t = crate::theme::Tokens::get(ui.ctx());
-    let corner = if t.metrics().skin == synector_core::config::UiSkin::Modern {
-        t.metrics().chip_radius
-    } else {
-        style.corner
-    };
+    let corner = t.metrics().chip_radius;
     let painter = ui.painter();
     painter.rect(
         rect,

@@ -1,7 +1,7 @@
 //! Fonts: the bundled type stacks, the per-role families and their registration.
 //!
 //! The families are registered once per context ([`install_fonts`]); which of them a given text
-//! style uses is decided by the style layer, so a skin can change the typographic voice without
+//! style uses is decided by the style layer, so the typographic voice can change without
 //! reloading any font file.
 
 use std::sync::Arc;

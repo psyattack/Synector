@@ -144,7 +144,7 @@ pub fn render_modal_header(
 /// Features:
 /// - **Modern Cinematic animation**: graceful rise (`+24px -> 0px`), depth zoom (`0.92 -> 1.00`),
 ///   and smooth card opacity fade (`0.0 -> 1.0`) preventing harsh dark pop-in.
-/// - **Asymmetric timing**: the active skin's motion metrics open slower than they close.
+/// - **Asymmetric timing**: the motion metrics open slower than they close.
 /// - **Consistent theming**: automatic depth shadow, background fills, border strokes, hairline dividers,
 ///   and optional signature top accent stripe.
 /// - **Nested dialogs**: a modal opened over another modal dims the card below it instead of
@@ -276,7 +276,7 @@ impl Modal {
             }
         }
 
-        // The skin owns the duration; the platform may veto motion entirely.
+        // The metrics own the duration; the platform may veto motion entirely.
         let motion = t.metrics().motion;
         let seconds = if self.is_open {
             motion.modal_open

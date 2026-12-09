@@ -483,7 +483,7 @@ mod tests {
     fn unit_dropdown_aligns_with_numeric_field() {
         let ctx = egui::Context::default();
         crate::theme::install_fonts(&ctx);
-        crate::theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, synector_core::config::UiSkin::Classic, None);
+        crate::theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
         let loc = synector_core::i18n::get(synector_core::i18n::Language::English);
         let mut seconds = 90.0_f64;
         let mut drag_rect = None;

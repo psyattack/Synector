@@ -62,7 +62,6 @@ pub struct SynectorApp {
     state: GuiState,
     fonts_ready: bool,
     current_theme: Option<synector_core::config::AppTheme>,
-    current_skin: Option<synector_core::config::UiSkin>,
     current_accent: Option<[u8; 3]>,
     /// Latest geometry observed in this frame (used for change detection and exit persistence).
     last_window_state: Option<WindowState>,
@@ -93,13 +92,12 @@ impl SynectorApp {
         }
         let accent = theme::parse_accent(config.accent.as_deref());
         let theme = state.theme;
-        theme::apply_theme(&cc.egui_ctx, theme, config.ui_skin, accent);
+        theme::apply_theme(&cc.egui_ctx, theme, accent);
         let last_window_state = config.window;
         Self {
             state,
             fonts_ready: false,
             current_theme: Some(theme),
-            current_skin: Some(config.ui_skin),
             current_accent: accent,
             persisted_window_state: last_window_state.clone(),
             last_window_state,
@@ -114,9 +112,8 @@ impl SynectorApp {
 
     fn render_footer(&mut self, ui: &mut Ui, t: &Tokens) {
         let loc = self.state.loc();
-        // One footer row height in both skins: the modern control row is taller than the footer
-        // panel and used to shift the status line down by a pixel or two.
-        ui.spacing_mut().interact_size.y = theme::CONTROL_H;
+        // One footer row height: the status strip is shorter than a regular control row.
+        ui.spacing_mut().interact_size.y = theme::FOOTER_ROW_H;
 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -193,13 +190,9 @@ impl App for SynectorApp {
         }
         self.poll_system_theme();
         let accent = theme::parse_accent(self.state.accent.as_deref());
-        if self.current_theme != Some(self.state.theme)
-            || self.current_skin != Some(self.state.ui_skin)
-            || self.current_accent != accent
-        {
-            apply_theme(&ctx, self.state.theme, self.state.ui_skin, accent);
+        if self.current_theme != Some(self.state.theme) || self.current_accent != accent {
+            apply_theme(&ctx, self.state.theme, accent);
             self.current_theme = Some(self.state.theme);
-            self.current_skin = Some(self.state.ui_skin);
             self.current_accent = accent;
         }
 
@@ -269,8 +262,8 @@ impl App for SynectorApp {
         // otherwise.
         theme::tick_palette_fade(&ctx);
 
-        // The backdrop sits under every panel. The classic skin paints the flat page colour;
-        // the modern skin paints a quiet wash that its translucent surfaces show through.
+        // The backdrop sits under every panel: a quiet wash that the translucent surfaces show
+        // through.
         theme::paint_backdrop(&ctx, &tokens);
 
         // 1. Top Header Bar (title bar, rules search, analytics/settings glyphs)
@@ -287,8 +280,8 @@ impl App for SynectorApp {
             .exact_size(tokens.metrics().footer_h)
             .resizable(false)
             // The panel's built-in separator reserves an outer-margin row and lands below the
-            // border, which shifts the footer's visible top edge between skins. The hairline is
-            // painted on the border instead, in the skin's own hairline colour.
+            // border, which shifts the footer's visible top edge. The hairline is painted on the
+            // border instead, in the metrics' hairline colour.
             .show_separator_line(false)
             .frame(egui::Frame::new().fill(tokens.surface()).inner_margin(egui::Margin::symmetric(20, 0)))
             .show(ui, |ui| {
@@ -354,9 +347,9 @@ impl App for SynectorApp {
         // 10. Centered Editor Guide & Documentation Modal
         render_guide_modal(&ctx, &mut self.state);
 
-        // One footer separator for both skins: painted after the panels so the central panel
-        // cannot cover the boundary row, and in the background layer so the inspector drawer and
-        // other Areas stay above it.
+        // The footer separator is painted after the panels so the central panel cannot cover the
+        // boundary row, and in the background layer so the inspector drawer and other Areas stay
+        // above it.
         let footer_y = ctx.content_rect().bottom() - tokens.metrics().footer_h;
         ctx.layer_painter(egui::LayerId::new(
             egui::Order::Background,

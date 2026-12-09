@@ -406,14 +406,14 @@ fn default_share_file_name(scope: ShareExportScope, format: ShareFileFormat) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use synector_core::config::{AppTheme, UiSkin};
+    use synector_core::config::AppTheme;
     use crate::theme::{apply_theme, install_fonts};
 
     /// Renders the open dialog twice (the modal settles on the second pass) and returns the texts.
     fn rendered_texts(state: &mut GuiState) -> Vec<String> {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
+        apply_theme(&ctx, AppTheme::Dark, None);
         state.language = synector_core::i18n::Language::English;
         let mut texts = Vec::new();
         for time in [0.0, 0.1] {
@@ -455,7 +455,7 @@ mod tests {
     fn the_share_dialog_animates_closed() {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
+        apply_theme(&ctx, AppTheme::Dark, None);
         let mut state = GuiState::new();
         state.language = synector_core::i18n::Language::English;
         state.open_share_modal();

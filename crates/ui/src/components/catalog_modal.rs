@@ -19,7 +19,7 @@ use crate::components::widgets;
 use crate::theme::{self, Tokens};
 use synector_core::i18n::Strings;
 
-/// Corner radius shared by the catalog cards and the search field above the grid, in both skins.
+/// Corner radius shared by the catalog cards and the search field above the grid.
 const CARD_CORNER: CornerRadius = CornerRadius::same(6);
 
 /// Presentation metadata every catalog card exposes to the shared renderer.

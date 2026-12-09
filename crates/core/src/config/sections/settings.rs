@@ -50,7 +50,7 @@ impl WindowState {
 }
 
 /// The two shipped palettes. A palette is only colours; the geometry and typography of the
-/// interface belong to the GUI skin, so a skin switch never changes the theme and vice versa.
+/// interface belong to the GUI metrics layer, so a palette switch never changes them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum AppTheme {
@@ -106,26 +106,12 @@ impl AppTheme {
     }
 }
 
-/// The visual generation of the interface: its geometry, density, strokes and type voice.
-///
-/// Independent of [`AppTheme`]: switching the skin never changes the palette and switching the
-/// palette never changes the skin.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum UiSkin {
-    /// Rounded, layered, sans-serif. The default generation.
-    #[default]
-    Modern,
-    /// The original studio identity: hard edges, hairlines, mono labels.
-    Classic,
-}
-
 // ---------------------------------------------------------------------------
 // settings.json
 // ---------------------------------------------------------------------------
 
 /// Rarely written host preferences: window geometry, tray, disk logging, language, theme,
-/// skin, the Windows colour-scheme sync and update behaviour.
+/// the Windows colour-scheme sync and update behaviour.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Settings {
     #[serde(default = "default_version")]
@@ -155,8 +141,6 @@ pub struct Settings {
     /// explicit fallback.
     #[serde(default)]
     pub follow_system_theme: bool,
-    #[serde(default)]
-    pub ui_skin: UiSkin,
     /// Custom accent colour as #RRGGBB; absent means the palette's default accent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
@@ -176,7 +160,6 @@ impl Default for Settings {
             auto_install_updates: false,
             theme: AppTheme::Dark,
             follow_system_theme: false,
-            ui_skin: UiSkin::default(),
             accent: None,
         }
     }

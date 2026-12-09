@@ -7,7 +7,7 @@ use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use crate::components::modal::{render_modal_header, Modal, ModalHeader};
 use crate::components::widgets::{self, Kind};
 use crate::state::GuiState;
-use crate::theme::{self, Metrics, Palette, Tokens};
+use crate::theme::{self, Palette, Tokens};
 use synector_core::i18n::Strings;
 
 /// One row of the settings page. The search field matches the text [`SettingsRow::text`] returns
@@ -24,7 +24,6 @@ enum SettingsRow {
     Language,
     FollowSystemTheme,
     Theme,
-    Skin,
     Accent,
     UpdatesOnStartup,
     AutoInstallUpdates,
@@ -34,7 +33,7 @@ enum SettingsRow {
 impl SettingsRow {
     /// Every row exactly once, for the page-order and catalog-text guards in the tests.
     #[cfg(test)]
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 13] = [
         Self::Autorun,
         Self::TrayIcon,
         Self::HideTrayIcon,
@@ -44,7 +43,6 @@ impl SettingsRow {
         Self::Language,
         Self::FollowSystemTheme,
         Self::Theme,
-        Self::Skin,
         Self::Accent,
         Self::UpdatesOnStartup,
         Self::AutoInstallUpdates,
@@ -82,7 +80,6 @@ impl SettingsRow {
                 loc.settings_theme_follow_desc.to_string(),
             ),
             Self::Theme => (loc.settings_theme_title, loc.settings_theme_desc.to_string()),
-            Self::Skin => (loc.settings_skin_title, loc.settings_skin_desc.to_string()),
             Self::Accent => (loc.settings_accent_title, loc.settings_accent_desc.to_string()),
             Self::UpdatesOnStartup => (
                 loc.settings_updates_startup_title,
@@ -145,7 +142,6 @@ impl SettingsSection {
                 SettingsRow::Language,
                 SettingsRow::FollowSystemTheme,
                 SettingsRow::Theme,
-                SettingsRow::Skin,
                 SettingsRow::Accent,
             ],
             Self::Updates => &[
@@ -538,9 +534,6 @@ fn render_row_control(ui: &mut Ui, row: SettingsRow, ctx: &mut RowContext<'_>) {
         SettingsRow::Theme => {
             render_theme_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.t, ctx.loc)
         }
-        SettingsRow::Skin => {
-            render_skin_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.t, ctx.loc)
-        }
         SettingsRow::Accent => {
             render_accent_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.t, ctx.loc)
         }
@@ -813,7 +806,7 @@ fn render_theme_control(
         for (thm, label) in themes {
             // The preview comes from the live palette, so a Tokens change cannot
             // desynchronize the swatches from the theme the user actually gets.
-            let palette = Tokens::of(thm, t.metrics().skin);
+            let palette = Tokens::of(thm);
             let is_selected = state.theme == thm;
             let (rect, resp) =
                 ui.allocate_exact_size(vec2(96.0, t.metrics().control_h), Sense::click());
@@ -831,7 +824,6 @@ fn render_theme_control(
                 rect,
                 t,
                 palette.palette(),
-                t.metrics(),
                 is_selected,
                 resp.hovered(),
             );
@@ -845,77 +837,6 @@ fn render_theme_control(
                         Stroke::new(1.0, palette.line),
                     );
                 }
-            }
-
-            resp.widget_info(|| {
-                egui::WidgetInfo::selected(egui::Role::RadioButton, true, is_selected, label)
-            });
-            resp.on_hover_text(label)
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-        }
-    });
-}
-
-/// Skin generation row: preview tiles, mirroring the palette swatches above, so a third or
-/// fourth generation can be added as one more tile.
-fn render_skin_control(
-    ui: &mut Ui,
-    state: &mut GuiState,
-    cfg: &mut synector_core::config::Settings,
-    changed: &mut bool,
-    t: &Tokens,
-    loc: &Strings,
-) {
-    let skins = [
-        (synector_core::config::UiSkin::Modern, loc.settings_skin_modern),
-        (synector_core::config::UiSkin::Classic, loc.settings_skin_classic),
-    ];
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        for (skin, label) in skins {
-            let metrics = Metrics::of(skin);
-            let palette = Tokens::of(state.theme, skin);
-            let is_selected = state.ui_skin == skin;
-            let (rect, resp) =
-                ui.allocate_exact_size(vec2(96.0, t.metrics().control_h), Sense::click());
-            if resp.clicked() && !is_selected {
-                state.set_ui_skin(skin);
-                cfg.ui_skin = skin;
-                *changed = true;
-            }
-
-            // The miniature shows the generation's own geometry: strip, content well and a
-            // control whose corner radius is the skin's.
-            let well = paint_preview_tile(
-                ui,
-                rect,
-                t,
-                palette.palette(),
-                metrics,
-                is_selected,
-                resp.hovered(),
-            );
-            let painter = ui.painter();
-            let control_h = (well.height() - 10.0).clamp(6.0, 10.0);
-            let control = Rect::from_min_size(
-                well.min + vec2(5.0, 5.0),
-                vec2((well.width() * 0.5).max(18.0), control_h),
-            );
-            painter.rect_filled(
-                control,
-                egui::CornerRadius::same(metrics.control_radius.min(8)),
-                palette.accent_ink.gamma_multiply(0.7),
-            );
-            let dot = Rect::from_center_size(
-                pos2(control.right() + 8.0, control.center().y),
-                vec2(8.0, 8.0),
-            );
-            if dot.right() < well.right() && dot.bottom() < well.bottom() {
-                painter.rect_filled(
-                    dot,
-                    egui::CornerRadius::same(metrics.control_radius.min(4)),
-                    palette.sunken,
-                );
             }
 
             resp.widget_info(|| {
@@ -1044,18 +965,17 @@ fn render_update_check_control(ui: &mut Ui, state: &mut GuiState, loc: &Strings)
 }
 
 /// Paints the chrome every appearance preview tile shares: the selection border, the page
-/// colour, the accent strip and the content well. `metrics` belongs to the generation the tile
-/// previews, so a skin tile shows its own geometry. Returns the well rect, where the caller
-/// draws its miniature body.
+/// colour, the accent strip and the content well. Returns the well rect, where the caller draws
+/// its miniature body.
 fn paint_preview_tile(
     ui: &Ui,
     rect: Rect,
     t: &Tokens,
     palette: Palette,
-    metrics: Metrics,
     selected: bool,
     hovered: bool,
 ) -> Rect {
+    let metrics = t.metrics();
     let border = if selected {
         Stroke::new(2.0, t.accent)
     } else if hovered {
@@ -1307,7 +1227,6 @@ mod tests {
         state.settings_search_query = loc.settings_section_appearance.to_string();
         let texts = page_texts(&ctx, &mut state, vec2(1000.0, 3000.0));
         assert!(text_index(&texts, loc.settings_theme_title).is_some());
-        assert!(text_index(&texts, loc.settings_skin_title).is_some());
         assert!(text_index(&texts, loc.settings_autorun_title).is_none());
         assert!(text_index(&texts, loc.settings_updates_startup_title).is_none());
 
@@ -1509,7 +1428,6 @@ mod tests {
         theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
         let t = Tokens::get(&ctx);

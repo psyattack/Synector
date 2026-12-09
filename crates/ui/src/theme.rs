@@ -1,28 +1,26 @@
 //! Design-token layer of the GUI: one resolved style per frame.
 //!
-//! Two independent axes meet here and nowhere else:
+//! The design layers meet here and nowhere else:
 //!
 //! - [`tokens`] owns the colour palettes and the resolved [`Tokens`] a view reads;
-//! - [`skin`] owns the geometry, density, stroke, elevation and motion metrics;
+//! - [`metrics`] owns the geometry, density, stroke, elevation and motion metrics;
 //! - [`style`] derives egui's `Visuals`, spacing and text styles from both;
 //! - [`motion`] answers whether the platform wants animated transitions;
 //! - [`paint`] holds the shared painting helpers (including the window backdrop);
 //! - [`fonts`] registers the bundled and system type stacks.
 //!
 //! Views read [`Tokens`] for roles and metrics instead of hardcoding colours, radii or control
-//! heights, so a new visual generation is a new metrics value rather than a second view tree.
-//! The few surfaces that genuinely compose differently per generation — the filter cells, the
-//! appearance previews — read `Metrics::skin` for that one branch, never to pick a colour.
+//! heights, so a layout change is a metrics value rather than a sweep through the view tree.
 
 mod fonts;
+mod metrics;
 pub mod motion;
 mod paint;
-mod skin;
 mod style;
 mod tokens;
 
 pub use fonts::*;
-pub use skin::*;
+pub use metrics::*;
 pub use style::*;
 pub use tokens::*;
 
@@ -43,8 +41,8 @@ mod tests {
         }
     }
 
-    /// The skin owns the corner radius of every framed surface. A view that picks a literal
-    /// radius cannot follow the active generation, so this guard keeps the sweep from eroding.
+    /// The metrics own the corner radius of every framed surface. A view that picks a literal
+    /// radius cannot follow the token layer, so this guard keeps the sweep from eroding.
     #[test]
     fn views_never_pick_a_literal_frame_radius() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/views");
@@ -63,7 +61,7 @@ mod tests {
         }
         assert!(
             offenders.is_empty(),
-            "frames take their corner radius from the skin, not from a literal: {offenders:?}"
+            "frames take their corner radius from the metrics, not from a literal: {offenders:?}"
         );
     }
 }

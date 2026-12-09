@@ -215,14 +215,13 @@ and restarts with it.
 
 ### How do I change the appearance?
 
-**Settings → Appearance** holds three independent controls — palette, skin generation and accent —
-plus a switch that lets Windows pick the palette. The palette swatches switch between the **Dark** and
-**Light** themes; *Follow Windows Theme* makes the palette track the Windows light/dark setting
-instead, without a restart. Picking a swatch by hand turns the switch off and freezes that palette as
-your choice. The **skin tiles** choose the interface generation — the modern look or the original
-studio one — while the palette stays whatever was picked. **Accent colour** offers presets and a
-custom colour picker for selection, focus rings and active controls; **Reset** clears the custom
-accent back to the palette's own. All choices apply immediately.
+**Settings → Appearance** holds two independent controls — palette and accent — plus a switch that
+lets Windows pick the palette. The palette swatches switch between the **Dark** and **Light** themes;
+*Follow Windows Theme* makes the palette track the Windows light/dark setting instead, without a
+restart. Picking a swatch by hand turns the switch off and freezes that palette as your choice.
+**Accent colour** offers presets and a custom colour picker for selection, focus rings and active
+controls; **Reset** clears the custom accent back to the palette's own. All choices apply
+immediately.
 
 ## Rules and triggers
 

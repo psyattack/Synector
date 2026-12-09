@@ -190,7 +190,6 @@ mod tests {
         crate::theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
         let mut state = GuiState::new();
@@ -266,7 +265,6 @@ mod tests {
         crate::theme::apply_theme(
             &ctx,
             synector_core::config::AppTheme::Dark,
-            synector_core::config::UiSkin::Modern,
             None,
         );
         let mut state = GuiState::new();

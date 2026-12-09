@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::sections::{
-    default_overlays, AppTheme, Library, RulesFile, RuntimeState, Settings, UiSkin, WindowState,
+    default_overlays, AppTheme, Library, RulesFile, RuntimeState, Settings, WindowState,
 };
 use super::storage::{
     clean_stale_temp_files, log_section_create_failure, LIBRARY_FILE, RULES_FILE, RUNTIME_FILE,
@@ -41,8 +41,6 @@ pub struct AppConfig {
     pub theme: AppTheme,
     #[serde(default)]
     pub follow_system_theme: bool,
-    #[serde(default)]
-    pub ui_skin: UiSkin,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
 
@@ -70,7 +68,6 @@ impl Default for AppConfig {
             auto_install_updates: false,
             theme: AppTheme::Dark,
             follow_system_theme: false,
-            ui_skin: UiSkin::default(),
             accent: None,
             rules: Vec::new(),
             overlays: default_overlays(),
@@ -197,7 +194,6 @@ impl AppConfig {
             auto_install_updates: settings.auto_install_updates,
             theme: settings.theme,
             follow_system_theme: settings.follow_system_theme,
-            ui_skin: settings.ui_skin,
             accent: settings.accent,
             rules,
             overlays: library.overlays,
@@ -219,7 +215,6 @@ impl AppConfig {
             auto_install_updates: self.auto_install_updates,
             theme: self.theme,
             follow_system_theme: self.follow_system_theme,
-            ui_skin: self.ui_skin,
             accent: self.accent.clone(),
         }
     }
@@ -237,7 +232,6 @@ impl AppConfig {
         self.auto_install_updates = settings.auto_install_updates;
         self.theme = settings.theme;
         self.follow_system_theme = settings.follow_system_theme;
-        self.ui_skin = settings.ui_skin;
         self.accent = settings.accent;
     }
 
@@ -406,7 +400,6 @@ mod tests {
             auto_install_updates: true,
             theme: AppTheme::Light,
             follow_system_theme: true,
-            ui_skin: UiSkin::Modern,
             accent: Some("#2d81ff".to_string()),
         };
         let mut config = AppConfig::default();

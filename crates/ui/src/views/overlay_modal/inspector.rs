@@ -58,7 +58,7 @@ struct ElementDndSession {
 }
 
 /// Overlay element list drop line: 20 px, 0.16 s, rail inset 20/8 and a plain 10 px bead. The
-/// corner follows the skin, like the other drop indicators.
+/// corner follows the metrics, like the other drop indicators.
 fn elem_drop_line_style(t: &Tokens) -> dnd::DropLineStyle {
     dnd::DropLineStyle {
         height: 20.0,

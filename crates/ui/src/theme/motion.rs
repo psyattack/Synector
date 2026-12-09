@@ -1,8 +1,8 @@
 //! Motion policy.
 //!
-//! A skin owns the intent (how long a drawer takes), the operating system owns the permission:
-//! when Windows is configured not to animate client areas, every duration collapses to zero and
-//! no transition schedules a repaint. The lookup is cached for the process lifetime.
+//! The metrics own the intent (how long a drawer takes), the operating system owns the
+//! permission: when Windows is configured not to animate client areas, every duration collapses
+//! to zero and no transition schedules a repaint. The lookup is cached for the process lifetime.
 
 fn animations_enabled_from_os() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -29,7 +29,7 @@ pub fn animations_enabled() -> bool {
     *ENABLED.get_or_init(animations_enabled_from_os)
 }
 
-/// A skin duration as it must be used: unchanged when animation is allowed, zero otherwise.
+/// A metrics duration as it must be used: unchanged when animation is allowed, zero otherwise.
 pub fn duration(seconds: f32) -> f32 {
     if animations_enabled() {
         seconds.max(0.0)
@@ -44,7 +44,7 @@ pub fn scroll_in_progress(ctx: &egui::Context) -> bool {
     ctx.input(|input| input.smooth_scroll_delta != egui::Vec2::ZERO)
 }
 
-/// Animates a boolean for the active skin, honouring the platform motion permission.
+/// Animates a boolean for the interface, honouring the platform motion permission.
 ///
 /// With motion disabled the target value is returned immediately, so no transition state is
 /// created and no extra repaint is scheduled.

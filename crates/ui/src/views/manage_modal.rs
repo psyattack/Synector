@@ -223,7 +223,7 @@ fn render_footer(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use synector_core::config::{AppTheme, UiSkin};
+    use synector_core::config::AppTheme;
     use crate::theme::{apply_theme, install_fonts};
     use synector_core::models::{MacroPreset, OverlayDefinition, Rule};
 
@@ -282,7 +282,7 @@ mod tests {
     fn the_manage_dialog_renders_pause_and_delete_sections() {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        apply_theme(&ctx, AppTheme::Dark, UiSkin::Modern, None);
+        apply_theme(&ctx, AppTheme::Dark, None);
         let mut state = state_with_manage_items();
         state.language = synector_core::i18n::Language::English;
         state.open_manage_modal();
