@@ -6,8 +6,9 @@ use sha2::{Digest, Sha256};
 use super::apply::{apply_update_and_restart, shutdown_for_update};
 use synector_core::ipc::{InstallMode, ReleaseInfo, UpdateAsset};
 use synector_platform::updater::{
-    current_install_mode, extract_exe_from_zip, init_tls, is_zip_archive, open_and_verify_sha256,
-    prepare_update_temp_dir, remove_dir_quietly, resolve_portable_update_target, UPDATE_TEMP_PREFIX,
+    current_install_mode, init_tls, is_zip_archive, open_and_verify_sha256,
+    prepare_update_temp_dir, remove_dir_quietly, resolve_portable_update_target,
+    stage_verified_executable, UPDATE_TEMP_PREFIX,
 };
 
 /// Downloads one update asset into `dest_dir`, streaming progress and verifying the size and
@@ -230,8 +231,11 @@ where
             }
             // The archive was verified when it finished downloading; check the locked bytes
             // again right before they are unpacked into the executable that replaces this one.
-            let _verified = open_and_verify_sha256(&downloaded, asset.sha256.as_deref())?;
-            let extract_result = extract_exe_from_zip(&downloaded, &pending_path);
+            let extract_result = stage_verified_executable(
+                &downloaded,
+                &pending_path,
+                asset.sha256.as_deref(),
+            );
             remove_dir_quietly(&temp_dir);
             extract_result?;
 

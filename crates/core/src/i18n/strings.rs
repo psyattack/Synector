@@ -2,6 +2,8 @@ pub struct Strings {
     // Header Navigation (header_bar.rs)
     pub header_analytics_tip: &'static str,
     pub header_settings_tip: &'static str,
+    pub header_update_available: &'static str,
+    pub header_update_downloading: &'static str,
     pub header_search_placeholder: &'static str,
 
     // Global Search Overlay (global_search.rs)
@@ -28,11 +30,6 @@ pub struct Strings {
     pub tray_menu_update: &'static str,
     pub tray_menu_updating: &'static str,
     pub tray_menu_exit: &'static str,
-
-    // Footer (gui.rs)
-    pub footer_rules_active: &'static str,
-    pub footer_autorun_on: &'static str,
-    pub footer_autorun_off: &'static str,
 
     // Rules View (rules_view.rs)
     pub rules_btn_new: &'static str,
@@ -555,13 +552,7 @@ pub struct Strings {
     pub settings_btn_check_updates: &'static str,
     pub settings_btn_checking_updates: &'static str,
 
-    // Footer Updates (gui.rs)
-    pub footer_update_available: &'static str,
-    pub footer_btn_update: &'static str,
-    pub footer_btn_info: &'static str,
-    pub footer_btn_info_tip: &'static str,
-    pub footer_btn_update_tip: &'static str,
-    pub footer_downloading_progress: &'static str,
+    // Inspector Footer (inspector.rs)
     pub footer_guide_tip: &'static str,
 
     // Changelog Modal (changelog_modal.rs)

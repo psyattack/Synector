@@ -45,7 +45,8 @@ impl Updates {
 
 impl GuiState {
     /// Drops a release the daemon no longer advertises (nothing found by a manual check, the
-    /// daemon restarted, the update was applied) so the footer and changelog stop offering it.
+    /// daemon restarted, the update was applied) so the header indicator and changelog stop
+    /// offering it.
     pub(super) fn clear_available_update(&mut self) {
         self.updates.advertise();
         if self.available_update.take().is_some() {
@@ -98,7 +99,7 @@ impl GuiState {
     }
 
     /// The optimistic "downloading" flag is rolled back when the daemon never accepted the
-    /// request, so the footer stops claiming progress that will never happen.
+    /// request, so the header stops claiming progress that will never happen.
     pub(super) fn apply_start_update_result(&mut self, result: Result<IpcResponse, String>) {
         if let Some(failure) = Self::mutation_failure(result) {
             self.is_downloading_update = false;

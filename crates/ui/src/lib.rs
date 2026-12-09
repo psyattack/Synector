@@ -7,7 +7,6 @@ pub mod theme;
 pub mod views;
 
 use eframe::App;
-use egui::Ui;
 use components::widgets;
 use state::GuiState;
 use theme::{Tokens, apply_theme};
@@ -108,61 +107,6 @@ impl SynectorApp {
             exit_flushed: false,
             daemon_outage_reported: false,
         }
-    }
-
-    fn render_footer(&mut self, ui: &mut Ui, t: &Tokens) {
-        let loc = self.state.loc();
-        // One footer row height: the status strip is shorter than a regular control row.
-        ui.spacing_mut().interact_size.y = theme::FOOTER_ROW_H;
-
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-
-            if let Some(ds) = &self.state.daemon_state {
-                let active = ds.active_rules_count;
-                let total = ds.total_rules_count;
-                widgets::hud(ui, &format!("{}/{} {}", active, total, loc.footer_rules_active), t.faint);
-            }
-
-            // Right-aligned status
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let autorun = self.state.daemon_state.as_ref().map(|s| s.autorun_enabled).unwrap_or(false);
-                widgets::hud(
-                    ui,
-                    if autorun { loc.footer_autorun_on } else { loc.footer_autorun_off },
-                    if autorun { t.good } else { t.muted },
-                );
-
-                widgets::rule(ui, 14.0);
-                widgets::hud(ui, &format!("v{}", env!("CARGO_PKG_VERSION")), t.faint);
-
-                if self.state.is_downloading_update {
-                    widgets::rule(ui, 14.0);
-                    let pct = (self.state.update_download_progress * 100.0).clamp(0.0, 100.0);
-                    let progress_text = loc.footer_downloading_progress.replace("{:.0}", &format!("{:.0}", pct));
-                    widgets::hud(ui, &progress_text, t.accent_ink);
-                } else if let Some(info) = self.state.available_update.clone() {
-                    widgets::rule(ui, 14.0);
-
-                    if widgets::compact_button(ui, loc.footer_btn_update, widgets::Kind::Secondary, 22.0)
-                        .on_hover_text(loc.footer_btn_update_tip)
-                        .clicked()
-                    {
-                        self.state.start_update(info.clone());
-                    }
-
-                    if widgets::compact_button(ui, loc.footer_btn_info, widgets::Kind::Secondary, 22.0)
-                        .on_hover_text(loc.footer_btn_info_tip)
-                        .clicked()
-                    {
-                        self.state.show_changelog_modal = true;
-                    }
-
-                    let update_label = loc.footer_update_available.replace("{}", &info.version);
-                    widgets::hud(ui, &update_label, t.good);
-                }
-            });
-        });
     }
 
     /// Re-reads the Windows colour scheme while the interface follows it. A switch Windows made
@@ -266,7 +210,7 @@ impl App for SynectorApp {
         // through.
         theme::paint_backdrop(&ctx, &tokens);
 
-        // 1. Top Header Bar (title bar, rules search, analytics/settings glyphs)
+        // 1. Top Header Bar (title bar, rules search, dialogs and update indicator)
         egui::Panel::top("header")
             .exact_size(tokens.metrics().header_h)
             .resizable(false)
@@ -275,20 +219,7 @@ impl App for SynectorApp {
                 render_header_bar(ui, &mut self.state);
             });
 
-        // 2. Bottom Footer Bar (Telemetry, Memory, Autorun)
-        egui::Panel::bottom("footer")
-            .exact_size(tokens.metrics().footer_h)
-            .resizable(false)
-            // The panel's built-in separator reserves an outer-margin row and lands below the
-            // border, which shifts the footer's visible top edge. The hairline is painted on the
-            // border instead, in the metrics' hairline colour.
-            .show_separator_line(false)
-            .frame(egui::Frame::new().fill(tokens.surface()).inner_margin(egui::Margin::symmetric(20, 0)))
-            .show(ui, |ui| {
-                self.render_footer(ui, &tokens);
-            });
-
-        // 3. Central Stage (Wide, comfortable, elegant)
+        // 2. Central Stage (Wide, comfortable, elegant)
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(tokens.surface()).inner_margin(egui::Margin { left: 24, right: 24, top: 18, bottom: 8 }))
             .show(ui, |ui| {
@@ -346,16 +277,6 @@ impl App for SynectorApp {
 
         // 10. Centered Editor Guide & Documentation Modal
         render_guide_modal(&ctx, &mut self.state);
-
-        // The footer separator is painted after the panels so the central panel cannot cover the
-        // boundary row, and in the background layer so the inspector drawer and other Areas stay
-        // above it.
-        let footer_y = ctx.content_rect().bottom() - tokens.metrics().footer_h;
-        ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Background,
-            egui::Id::unique("footer-separator"),
-        ))
-        .hline(ctx.content_rect().x_range(), footer_y + 0.5, tokens.hairline());
 
         // 7. Borderless Window Edges (8-direction border resize & hairline stroke)
         widgets::window_edges(&ctx);

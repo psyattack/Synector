@@ -53,7 +53,7 @@ impl Toast {
 }
 
 /// The bounded list of toasts on screen, oldest first: the newest toast sits closest to the
-/// footer.
+/// window bottom.
 #[derive(Default)]
 pub(crate) struct ToastStack {
     items: Vec<Toast>,

@@ -59,22 +59,31 @@ pub fn render_changelog_modal(ctx: &egui::Context, state: &mut GuiState) {
                     |ui| {
                         ui.add_space(8.0);
 
-                        // Update Now Button
+                        // The two release actions share the secondary outlined chrome and sit in
+                        // one tight row: update on the right, the GitHub link next to it.
                         let is_busy = state.is_downloading_update;
                         let update_btn_label = if is_busy {
-                            format!("{} {:.0}%", loc.changelog_btn_update, (state.update_download_progress * 100.0).clamp(0.0, 100.0))
+                            format!(
+                                "{} {} {:.0}%",
+                                egui_phosphor::regular::DOWNLOAD_SIMPLE,
+                                loc.changelog_btn_update,
+                                (state.update_download_progress * 100.0).clamp(0.0, 100.0)
+                            )
                         } else {
-                            loc.changelog_btn_update.to_string()
+                            format!(
+                                "{} {}",
+                                egui_phosphor::regular::DOWNLOAD_SIMPLE,
+                                loc.changelog_btn_update
+                            )
                         };
 
                         ui.add_enabled_ui(!is_busy, |ui| {
-                            if widgets::button(ui, &update_btn_label, Kind::Primary, 0.0).clicked() {
+                            if widgets::button(ui, &update_btn_label, Kind::Secondary, 0.0).clicked() {
                                 update_clicked = true;
                             }
                         });
 
                         if !info.html_url.is_empty() {
-                            ui.add_space(8.0);
                             let open_label = format!("{} {}", egui_phosphor::regular::ARROW_SQUARE_OUT, loc.changelog_open_github);
                             if widgets::button(ui, &open_label, Kind::Secondary, 0.0).clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::same_tab(&info.html_url));

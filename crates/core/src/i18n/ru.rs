@@ -4,6 +4,8 @@ pub static STRINGS: Strings = Strings {
     // Header Navigation (header_bar.rs)
     header_analytics_tip: "Панель аналитики",
     header_settings_tip: "Настройки",
+    header_update_available: "Доступно обновление v{} — открыть примечания",
+    header_update_downloading: "Загрузка обновления {}%",
     header_search_placeholder: "ПОИСК: ПРАВИЛА, НАСТРОЙКИ, ДЕЙСТВИЯ...",
 
     // Global Search Overlay (global_search.rs)
@@ -29,11 +31,6 @@ pub static STRINGS: Strings = Strings {
     tray_menu_update: "Обновить до v{}",
     tray_menu_updating: "Обновление...",
     tray_menu_exit: "Выход",
-
-    // Footer (gui.rs)
-    footer_rules_active: "ПРАВИЛ АКТИВНО",
-    footer_autorun_on: "АВТОЗАПУСК: ВКЛ",
-    footer_autorun_off: "АВТОЗАПУСК: ВЫКЛ",
 
     // Rules View (rules_view.rs)
     rules_btn_new: "+ НОВОЕ ПРАВИЛО",
@@ -313,9 +310,9 @@ pub static STRINGS: Strings = Strings {
     inspector_ifelse_then_badge: "ТОГДА",
     inspector_ifelse_elseif_badge: "ИНАЧЕ ЕСЛИ",
     inspector_ifelse_else_badge: "ИНАЧЕ",
-    inspector_ifelse_add_then: "ДОБАВИТЬ ШАГ",
-    inspector_ifelse_add_elseif: "ДОБАВИТЬ ШАГ",
-    inspector_ifelse_add_else: "ДОБАВИТЬ ШАГ",
+    inspector_ifelse_add_then: "ДОБАВИТЬ ДЕЙСТВИЕ",
+    inspector_ifelse_add_elseif: "ДОБАВИТЬ ДЕЙСТВИЕ",
+    inspector_ifelse_add_else: "ДОБАВИТЬ ДЕЙСТВИЕ",
     inspector_ifelse_remove_branch_tip: "Удалить эту ветку Иначе Если",
     inspector_ifelse_nested_not_supported: "Вложенные ветвления условий внутри веток не поддерживаются",
     inspector_ifelse_then_execute: "ТОГДА ВЫПОЛНИТЬ",
@@ -336,7 +333,7 @@ pub static STRINGS: Strings = Strings {
     inspector_menu_notification: "Уведомление",
     inspector_menu_system_power: "Питание системы",
     inspector_menu_webhook: "HTTP Вебхук",
-    inspector_btn_open_catalog: "ДОБАВИТЬ ШАГ",
+    inspector_btn_open_catalog: "ДОБАВИТЬ ДЕЙСТВИЕ",
 
     // Action Catalog Modal
     catalog_modal_eyebrow: "БИБЛИОТЕКА ДЕЙСТВИЙ",
@@ -557,13 +554,7 @@ pub static STRINGS: Strings = Strings {
     settings_btn_check_updates: "ПРОВЕРИТЬ ОБНОВЛЕНИЯ",
     settings_btn_checking_updates: "ПРОВЕРКА ОБНОВЛЕНИЙ...",
 
-    // Footer Updates (gui.rs)
-    footer_update_available: "[ДОСТУПНО ОБНОВЛЕНИЕ v{}]",
-    footer_btn_update: "ОБНОВИТЬ",
-    footer_btn_info: "ИНФО",
-    footer_btn_info_tip: "Посмотреть список изменений",
-    footer_btn_update_tip: "Загрузить и установить обновление",
-    footer_downloading_progress: "[ОБНОВЛЕНИЕ {:.0}%]",
+    // Inspector Footer (inspector.rs)
     footer_guide_tip: "Руководство по редактору и документация",
 
     // Changelog Modal (changelog_modal.rs)

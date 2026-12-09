@@ -127,6 +127,12 @@ settings surfaces are dialogs opened from two glyph buttons right of the field; 
 toolbar opens the share and manage dialogs. Every dialog joins `GuiState::is_modal_open()` on open,
 surrenders the search focus and uses the shared `Modal` open/close transition.
 
+There is no status bar: the content runs to the window bottom, and the update state lives in the
+header. A
+third glyph appears only while a release is waiting or downloading — an accent dot marks the former,
+the percentage and a thin progress bar the latter — and both states open the release-notes dialog,
+which owns the install and the GitHub links.
+
 Typing a query opens the global search overlay instead of a plain dropdown: a scrim `Area` covers
 everything below the header while a results panel groups matches by the surface that can consume
 them — rules, settings, the activity log, actions, triggers, conditions, overlay presets and macro
@@ -183,8 +189,10 @@ the daemon replaces an oversized response with a small `Error` response.
 The configuration is split into four independent, versioned JSON files in
 `%LOCALAPPDATA%\Synector\` (relocatable through `SYNECTOR_CONFIG_DIR`). The sections and their
 contents are listed in [README.md#configuration](../README.md#configuration); this section covers
-how they are written. `AppConfig` exists only in memory: it is assembled from the sections on load
-and exchanged over IPC, never written as one document.
+how they are written. The same directory holds `bin\`, the masked daemon copy, which exists only
+while process masking is enabled: resolving its path never creates the folder. `AppConfig` exists
+only in memory: it is assembled from the sections on load and exchanged over IPC, never written as
+one document.
 
 Every write goes through a temporary file that is flushed and renamed over the target, so a crash
 mid-write cannot truncate user data. Every section carries a schema version: an older file is
@@ -471,8 +479,9 @@ no helper executable or script — the swap and the relaunch are two operations 
 A failed rename reports the reason and leaves the installation untouched; a failed relaunch restores
 the previous executable. An installed copy downloads the release's setup and starts it silently with
 `/VERYSILENT /UpdateMode=gui|daemon`, letting the installer replace files, refresh the uninstaller
-metadata and restart Synector. With process masking enabled the portable daemon runs from the
-`WindowsServiceHost.exe` cache, so the updater targets the real executable: the GUI reports its own
+metadata and restart Synector. With process masking enabled the portable daemon runs from
+`bin\WindowsServiceHost.exe` in the configuration directory, so the updater targets the real
+executable: the GUI reports its own
 path as `--gui-exe <path>` and a running GUI window is the fallback. The GUI prepares the masked copy
 before it spawns the daemon, and every masked daemon start verifies or refreshes it; when preparation
 fails the daemon runs unmasked with the fallback logged. The restart keeps the daemon-only or GUI

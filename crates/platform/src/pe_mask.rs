@@ -136,10 +136,10 @@ fn masked_daemon_dir() -> std::path::PathBuf {
     synector_core::config::AppConfig::config_dir().join("bin")
 }
 
+/// Path of the masked daemon copy. The `bin\` directory itself is created only when the copy is
+/// deployed, so resolving the path never materialises an empty directory.
 pub fn get_masked_daemon_exe() -> std::path::PathBuf {
-    let bin_dir = masked_daemon_dir();
-    let _ = std::fs::create_dir_all(&bin_dir);
-    bin_dir.join("WindowsServiceHost.exe")
+    masked_daemon_dir().join("WindowsServiceHost.exe")
 }
 
 fn normalized_path(path: &std::path::Path) -> String {
@@ -240,6 +240,8 @@ pub fn prepare_masked_daemon() -> Result<std::path::PathBuf, String> {
         || !masked_image_is_current(stored_stamp.as_deref(), &source_hash);
 
     if needs_copy {
+        std::fs::create_dir_all(masked_daemon_dir())
+            .map_err(|e| format!("Failed to create the masked daemon directory: {e}"))?;
         let mut copied = false;
         let mut last_err = String::new();
         for _ in 0..10 {
@@ -288,6 +290,22 @@ mod tests {
         assert!(!masked_image_is_current(Some("def"), "abc"));
         assert!(masked_image_is_current(Some("abc"), "abc"));
         assert!(masked_image_is_current(Some(" ABC \n"), "abc"));
+    }
+
+    /// Resolving the path must not materialise `bin\`: a run without process masking leaves the
+    /// configuration directory free of the cache folder.
+    #[test]
+    fn test_resolving_the_masked_path_does_not_create_the_directory() {
+        let masked_exe = get_masked_daemon_exe();
+        assert_eq!(
+            masked_exe.file_name().and_then(|name| name.to_str()),
+            Some("WindowsServiceHost.exe")
+        );
+        let bin_dir = masked_exe.parent().expect("bin directory");
+        assert!(
+            !bin_dir.exists(),
+            "the bin directory is created only when the masked copy is deployed"
+        );
     }
 
     #[test]

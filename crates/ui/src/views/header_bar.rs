@@ -1,8 +1,9 @@
-//! Top header bar: the brand wordmark, the centered rules search and the two header dialogs.
+//! Top header bar: the brand wordmark, the centered rules search and the header dialogs.
 //!
 //! The header owns the only rules search field. It is deliberately background-free and shorter
 //! than a control row: it reads as a title-bar element, not as a form. The analytics and settings
-//! dialogs are quiet glyph buttons to its right; the window caption buttons stay at the far right.
+//! dialogs are quiet glyph buttons to its right, and a third update indicator appears only while
+//! a release is waiting or downloading. The window caption buttons stay at the far right.
 
 use egui::{Rect, Ui, pos2, vec2};
 use crate::components::widgets::{self, Glyph};
@@ -21,20 +22,21 @@ const BRAND_W: f32 = 260.0;
 const CAPTION_W: f32 = 140.0;
 /// Side of one header glyph button, the icon inside it and the gap between the buttons and the
 /// search field. The size is the shared header control height, so the glyphs and the search field
-/// match by construction and the header chrome stays the same in both visual generations.
+/// match by construction.
 const GLYPH: f32 = widgets::HEADER_SEARCH_H;
 const GLYPH_ICON: f32 = 18.0;
 const GLYPH_GAP: f32 = 6.0;
-/// Breathing room between the glyph pair and the caption buttons.
+/// Breathing room between the glyph cluster and the caption buttons.
 const CAPTION_GAP: f32 = 12.0;
 
 /// Width of the centered search for this window size. The field is centered on the window, so
 /// both the distance to the brand block and the distance to the caption buttons bound it.
-fn search_width(full: Rect) -> f32 {
+fn search_width(full: Rect, update_visible: bool) -> f32 {
     let center = full.center().x;
+    let slots = if update_visible { 3.0 } else { 2.0 };
     let left_room = (center - (full.left() + BRAND_W)).max(0.0) * 2.0;
     let right_room = (full.right() - CAPTION_W - CAPTION_GAP - center
-        - (GLYPH * 2.0 + GLYPH_GAP * 2.0))
+        - (GLYPH + GLYPH_GAP) * slots)
         .max(0.0)
         * 2.0;
     SEARCH_W
@@ -74,7 +76,8 @@ pub fn render_header_bar(ui: &mut Ui, state: &mut GuiState) {
     });
 
     // 4. Center: the rules search, exactly centered where the tabs used to be.
-    let search_w = search_width(full_rect);
+    let update_visible = state.available_update.is_some() || state.is_downloading_update;
+    let search_w = search_width(full_rect, update_visible);
     let center = full_rect.center().x;
     let search_rect = Rect::from_center_size(
         pos2(center, full_rect.center().y),
@@ -116,10 +119,12 @@ pub fn render_header_bar(ui: &mut Ui, state: &mut GuiState) {
         });
     });
 
-    // 5. Right of the search: the analytics and settings dialog buttons. They use the standard
-    // framed icon-button chrome with a larger mark; opening a dialog also drops the search focus
-    // so typing cannot land in the field hidden under the modal scrim.
-    let glyphs_w = GLYPH * 2.0 + GLYPH_GAP;
+    // 5. Right of the search: the analytics and settings dialog buttons, and the update
+    // indicator while a release waits or downloads. They use the standard framed icon-button
+    // chrome with a larger mark; opening a dialog also drops the search focus so typing cannot
+    // land in the field hidden under the modal scrim.
+    let slots = if update_visible { 3.0 } else { 2.0 };
+    let glyphs_w = (GLYPH + GLYPH_GAP) * slots - GLYPH_GAP;
     let glyphs_rect = Rect::from_min_size(
         pos2(center + search_w * 0.5 + GLYPH_GAP, full_rect.top()),
         vec2(glyphs_w, h),
@@ -151,6 +156,30 @@ pub fn render_header_bar(ui: &mut Ui, state: &mut GuiState) {
                     .memory_mut(|m| m.surrender_focus(widgets::header_search_id()));
                 state.open_settings_modal();
             }
+            if update_visible {
+                let (progress, tip) = if state.is_downloading_update {
+                    let percent = (state.update_download_progress * 100.0).clamp(0.0, 100.0);
+                    (
+                        Some(state.update_download_progress),
+                        loc.header_update_downloading
+                            .replace("{}", &format!("{percent:.0}")),
+                    )
+                } else {
+                    let version = state
+                        .available_update
+                        .as_ref()
+                        .map(|info| info.version.as_str())
+                        .unwrap_or_default();
+                    (None, loc.header_update_available.replace("{}", version))
+                };
+                let update =
+                    widgets::update_glyph_button(ui, GLYPH, GLYPH_ICON, progress, &tip);
+                if update.clicked() {
+                    ui.ctx()
+                        .memory_mut(|m| m.surrender_focus(widgets::header_search_id()));
+                    state.show_changelog_modal = true;
+                }
+            }
         });
     });
 }
@@ -162,10 +191,10 @@ mod tests {
     #[test]
     fn search_width_respects_the_center_slot() {
         let wide = Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 48.0));
-        assert_eq!(search_width(wide), SEARCH_W);
+        assert_eq!(search_width(wide, false), SEARCH_W);
 
         let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(880.0, 48.0));
-        let width = search_width(narrow);
+        let width = search_width(narrow, false);
         assert!(width >= SEARCH_MIN_W, "was {width}");
         assert!(width < SEARCH_W, "the field must shrink before it collides");
 
@@ -178,6 +207,19 @@ mod tests {
         assert!(
             center - width * 0.5 >= narrow.left() + BRAND_W,
             "the field must stay clear of the brand block"
+        );
+
+        // The update indicator adds a third slot: the field yields before the cluster can reach
+        // the caption buttons.
+        let with_update = search_width(narrow, true);
+        assert!(
+            with_update < width,
+            "the update slot must narrow the field before it collides"
+        );
+        let glyphs = (GLYPH + GLYPH_GAP) * 3.0 - GLYPH_GAP;
+        assert!(
+            center + with_update * 0.5 + GLYPH_GAP + glyphs <= narrow.right() - CAPTION_W,
+            "the update glyph must stay clear of the caption buttons"
         );
     }
 
@@ -296,6 +338,48 @@ mod tests {
                 "the {tab} tab label must no longer exist: {texts:?}"
             );
         }
+    }
+
+    /// While a download runs the update indicator replaces its icon with the percentage, and the
+    /// same slot opens the release notes in both states.
+    #[test]
+    fn the_update_indicator_shows_the_download_percentage() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let mut state = GuiState::new();
+        state.available_update = Some(synector_core::ipc::ReleaseInfo {
+            version: "1.5.0".into(),
+            tag_name: "v1.5.0".into(),
+            name: "v1.5.0".into(),
+            body: String::new(),
+            html_url: String::new(),
+            portable: None,
+            installer: None,
+        });
+        state.is_downloading_update = true;
+        state.update_download_progress = 0.42;
+
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 48.0))),
+                ..Default::default()
+            },
+            |ui| {
+                ui.set_min_size(vec2(1180.0, 48.0));
+                render_header_bar(ui, &mut state);
+            },
+        );
+        output.textures_delta.clear();
+
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        assert!(
+            texts.iter().any(|text| text == "42%"),
+            "the indicator must paint the download percentage: {texts:?}"
+        );
     }
 
     fn collect_text(shape: &egui::Shape, out: &mut Vec<String>) {

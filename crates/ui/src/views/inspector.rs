@@ -192,8 +192,7 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
 
     let full = ctx.content_rect();
     let top = (full.top() + t.metrics().header_h).min(full.bottom());
-    let bottom = (full.bottom() - t.metrics().footer_h).max(top);
-    let area = Rect::from_min_max(pos2(full.left(), top), pos2(full.right(), bottom));
+    let area = Rect::from_min_max(pos2(full.left(), top), pos2(full.right(), full.bottom()));
 
     let width = (area.width() * 0.42).clamp(460.0, 720.0).min(area.width());
     let left = area.right() - width * k;

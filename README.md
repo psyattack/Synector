@@ -165,6 +165,7 @@ directory for portable or isolated runs.
 | `library.json` | Overlay and macro presets |
 | `runtime.json` | Per-rule execution counters, last-run timestamps and custom quota-window anchors |
 | `logs\` | Daily diagnostic logs, one file per day, 7-day retention and an 8 MiB cap per file |
+| `bin\` | Masked daemon copy (`WindowsServiceHost.exe`) while process masking is enabled; created on demand and absent otherwise |
 
 Writes are atomic and versioned, and while the daemon is reachable it is the only writer — back up or
 edit these files with Synector stopped. The write path, versioning, the quarantine of a section that

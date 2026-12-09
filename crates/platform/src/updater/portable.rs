@@ -95,6 +95,23 @@ pub fn extract_exe_from_zip(zip_path: &Path, target_exe_path: &Path) -> Result<(
     extract_exe_with_limit(zip_path, target_exe_path, MAX_PORTABLE_EXE_BYTES)
 }
 
+/// Verifies `archive` and extracts its `Synector.exe` into `target_exe_path`, releasing the
+/// verification handle before returning.
+///
+/// The handle that keeps the archive from being rewritten also keeps the file from being deleted.
+/// A caller that removes the download directory afterwards must therefore run that cleanup only
+/// after this returns, never while holding a handle of its own.
+pub fn stage_verified_executable(
+    archive: &Path,
+    target_exe_path: &Path,
+    expected_digest: Option<&str>,
+) -> Result<(), String> {
+    let verified = super::open_and_verify_sha256(archive, expected_digest)?;
+    let extract_result = extract_exe_from_zip(archive, target_exe_path);
+    drop(verified);
+    extract_result
+}
+
 /// The testable core of [`extract_exe_from_zip`] with an explicit size ceiling.
 pub fn extract_exe_with_limit(
     zip_path: &Path,
@@ -239,4 +256,49 @@ pub fn swap_pending_executable(
             old_path.display()
         ),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    /// Writes a minimal portable archive (an `MZ` payload named `Synector.exe`) and returns its
+    /// bytes for the digest.
+    fn write_archive(path: &Path) -> Vec<u8> {
+        let file = std::fs::File::create(path).expect("create test archive");
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("Synector.exe", options).expect("start entry");
+        zip.write_all(b"MZ").expect("write header");
+        zip.write_all(&[0u8; 64]).expect("write payload");
+        zip.finish().expect("finish archive");
+        std::fs::read(path).expect("read test archive")
+    }
+
+    #[test]
+    fn staging_releases_the_archive_before_the_download_directory_is_removed() {
+        let dir = std::env::temp_dir().join(format!("synector_stage_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create test directory");
+        let archive = dir.join("Synector-update.zip");
+        let pending = dir.join("Synector.pending");
+        let digest = sha256_hex(&write_archive(&archive));
+
+        stage_verified_executable(&archive, &pending, Some(&digest)).expect("stage");
+        assert!(pending.is_file(), "the executable must be staged");
+
+        // The regression: the verification handle used to stay open across the cleanup, so
+        // Windows refused to delete the directory that still contained the archive.
+        std::fs::remove_dir_all(&dir)
+            .expect("the download directory must be removable after staging");
+    }
 }

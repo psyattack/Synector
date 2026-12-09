@@ -58,10 +58,8 @@ fn test_get_language_catalogs() {
     assert_eq!(en.settings_theme_dark, "Dark");
     assert_eq!(ru.settings_theme_dark, "Тёмная");
 
-    assert_eq!(en.footer_btn_update, "UPDATE");
-    assert_eq!(ru.footer_btn_update, "ОБНОВИТЬ");
-    assert_eq!(en.footer_btn_info, "INFO");
-    assert_eq!(ru.footer_btn_info, "ИНФО");
+    assert_eq!(en.header_update_downloading, "Downloading update {}%");
+    assert_eq!(ru.header_update_downloading, "Загрузка обновления {}%");
 }
 
 /// The catalogs must agree on every field and on the placeholder spelling

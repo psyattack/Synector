@@ -98,7 +98,9 @@ re-detected — change it in **Settings → Appearance**.
 The daemon checks GitHub Releases, downloads the right asset and verifies the SHA-256 digest published
 by the GitHub API; an asset without a published digest is refused and its download deleted. An
 installed copy runs the new setup silently, a portable copy replaces its own executable, and progress
-shows in the tray. Auto-install is optional and can be turned off in Settings.
+shows in the tray. When a release is available, a download indicator appears in the header: it opens
+the release notes, and the percentage replaces its icon while a download runs. Auto-install is
+optional and can be turned off in Settings.
 
 If an update fails, check the log in `%LOCALAPPDATA%\Synector\logs\`, make sure the app is not
 running from a read-only or protected folder, and install the latest release manually. The

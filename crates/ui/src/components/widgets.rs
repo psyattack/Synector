@@ -254,7 +254,7 @@ pub fn button_with_height(ui: &mut Ui, text: &str, kind: Kind, width: f32, heigh
     finish_kind_button(resp, enabled)
 }
 
-/// Full-width outlined action button with plus glyph and tracking, 1-in-1 matching ADD STEP / ADD CONDITION.
+/// Full-width outlined action button with plus glyph and tracking, 1-in-1 matching ADD ACTION / ADD CONDITION.
 pub fn full_width_action_button(
     ui: &mut Ui,
     label: &str,
@@ -366,7 +366,7 @@ pub fn compact_button_width(ui: &Ui, text: &str) -> f32 {
     caps(ui, text, 10.0, theme::mono_bold(), theme::BUTTON_SPACING, t.ink).size().x + 14.0
 }
 
-/// A compact button with specified height (e.g. for status/footer bars).
+/// A compact button with specified height (e.g. for dense status strips).
 pub fn compact_button(ui: &mut Ui, text: &str, kind: Kind, height: f32) -> Response {
     let t = Tokens::get(ui.ctx());
     let galley = caps(ui, text, 10.0, theme::mono_bold(), theme::BUTTON_SPACING, t.ink);
@@ -626,6 +626,8 @@ pub enum Glyph {
     Analytics,
     /// The header settings dialog trigger.
     Settings,
+    /// The header update indicator.
+    Update,
 }
 
 impl Glyph {
@@ -641,6 +643,7 @@ impl Glyph {
             Self::Question => Some(egui_phosphor::regular::QUESTION_MARK),
             Self::Analytics => Some(egui_phosphor::regular::CHART_DONUT),
             Self::Settings => Some(egui_phosphor::regular::GEAR_SIX),
+            Self::Update => Some(egui_phosphor::regular::DOWNLOAD_SIMPLE),
             Self::Close | Self::Minimize | Self::Clone | Self::Expand => None,
         }
     }
@@ -751,21 +754,19 @@ pub fn glyph_button_danger(ui: &mut Ui, glyph: Glyph, size: f32, tip: &str) -> R
     glyph_button_impl(ui, glyph, size, None, false, GlyphChrome::Danger, tip)
 }
 
-fn glyph_button_impl(
+/// Allocates an icon button and paints its chrome; returns the rect, the response and the ink
+/// the glyph must be drawn with.
+fn glyph_button_chrome(
     ui: &mut Ui,
-    glyph: Glyph,
     size: f32,
-    icon_size: Option<f32>,
-    active: bool,
     chrome: GlyphChrome,
-    tip: &str,
-) -> Response {
+    active: bool,
+) -> (Rect, Response, Color32) {
     let t = Tokens::get(ui.ctx());
     let metrics = t.metrics();
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     let hovered = resp.hovered();
-    let p = ui.painter();
-    let (fill, stroke, c) = match chrome {
+    let (fill, stroke, ink) = match chrome {
         // No fill: the border alone marks the button, and hover only strengthens the outline
         // and the ink.
         GlyphChrome::Outlined => (
@@ -816,25 +817,85 @@ fn glyph_button_impl(
             }
         }
     };
-    p.rect(
+    ui.painter().rect(
         rect,
         CornerRadius::same(metrics.control_radius),
         fill,
         stroke,
         egui::StrokeKind::Inside,
     );
+    (rect, resp, ink)
+}
+
+fn glyph_button_impl(
+    ui: &mut Ui,
+    glyph: Glyph,
+    size: f32,
+    icon_size: Option<f32>,
+    active: bool,
+    chrome: GlyphChrome,
+    tip: &str,
+) -> Response {
+    let (rect, resp, ink) = glyph_button_chrome(ui, size, chrome, active);
+    let p = ui.painter();
     let m = rect.center();
     match glyph {
-        Glyph::Close => paint_line_glyph(p, glyph, m, (size * 0.15).clamp(3.5, 4.5), Stroke::new(1.5, c)),
-        Glyph::Minimize => paint_line_glyph(p, glyph, m, (size * 0.18).clamp(4.0, 5.0), Stroke::new(1.5, c)),
-        Glyph::Clone | Glyph::Expand => paint_box_glyph(p, glyph, m, size, c),
+        Glyph::Close => paint_line_glyph(p, glyph, m, (size * 0.15).clamp(3.5, 4.5), Stroke::new(1.5, ink)),
+        Glyph::Minimize => paint_line_glyph(p, glyph, m, (size * 0.18).clamp(4.0, 5.0), Stroke::new(1.5, ink)),
+        Glyph::Clone | Glyph::Expand => paint_box_glyph(p, glyph, m, size, ink),
         _ => paint_font_glyph(
             p,
             glyph,
             m,
             icon_size.unwrap_or_else(|| (size * 0.48).clamp(12.0, 15.0)),
-            c,
+            ink,
         ),
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    let resp = if !tip.trim().is_empty() {
+        resp.on_hover_text(tip)
+    } else {
+        resp
+    };
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The header's update indicator: the outlined glyph chrome with an accent dot while a release
+/// waits, or the download percentage and a thin progress bar while a download runs. The caller
+/// opens the release-notes dialog on click in both states.
+pub fn update_glyph_button(
+    ui: &mut Ui,
+    size: f32,
+    icon_size: f32,
+    progress: Option<f32>,
+    tip: &str,
+) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (rect, resp, ink) = glyph_button_chrome(ui, size, GlyphChrome::Outlined, false);
+    match progress {
+        Some(progress) => {
+            let progress = progress.clamp(0.0, 1.0);
+            let percent = format!("{:.0}%", progress * 100.0);
+            let galley = caps(ui, &percent, 10.0, theme::mono_bold(), 0.0, t.ink_strong);
+            paint_centred(ui, rect, galley, t.ink_strong);
+            let track_w = (rect.width() - 8.0).max(0.0);
+            let filled_w = track_w * progress;
+            if filled_w > 0.0 {
+                ui.painter().rect_filled(
+                    Rect::from_min_size(
+                        pos2(rect.left() + 4.0, rect.bottom() - 3.0),
+                        vec2(filled_w, 2.0),
+                    ),
+                    CornerRadius::same(1),
+                    t.accent_ink,
+                );
+            }
+        }
+        None => {
+            let p = ui.painter();
+            paint_font_glyph(p, Glyph::Update, rect.center(), icon_size, ink);
+            p.circle_filled(pos2(rect.right() - 6.5, rect.top() + 6.5), 2.2, t.accent_ink);
+        }
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     let resp = if !tip.trim().is_empty() {

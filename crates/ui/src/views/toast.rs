@@ -1,4 +1,4 @@
-//! The toast stack above the footer: short confirmations and failures from every view.
+//! The toast stack at the bottom of the window: short confirmations and failures from every view.
 //!
 //! The material is deliberately monochrome and palette-independent — the same black glass with
 //! white text reads over any page in both themes, so these are not `Tokens` colour roles. Only
@@ -30,7 +30,7 @@ const TOAST_GAP: f32 = 8.0;
 const TOAST_OVERLAP: f32 = 8.0;
 /// The widest a toast may get: longer messages wrap instead of running past the window edge.
 const TOAST_MAX_W: f32 = 560.0;
-/// Distance from the window bottom: the footer plus a breathing gap.
+/// Distance from the window bottom: a breathing gap above the resize edge.
 const TOAST_BOTTOM_GAP: f32 = 24.0;
 /// Horizontal breathing room on each side, so the stack never spans the whole window.
 const TOAST_SIDE_MARGIN: f32 = 24.0;
@@ -103,7 +103,7 @@ pub(crate) fn render_toasts(ctx: &egui::Context, state: &mut GuiState, t: &Token
         .collect();
 
     let sizes: Vec<Vec2> = cards.iter().map(|card| card.size).collect();
-    let bottom = content.bottom() - t.metrics().footer_h - TOAST_BOTTOM_GAP;
+    let bottom = content.bottom() - TOAST_BOTTOM_GAP;
     let rects = stack_rects(&sizes, content.center().x, bottom, spread);
     let stack_rect = rects
         .iter()
@@ -333,12 +333,12 @@ mod tests {
         let metrics = Tokens::of(AppTheme::Dark).metrics();
         assert_eq!(corner, CornerRadius::same(metrics.popup_radius));
         assert!(rect.width() > 0.0);
-        // The toast floats above the footer: even at the start of its rise it must not cover
-        // the footer strip.
-        let footer_top = 700.0 - metrics.footer_h;
+        // The newest card rests `TOAST_BOTTOM_GAP` above the window edge and rises from up to
+        // `TOAST_RISE` below that slot, so even mid-entrance it never crosses the edge.
+        let resting_bottom = 700.0 - TOAST_BOTTOM_GAP;
         assert!(
-            rect.bottom() <= footer_top + 0.5,
-            "the toast covers the footer ({} vs {footer_top})",
+            rect.bottom() <= resting_bottom + TOAST_RISE + 0.5,
+            "the toast leaves the bottom gap ({} vs {resting_bottom})",
             rect.bottom()
         );
     }
@@ -361,9 +361,9 @@ mod tests {
         );
     }
 
-    /// The newest toast is the one closest to the footer; older ones stack above it.
+    /// The newest toast is the one closest to the window bottom; older ones stack above it.
     #[test]
-    fn the_newest_toast_sits_closest_to_the_footer() {
+    fn the_newest_toast_sits_closest_to_the_window_bottom() {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
         apply_theme(&ctx, AppTheme::Dark, None);

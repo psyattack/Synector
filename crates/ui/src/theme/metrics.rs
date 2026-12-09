@@ -11,11 +11,8 @@ pub const CONTROL_H: f32 = 38.0;
 /// Height of the top navigation/title bar.
 pub const HEADER_H: f32 = 48.0;
 
-/// Height of the bottom telemetry/status bar.
-pub const FOOTER_H: f32 = 34.0;
-
-/// Height of a control placed inside a footer strip. The strip is shorter than a regular control
-/// row, so its buttons and fields pin this height instead of following [`CONTROL_H`].
+/// Height of a control placed inside the inspector's footer strip. The strip is shorter than a
+/// regular control row, so its buttons pin this height instead of following [`CONTROL_H`].
 pub const FOOTER_ROW_H: f32 = 34.0;
 
 /// The precision `.hud-label`: 11 px Geist Mono 500, uppercase, 0.15 em letter-spacing.
@@ -78,8 +75,6 @@ pub struct Metrics {
     pub control_h: f32,
     /// Height of the top navigation/title bar.
     pub header_h: f32,
-    /// Height of the bottom telemetry/status bar.
-    pub footer_h: f32,
     /// Width of a toggle switch.
     pub toggle_w: f32,
     /// Height of a toggle switch.
@@ -106,7 +101,6 @@ impl Metrics {
         popup_radius: 12,
         control_h: CONTROL_H,
         header_h: HEADER_H,
-        footer_h: FOOTER_H,
         toggle_w: 40.0,
         toggle_h: 22.0,
         hairline_w: 1.0,

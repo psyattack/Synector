@@ -4,6 +4,8 @@ pub static STRINGS: Strings = Strings {
     // Header Navigation (header_bar.rs)
     header_analytics_tip: "Analytics dashboard",
     header_settings_tip: "Settings",
+    header_update_available: "Update v{} available — open release notes",
+    header_update_downloading: "Downloading update {}%",
     header_search_placeholder: "SEARCH RULES, SETTINGS, ACTIONS...",
 
     // Global Search Overlay (global_search.rs)
@@ -29,11 +31,6 @@ pub static STRINGS: Strings = Strings {
     tray_menu_update: "Update to v{}",
     tray_menu_updating: "Updating...",
     tray_menu_exit: "Exit",
-
-    // Footer (gui.rs)
-    footer_rules_active: "RULES ACTIVE",
-    footer_autorun_on: "AUTORUN: ON",
-    footer_autorun_off: "AUTORUN: OFF",
 
     // Rules View (rules_view.rs)
     rules_btn_new: "+ NEW RULE",
@@ -313,9 +310,9 @@ pub static STRINGS: Strings = Strings {
     inspector_ifelse_then_badge: "THEN",
     inspector_ifelse_elseif_badge: "ELSE IF",
     inspector_ifelse_else_badge: "ELSE",
-    inspector_ifelse_add_then: "ADD STEP",
-    inspector_ifelse_add_elseif: "ADD STEP",
-    inspector_ifelse_add_else: "ADD STEP",
+    inspector_ifelse_add_then: "ADD ACTION",
+    inspector_ifelse_add_elseif: "ADD ACTION",
+    inspector_ifelse_add_else: "ADD ACTION",
     inspector_ifelse_remove_branch_tip: "Remove this Else If branch",
     inspector_ifelse_nested_not_supported: "Nested conditions inside branches are not supported",
     inspector_ifelse_then_execute: "THEN EXECUTE",
@@ -336,7 +333,7 @@ pub static STRINGS: Strings = Strings {
     inspector_menu_notification: "Notification Toast",
     inspector_menu_system_power: "System State",
     inspector_menu_webhook: "HTTP Webhook",
-    inspector_btn_open_catalog: "ADD STEP",
+    inspector_btn_open_catalog: "ADD ACTION",
 
     // Action Catalog Modal
     catalog_modal_eyebrow: "ACTION LIBRARY",
@@ -557,13 +554,7 @@ pub static STRINGS: Strings = Strings {
     settings_btn_check_updates: "CHECK FOR UPDATES",
     settings_btn_checking_updates: "CHECKING FOR UPDATES...",
 
-    // Footer Updates (gui.rs)
-    footer_update_available: "[UPDATE v{} AVAILABLE]",
-    footer_btn_update: "UPDATE",
-    footer_btn_info: "INFO",
-    footer_btn_info_tip: "View release changelog",
-    footer_btn_update_tip: "Download and install update",
-    footer_downloading_progress: "[UPDATING {:.0}%]",
+    // Inspector Footer (inspector.rs)
     footer_guide_tip: "Editor Guide & Documentation",
 
     // Changelog Modal (changelog_modal.rs)

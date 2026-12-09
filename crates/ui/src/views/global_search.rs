@@ -20,6 +20,8 @@ use synector_core::i18n::Strings;
 const PANEL_W: f32 = 560.0;
 /// Gap between the header and the panel.
 const PANEL_GAP: f32 = 8.0;
+/// Gap between the panel's bottom edge and the window edge.
+const PANEL_BOTTOM_GAP: f32 = 12.0;
 /// Shortest the panel may become for a one-line result set.
 const PANEL_MIN_H: f32 = 220.0;
 /// Previews shown under one group title.
@@ -100,9 +102,9 @@ pub fn render_global_search(ctx: &egui::Context, state: &mut GuiState) {
         full.center().x - panel_w * 0.5,
         full.top() + header_h + PANEL_GAP,
     );
-    // The panel stops above the footer, like the inspector scrim, so a clamped result set never
-    // covers the status bar.
-    let panel_max_h = (full.height() - header_h - PANEL_GAP - t.metrics().footer_h)
+    // The panel stops short of the window's bottom edge, so a clamped result set never runs
+    // flush against the resize border.
+    let panel_max_h = (full.height() - header_h - PANEL_GAP - PANEL_BOTTOM_GAP)
         .max(PANEL_MIN_H);
     // The panel follows the result set: one frame after the content is measured it takes exactly
     // the content height, clamped between the minimum and the window's available height. The

@@ -484,7 +484,7 @@ impl Tokens {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{CONTROL_H, FOOTER_H, HEADER_H};
+    use crate::theme::{CONTROL_H, HEADER_H};
 
     #[test]
     fn palette_follows_the_configured_theme() {
@@ -501,7 +501,6 @@ mod tests {
         let metrics = t.metrics();
         assert_eq!(metrics.control_h, CONTROL_H);
         assert_eq!(metrics.header_h, HEADER_H);
-        assert_eq!(metrics.footer_h, FOOTER_H);
         assert_eq!(metrics.card_radius, 14);
         assert_eq!(metrics.control_radius, 10);
         assert_eq!(metrics.field_radius, 12);
