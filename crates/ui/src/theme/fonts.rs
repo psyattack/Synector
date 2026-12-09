@@ -65,9 +65,18 @@ pub(crate) fn build_fonts() -> FontDefinitions {
     const GEIST_MONO: &[u8] = include_bytes!("../../../../assets/fonts/GeistMono-Variable.ttf");
 
     let mut fonts = FontDefinitions::default();
+    const PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 
     // Register Phosphor Icons into the font system
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    // The crate shifts its glyphs a tenth of an em down so an icon reads as centred when it is
+    // set inline in another font's text; every icon here is painted from the dedicated family on
+    // an explicit centre, where that shift only pushes the ink below it. Register the same bytes
+    // without the tweak (the family stacks below are rebuilt anyway).
+    fonts.font_data.insert(
+        "phosphor".to_owned(),
+        Arc::new(FontData::from_static(PHOSPHOR_TTF)),
+    );
     fonts.families.insert(phosphor(), vec!["phosphor".into()]);
 
     let mut fallback: Vec<String> = fonts
@@ -163,6 +172,73 @@ pub(crate) fn build_fonts() -> FontDefinitions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Paints one icon-font glyph on an explicit centre and returns the box the tessellated
+    /// ink actually covers.
+    fn painted_glyph_ink(
+        ctx: &egui::Context,
+        glyph: &str,
+        anchor: egui::Pos2,
+        size: f32,
+    ) -> egui::Rect {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(anchor.x * 2.0, anchor.y * 2.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                ui.painter().text(
+                    anchor,
+                    egui::Align2::CENTER_CENTER,
+                    glyph,
+                    egui::FontId::new(size, phosphor()),
+                    egui::Color32::WHITE,
+                );
+            },
+        );
+        output.textures_delta.clear();
+
+        let text_shapes: Vec<_> = output
+            .shapes
+            .into_iter()
+            .filter(|clipped| matches!(clipped.shape, egui::Shape::Text(_)))
+            .collect();
+        assert_eq!(text_shapes.len(), 1, "the frame must paint exactly the glyph");
+        let mut ink = egui::Rect::NOTHING;
+        for primitive in ctx.tessellate(text_shapes, output.pixels_per_point) {
+            let egui::epaint::Primitive::Mesh(mesh) = &primitive.primitive else {
+                continue;
+            };
+            for vertex in &mesh.vertices {
+                ink.extend_with(vertex.pos);
+            }
+        }
+        assert!(ink.is_finite(), "the glyph must be tessellated into a mesh");
+        ink
+    }
+
+    /// Every icon call site anchors the phosphor glyph on a point and expects the ink to sit
+    /// there, so the registered font data must not shift glyphs vertically (egui-phosphor ships
+    /// a 0.1 em downwards `y_offset_factor` meant for icons set inline with another font's text).
+    #[test]
+    fn phosphor_glyph_ink_sits_on_the_centre_it_is_anchored_to() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+
+        let anchor = egui::pos2(60.0, 60.0);
+        for size in [12.0, 15.0, 18.0] {
+            let centre = painted_glyph_ink(&ctx, egui_phosphor::regular::GEAR_SIX, anchor, size).center();
+            // A tenth of an em (the tweak this test guards against) is already 1.2 pt at 12 pt.
+            let tolerance = 0.75;
+            assert!(
+                (centre.x - anchor.x).abs() <= tolerance && (centre.y - anchor.y).abs() <= tolerance,
+                "a {size} pt glyph paints at {centre:?} instead of its anchor {anchor:?}"
+            );
+        }
+    }
 
     #[test]
     fn fonts_register_phosphor_and_bundled_emoji_fallbacks() {
