@@ -38,7 +38,7 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
   - [Are share codes safe?](#are-share-codes-safe)
   - [How do I pause everything or delete several rules at once?](#how-do-i-pause-everything-or-delete-several-rules-at-once)
   - [How do I export or import rules as a file?](#how-do-i-export-or-import-rules-as-a-file)
-  - [PowerShell does not show CLI output](#powershell-does-not-show-cli-output)
+  - [How do I run rule commands from PowerShell?](#how-do-i-run-rule-commands-from-powershell)
 - [Troubleshooting](#troubleshooting)
   - [The daemon does not start or exits immediately](#the-daemon-does-not-start-or-exits-immediately)
   - [An overlay is not visible](#an-overlay-is-not-visible)
@@ -56,8 +56,10 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 - **Setup** (`Synector-Setup-<version>-Windows-x64.exe`) installs into `Program Files`, adds a Start
   Menu shortcut, registers `App Paths` and an uninstaller; updates run the new setup silently.
-- **Portable** (`Synector-v<version>-Windows-x64.zip`) contains `Synector.exe` plus the license and
-  attribution files. Extract it anywhere and run the executable; updates replace it in place.
+- **Portable** (`Synector-v<version>-Windows-x64.zip`) contains `Synector.exe`, the optional console
+  CLI `Synector-cli.exe` for rule authoring, and the license and attribution files. Extract
+  everything and run `Synector.exe`; updates replace both executables in place when the CLI is
+  present.
 
 Both forms share the same configuration in `%LOCALAPPDATA%\Synector\` and the same daemon.
 
@@ -139,7 +141,7 @@ independent override.
 ### How do I back up or move my setup?
 
 Stop Synector first, then copy the whole `%LOCALAPPDATA%\Synector\` directory. For rules alone,
-`Synector.exe --rules-export rules.json`, a `SYN1:` share code or the **SHARE** dialog in the rules
+`Synector-cli.exe --rules-export rules.json`, a `SYN1:` share code or the **SHARE** dialog in the rules
 list is enough. While the daemon is running it is the only writer, so editing the files underneath it
 is not supported.
 
@@ -329,17 +331,21 @@ resumes execution. Below the switch, check any rules, macro presets and overlay 
 references leaves that rule pointing at a missing preset, so review the library lists before you
 confirm.
 
-### PowerShell does not show CLI output
+### How do I run rule commands from PowerShell?
 
-Release builds use the Windows GUI subsystem, so PowerShell neither waits for them nor captures their
-output or exit code. Prefix commands with `cmd /c`:
+Use `Synector-cli.exe` from the release. It is a regular console-subsystem executable, so PowerShell
+waits for it and captures the output and `$LASTEXITCODE`:
 
 ```powershell
-cmd /c "Synector.exe --rules-validate rule.json"
+Synector-cli.exe --rules-validate rule.json
 ```
 
-The full explanation, including how other tools that spawn and wait for the process behave, is in
-[RULE_AUTHORING.md#console-notes](RULE_AUTHORING.md#console-notes).
+The CLI is shipped together with the application and updated with it; `Synector.exe` is the
+GUI/daemon application and does not accept these commands. The CLI does not need the GUI or the
+daemon to run: without a daemon it writes `rules.json` directly, and a running daemon applies the
+change over IPC immediately.
+
+The full command reference is in [RULE_AUTHORING.md](RULE_AUTHORING.md).
 
 ## Troubleshooting
 

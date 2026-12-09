@@ -65,9 +65,9 @@ newer `version` is refused. `--rules-apply` stays the separate upsert path for r
 Arguments are validated against the selected command: an unknown argument such as `--dry-runn`, two
 command flags in one invocation or the same flag twice prints the command reference and exits with
 code 2. Other process flags, including `--no-elevate`, are not valid together with a rule command,
-and a misspelled `--rules-*` command is reported instead of falling through to a daemon or GUI start.
-`--run-rule <id>` is a runtime command, not a rule-authoring one, and a missing or empty id is
-likewise a usage error.
+and a misspelled `--rules-*` command is reported with the usage instead of being ignored.
+`--run-rule <id>` is an application runtime command, not a rule-authoring one, and the CLI rejects it
+like any other non-authoring argument.
 
 ## File format
 
@@ -436,15 +436,17 @@ The format is self-describing, so an AI agent or a person without the source can
   every available trigger and action.
 
 ```powershell
-cmd /c "Synector.exe --rules-schema > schema.json"
-cmd /c "Synector.exe --rules-template schedule:play_sound > rule.json"
+Synector-cli.exe --rules-schema > schema.json
+Synector-cli.exe --rules-template schedule:play_sound > rule.json
 # edit rule.json, then:
-cmd /c "Synector.exe --rules-validate rule.json"
-cmd /c "Synector.exe --rules-apply rule.json"
+Synector-cli.exe --rules-validate rule.json
+Synector-cli.exe --rules-apply rule.json
 ```
 
-`cmd /c` is required here because release builds are GUI-subsystem executables: PowerShell would
-neither wait for the process nor capture its output or exit code. See [Console notes](#console-notes).
+`Synector-cli.exe` is the release's console executable (`crates/cli`): a regular console-subsystem
+program, so PowerShell waits for it and captures its output and exit status without `cmd /c`. The
+application executable is GUI-subsystem and does not accept these commands; see
+[Console notes](#console-notes).
 
 ## Config as code
 
@@ -457,8 +459,8 @@ surviving rules keep their runtime counters and hotkeys are reloaded once. Use `
 preview the result and `--json` for a machine-readable report:
 
 ```powershell
-cmd /c "Synector.exe --rules-sync rules.json --dry-run --json"
-cmd /c "Synector.exe --rules-sync rules.json --json"
+Synector-cli.exe --rules-sync rules.json --dry-run --json
+Synector-cli.exe --rules-sync rules.json --json
 ```
 
 An apply/sync JSON report has the shape
@@ -504,14 +506,20 @@ chaining with `rule_control`, sleep/resume audio toggles, and launch-wait-tune p
 
 ## Console notes
 
-Release builds are Windows GUI-subsystem executables, so PowerShell does not wait for them and
-cannot capture their output or exit code. Prefix CLI commands with `cmd /c` (or use
-`Start-Process -Wait`) when scripting from PowerShell. Tools that spawn the process with piped
-stdio and wait for it — Python `subprocess.run`, Node `child_process`, most agent runtimes — work
-directly.
+`Synector-cli.exe` is a Windows console-subsystem executable, so PowerShell waits for it and captures
+its output and exit code. It is the only interface for rule authoring: `Synector.exe` is the
+GUI/daemon application and treats these spellings as unknown arguments.
 
-Reading from stdin works the same way as from a file:
+The CLI is shipped in the same release as the application and is updated with it. It works without
+the GUI or the daemon: the change is written to `rules.json` directly and takes effect on the next
+daemon start. While a daemon is running, the same command goes over IPC and applies immediately.
+
+Tools that spawn the process with piped stdio and wait for it — Python `subprocess.run`, Node
+`child_process`, most agent runtimes — work directly.
+
+Reading from stdin works the same way as from a file. `cmd` is only needed for the `type` builtin in
+this example:
 
 ```powershell
-cmd /c "type rule.json | Synector.exe --rules-apply -"
+cmd /c "type rule.json | Synector-cli.exe --rules-apply -"
 ```

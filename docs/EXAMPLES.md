@@ -7,8 +7,8 @@ book. Replace paths and process names with values from your own machine.
 Save the block you want as `rule.json`, then:
 
 ```powershell
-cmd /c "Synector.exe --rules-validate rule.json"
-cmd /c "Synector.exe --rules-apply rule.json"
+Synector-cli.exe --rules-validate rule.json
+Synector-cli.exe --rules-apply rule.json
 ```
 
 Use `--rules-sync` instead of `--rules-apply` when the file should become the complete rule set, and

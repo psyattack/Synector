@@ -1,10 +1,13 @@
 //! The frozen process dispatch sequence.
 //!
 //! The order is a product contract (AGENTS.md "Execution model"): logging and the panic hook →
-//! standalone overlay fast path → CLI rule commands → runtime argument validation → update-file
-//! cleanup → `--status` → `--run-rule` → self-elevation → daemon or GUI. Every stage that handles
-//! the invocation returns instead of falling through, so no later stage can run as a side effect
-//! of an earlier one.
+//! standalone overlay fast path → runtime argument validation → `--help` → pending-update
+//! evaluation → update-file cleanup → `--status` → `--run-rule` → self-elevation → daemon or GUI.
+//! Every stage that handles the invocation returns instead of falling through, so no later stage
+//! can run as a side effect of an earlier one.
+//!
+//! The rule-authoring interface is a separate console executable with its own parser; the
+//! application neither accepts its spellings nor knows its code.
 //!
 //! [U13-001]: runtime validation sits before update cleanup, elevation and the daemon/GUI start
 //! so a typo cannot launch the elevated GUI.
@@ -45,15 +48,18 @@ pub(crate) fn run() {
         return;
     }
 
-    // 2. Rule authoring commands are console tools: run them before elevation and update cleanup.
-    if crate::cli::run(launch.argv()) {
-        return;
-    }
-
-    // 3. Reject a mistyped or malformed runtime argument before any side effect: unknown flags must
+    // 2. Reject a mistyped or malformed runtime argument before any side effect: unknown flags must
     //    not fall through to update cleanup, UAC self-elevation and a daemon/GUI start ([U13-001]).
     if let Err(error) = validate_runtime_arguments(launch.argv()) {
         report_runtime_usage_error(&error);
+    }
+
+    // 3. A bare help request prints the application usage and returns before any side effect. The
+    //    rule-authoring CLI has its own executable and help text.
+    if launch.contains(Argument::Help) {
+        console::ensure_console();
+        println!("{RUNTIME_USAGE}");
+        return;
     }
 
     // 4. A freshly applied update has to prove it can run before anything else touches its files:
@@ -78,7 +84,7 @@ pub(crate) fn run() {
     // 7. Direct rule execution via a shortcut: --run-rule <rule_id>.
     match parse_run_rule_argument(launch.argv()) {
         RunRuleArgument::RuleId(rule_id) => {
-            run_rule::run_rule_cli(&rule_id);
+            run_rule::run_direct_rule(&rule_id);
             return;
         }
         RunRuleArgument::MissingValue => {

@@ -52,21 +52,23 @@ jobs:
         uses: swatinem/rust-cache@v2
 
       - name: Build Release Binary
-        run: cargo build --release --locked
+        run: cargo build --release --locked --workspace
 
       - name: Verify executable version resources
         shell: pwsh
         run: |
           # winres derives the resource versions from Cargo.toml; fail before publishing if the
-          # VERSIONINFO the updater and Explorer see does not match the release version.
-          $exe = 'target/release/Synector.exe'
-          if (-not (Test-Path $exe)) {
-              throw "Release executable not found at $exe"
-          }
-          $info = (Get-Item $exe).VersionInfo
+          # VERSIONINFO the updater and Explorer see does not match the release version. The
+          # console CLI carries the same resources.
           $expected = [version]"$($env:APP_VERSION).0"
-          if ($info.FileVersionRaw -ne $expected -or $info.ProductVersionRaw -ne $expected) {
-              throw "Executable version resources report FileVersion '$($info.FileVersionRaw)' and ProductVersion '$($info.ProductVersionRaw)', expected '$expected'."
+          foreach ($exe in @('target/release/Synector.exe', 'target/release/Synector-cli.exe')) {
+              if (-not (Test-Path $exe)) {
+                  throw "Release executable not found at $exe"
+              }
+              $info = (Get-Item $exe).VersionInfo
+              if ($info.FileVersionRaw -ne $expected -or $info.ProductVersionRaw -ne $expected) {
+                  throw "$exe reports FileVersion '$($info.FileVersionRaw)' and ProductVersion '$($info.ProductVersionRaw)', expected '$expected'."
+              }
           }
           Write-Host "Executable version resources verified: $expected"
 
@@ -79,13 +81,16 @@ jobs:
           New-Item -ItemType Directory -Force -Path $distDir
 
           $exePath = "target/release/Synector.exe"
-          if (Test-Path $exePath) {
-              # Portable zip archive: the executable plus the license and notices files
+          $cliPath = "target/release/Synector-cli.exe"
+          if ((Test-Path $exePath) -and (Test-Path $cliPath)) {
+              # Portable zip archive: the application, the console CLI, the license and notices
+              # files. The in-app portable update replaces both executables when the CLI is
+              # present and rolls both back together.
               $zipTarget = "$distDir/Synector-v$ver-Windows-x64.zip"
-              Compress-Archive -Path $exePath, "LICENSE", "THIRD_PARTY_NOTICES.md" -DestinationPath $zipTarget -Force
+              Compress-Archive -Path $exePath, $cliPath, "LICENSE", "THIRD_PARTY_NOTICES.md" -DestinationPath $zipTarget -Force
               Write-Host "Created $zipTarget"
           } else {
-              Write-Error "Release executable not found at $exePath"
+              Write-Error "Release executables not found at $exePath and $cliPath"
               exit 1
           }
 

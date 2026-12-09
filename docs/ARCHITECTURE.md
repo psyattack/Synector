@@ -45,9 +45,12 @@ per-action wall-clock ceilings. `synector-platform` holds everything that talks 
 of both tiers — input simulation, audio endpoints, process control and inspection, telemetry,
 monitors, clipboard, icons, autostart, the single-instance guard, process masking, the bounded
 subprocess runner and update discovery. `synector-daemon` and `synector-ui` sit on top and depend on
-each other never; the `Synector` package in `src/` is the one binary and only dispatches. The
-dependency graph is `core ← platform ← {daemon, ui} ← bin`, so a GUI file cannot reach the engine by
-accident and a daemon file cannot reach the rendering tree.
+each other never; the `Synector` package in `src/` holds the application binary, which only dispatches.
+`synector-cli` (`crates/cli`) is the separate console front end for rule authoring: it depends on
+`synector-core` only, links neither the daemon nor the UI, and the application does not link it. The
+dependency graph is `core ← platform ← {daemon, ui} ← Synector` plus `core ← cli ← Synector-cli`, so a
+GUI file cannot reach the engine by accident, a daemon file cannot reach the rendering tree, and the
+application cannot call the CLI by accident.
 
 ## Runtime modes
 
@@ -59,12 +62,24 @@ accident and a daemon file cannot reach the rendering tree.
 | `--status` | Print daemon status over IPC and exit |
 | `--overlay-window <id>` | Standalone borderless overlay window for one overlay (`--calibration`, `--duration`, `--override-text`, `--overlay-data`) |
 | `--run-rule <rule id>` | Invoke a rule directly: `TestRunRule` over IPC when the daemon runs, otherwise an in-process run through the engine's shared step loop; a missing or empty id is a usage error that exits with code 2 |
-| `--rules-*` | Rule authoring CLI: validate, apply, sync, list, export, enable/disable, reset, delete, share, import, schema and templates. See [RULE_AUTHORING.md#commands](RULE_AUTHORING.md#commands). |
+| `--help` | Print the application usage and exit |
 
-After the overlay fast path and the CLI rule commands, the remaining arguments are validated as
-runtime flags. An unknown flag, or a value flag with a missing or empty value, prints `error:` plus
-the usage block and exits with code 2 instead of starting the GUI behind an elevation prompt. The
-rule-authoring CLI keeps its own strict parser.
+Rule authoring is not an application invocation: it lives in the separate console executable
+`Synector-cli.exe` (`crates/cli`), with its own parser and `--help`; the application treats every
+rule-authoring spelling as an unknown argument. See
+[RULE_AUTHORING.md#commands](RULE_AUTHORING.md#commands).
+
+After the overlay fast path, the remaining arguments are validated as runtime flags. An unknown flag,
+or a value flag with a missing or empty value, prints `error:` plus the usage block and exits with
+code 2 instead of starting the GUI behind an elevation prompt. The rule-authoring CLI keeps its own
+strict parser in its own executable.
+
+The application binary is a Windows GUI-subsystem executable. Rule authoring ships as a second,
+console-subsystem executable, `Synector-cli.exe`: it is a regular console program over
+`synector-core` (models, configuration, IPC, sharing), so a shell waits for it and captures its
+standard streams and exit status without `cmd /c`. It links neither the GUI nor the daemon; without a
+daemon it writes `rules.json` directly, and a running daemon receives the change over IPC. The two
+executables are always shipped and updated as one build.
 
 When no daemon answers, `--run-rule` runs the rule through the engine's shared step loop, so
 `PrevOutput`, `StepN.Output`, `AbortPipeline` and `stop_on_error` behave exactly as in a daemon run.
@@ -79,10 +94,11 @@ autostart through Task Scheduler. The GUI forwards `--no-elevate` to the daemon 
 its own executable path as `--gui-exe <path>`, so a portable update can target the real executable
 after the window is closed (see [Installation forms and updates](#installation-forms-and-updates)).
 
-`src/app/` (entered from `src/main.rs`) dispatches in a fixed order: standalone overlay windows → CLI
-rule commands → update-file cleanup → `--status`/`--run-rule` → self-elevation → daemon or GUI.
-Overlay windows are separate processes and stay on the fast path: they never touch update files or
-single-instance mutexes. CLI rule commands run before elevation because they are console tools.
+`src/app/` (entered from `src/main.rs`) dispatches in a fixed order: standalone overlay windows →
+runtime argument validation → `--help` → pending-update evaluation → update-file cleanup →
+`--status`/`--run-rule` → self-elevation → daemon or GUI. Overlay windows are separate processes and
+stay on the fast path: they never touch update files or single-instance mutexes. The rule-authoring
+CLI is a different executable and never enters this dispatch.
 
 Daemon liveness is the named-pipe ping (`IpcClient::is_daemon_running()`), not a single-instance
 mutex probe: a mutex only shows that some process holds the name, while the pipe shows that the
@@ -463,10 +479,12 @@ dialog, and it shares the regular modal open/close transition.
 
 ## Installation forms and updates
 
-Synector ships in two forms. The portable zip is `Synector.exe` plus `LICENSE` and
-`THIRD_PARTY_NOTICES.md`; the
-installer (`installer/setup.iss`, built only in CI) installs the same executable into
-`Program Files`, adds Start Menu and `App Paths` integration and registers an uninstaller.
+Synector ships in two forms. The portable zip is `Synector.exe`, the console CLI
+`Synector-cli.exe`, `LICENSE` and `THIRD_PARTY_NOTICES.md`; the installer (`installer/setup.iss`,
+built only in CI) installs the same executables into `Program Files`, adds Start Menu and `App Paths`
+integration and registers an uninstaller. The CLI is optional to extract: a portable copy that took
+only `Synector.exe` runs the application and simply has no command-line rule authoring, because the
+application itself does not accept the CLI spellings.
 
 The daemon owns update work: it checks GitHub releases, streams the download and verifies it against
 the SHA-256 digest published by the GitHub API. An asset without a published digest is refused and
@@ -476,6 +494,11 @@ daemon renames the running image to `<exe>.old` and moves the staged build into 
 starts the new build with `--wait-for-pid <pid>` and exits. The handshake keeps the fresh process
 quiet until the previous one has released the single-instance guard and the named pipe, and it needs
 no helper executable or script — the swap and the relaunch are two operations of the running daemon.
+The application and the CLI are one build: when the copy has `Synector-cli.exe`, the updater swaps the
+CLI first and the application second, keeps both previous images as `<name>.old`, and restores both
+when the application swap or launch fails, or when the new build later rolls back. A copy without the
+CLI is updated without creating it, and the next start-up retires both old images once the new build
+confirms itself.
 A failed rename reports the reason and leaves the installation untouched; a failed relaunch restores
 the previous executable. An installed copy downloads the release's setup and starts it silently with
 `/VERYSILENT /UpdateMode=gui|daemon`, letting the installer replace files, refresh the uninstaller

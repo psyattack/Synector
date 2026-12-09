@@ -77,7 +77,11 @@ exposes an event source — process lifecycle, macro recording, webhooks, power 
 Requires Windows 10 / 11 (x64).
 
 - **Setup** — `Synector-Setup-<version>-Windows-x64.exe` from [**GitHub Releases**](https://github.com/psyattack/Synector/releases/latest).
-- **Portable** — `Synector-v<version>-Windows-x64.zip`: extract anywhere and run `Synector.exe`.
+  It installs `Synector.exe` together with the console CLI `Synector-cli.exe`.
+- **Portable** — `Synector-v<version>-Windows-x64.zip`: extract anywhere and run `Synector.exe`. The
+  archive also contains `Synector-cli.exe`, the rule-authoring CLI; extract it too when you plan to
+  script rules. The application runs without it, and the two executables are always updated as one
+  build.
 
 Every release also publishes `SHA256SUMS.txt`; compare it with `Get-FileHash -Algorithm SHA256` when
 you verify a download manually. SmartScreen prompts, elevation and update questions are covered in
@@ -122,8 +126,11 @@ cargo run -- --gui
 # Print daemon status over the named pipe
 cargo run -- --status
 
-# Build the optimized release binary
-cargo build --release
+# Run the rule-authoring CLI in development
+cargo run -p synector-cli -- --rules-list
+
+# Build the optimized release binaries (application and CLI)
+cargo build --release --workspace
 ```
 
 CI (`.github/workflows/ci.yml`) runs `cargo check`, `cargo test` and
@@ -142,8 +149,8 @@ CI (`.github/workflows/ci.yml`) runs `cargo check`, `cargo test` and
 
 ```
 Synector/
-├── src/        # package entry: runtime dispatch (main.rs), src/app/, src/cli/
-├── crates/     # workspace libraries: core, platform, daemon, ui
+├── src/        # application entry: runtime dispatch (main.rs), src/app/
+├── crates/     # workspace libraries: core, platform, daemon, ui, cli (the console CLI)
 ├── assets/     # Logo, screenshots and bundled fonts
 ├── docs/       # Documentation set, indexed in docs/README.md
 ├── installer/  # Inno Setup script (built in CI)
@@ -178,19 +185,25 @@ Rules are plain JSON and can be validated, applied, replaced, exported, shared a
 opening the GUI:
 
 ```powershell
-cmd /c "Synector.exe --rules-schema > schema.json"
-cmd /c "Synector.exe --rules-template schedule:play_sound > rule.json"
-cmd /c "Synector.exe --rules-validate rule.json"
-cmd /c "Synector.exe --rules-apply rule.json"
-cmd /c "Synector.exe --rules-sync rule.json --dry-run --json"
-cmd /c "Synector.exe --rules-share my_rule"
-cmd /c "Synector.exe --share-export rules.syn.json"
-cmd /c "Synector.exe --library-export library.syn.json --presets hud,macro"
-cmd /c "Synector.exe --rules-import-share rules.syn.json --enable-imported"
+Synector-cli.exe --rules-schema > schema.json
+Synector-cli.exe --rules-template schedule:play_sound > rule.json
+Synector-cli.exe --rules-validate rule.json
+Synector-cli.exe --rules-apply rule.json
+Synector-cli.exe --rules-sync rule.json --dry-run --json
+Synector-cli.exe --rules-share my_rule
+Synector-cli.exe --share-export rules.syn.json
+Synector-cli.exe --library-export library.syn.json --presets hud,macro
+Synector-cli.exe --rules-import-share rules.syn.json --enable-imported
 ```
 
-`Synector.exe` is a Windows GUI-subsystem executable, so PowerShell neither waits for it nor captures
-its output; `cmd /c` does both (see [console notes](docs/RULE_AUTHORING.md#console-notes)).
+`Synector-cli.exe` is the release's console-subsystem executable: a regular console program, so
+PowerShell waits for it and captures its output and `$LASTEXITCODE` without `cmd /c`. It contains
+the rule-authoring implementation; `Synector.exe` is the GUI/daemon application and does not accept
+these commands.
+
+The CLI is shipped in the same release as the application and is updated with it. It works while the
+application or daemon is not running (it edits `rules.json` directly); a running daemon receives the
+change over IPC instead, and rules execute only while Synector runs.
 
 See [docs/RULE_AUTHORING.md](docs/RULE_AUTHORING.md) for the full command reference, quota semantics,
 JSON report shapes, share codes and exchange-file formats, and [docs/EXAMPLES.md](docs/EXAMPLES.md) for

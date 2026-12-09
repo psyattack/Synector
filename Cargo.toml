@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/platform", "crates/daemon", "crates/ui"]
+members = ["crates/core", "crates/platform", "crates/daemon", "crates/ui", "crates/cli"]
 
 [workspace.package]
 version = "3.4.0"

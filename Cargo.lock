@@ -3650,6 +3650,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "synector-cli"
+version = "3.4.0"
+dependencies = [
+ "chrono",
+ "serde_json",
+ "synector-core",
+ "winres",
+]
+
+[[package]]
 name = "synector-core"
 version = "3.4.0"
 dependencies = [

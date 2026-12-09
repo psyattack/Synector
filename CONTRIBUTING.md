@@ -38,17 +38,19 @@ cargo run -- --status        # print daemon status over IPC and exit
 
 ## Where changes belong
 
-The workspace has one binary and four libraries. Dependencies point down only:
-`core ← platform ← {daemon, ui} ← bin`. `daemon` and `ui` never depend on each other, and a crate
-must not reach into a layer above it.
+The workspace ships two executables over five library crates: the application binary and the console
+CLI. Dependencies point down only: `core ← platform ← {daemon, ui} ← Synector` and
+`core ← cli ← Synector-cli`. `daemon` and `ui` never depend on each other, the application does not
+link the CLI crate, and a crate must not reach into a layer above it.
 
 | Crate | Owns |
 |---|---|
-| `src/` (the `Synector` package) | Process entry and runtime dispatch: `main.rs`, `src/app/`, `src/cli/`, `build.rs` (icon, VERSIONINFO, manifest). |
+| `src/` (the `Synector` package) | Application entry and runtime dispatch: `main.rs`, `src/app/`, `build.rs` (icon, VERSIONINFO, manifest). |
 | `synector-core` (`crates/core`) | Rule model and schema, persisted configuration, IPC protocol, localization, logging, structural validation, share codes, the command-line vocabulary and the action wall-clock ceilings. |
 | `synector-platform` (`crates/platform`) | Everything that talks to Windows for both tiers: input simulation, audio endpoints, process control and inspection, telemetry, monitors, overlay live text, clipboard, icons, autostart, the single-instance guard, process masking, the bounded subprocess runner and update discovery/staging. |
 | `synector-daemon` (`crates/daemon`) | Rule engine, triggers, runtime state, IPC server, tray, Lua runtime and update application. |
 | `synector-ui` (`crates/ui`) | eframe/egui rendering tree: rule builder, studios, overlay windows, theme and GUI state. |
+| `synector-cli` (`crates/cli`) | Console CLI executable and rule-authoring implementation: argument parsing, commands, schema/template discovery, offline/daemon write paths, share import/export, and its own Windows resources. |
 
 | Area | Files |
 |---|---|
@@ -88,8 +90,9 @@ must not reach into a layer above it.
 | Design tokens and palettes | `crates/ui/src/theme/` (facade `crates/ui/src/theme.rs`; `tokens`, `metrics`, `style`, `motion`, `paint`, `fonts`); the `AppTheme` type, its defaults and the Windows palette lookup live in `crates/core/src/config/sections/settings.rs` |
 | Localization | `crates/core/src/i18n.rs` (catalogs, `Language`, Windows UI-language detection), `crates/core/src/i18n/strings.rs`, `crates/core/src/i18n/en.rs`, `crates/core/src/i18n/ru.rs` |
 | In-app guide | `crates/ui/src/views/guide_modal.rs` |
-| CLI rule authoring | `src/cli/` (facade `src/cli.rs`); one daemon IPC round-trip adapter and the post-snapshot offline→daemon transition helper in `src/cli/target.rs` |
-| Process entry, runtime dispatch and argv vocabulary | `src/app/` (facade `src/app.rs`); cross-process flag spellings in `src/arg_spellings.rs` |
+| CLI rule authoring | `crates/cli/src/lib.rs` (facade); command parsing in `args`, command bodies in `commands`, discovery/templates in `discovery`, exchange formats in `share`/`rules_io`, and the offline→daemon adapter in `target` |
+| Console CLI entry point | `crates/cli/src/main.rs` (console-subsystem `Synector-cli.exe`) |
+| Process entry, runtime dispatch and argv vocabulary | `src/app/` (facade `src/app.rs`); cross-process flag spellings in `crates/core/src/arg_spellings.rs` |
 | IPC protocol | `crates/core/src/ipc/protocol.rs` |
 | IPC framing shared by client and server | `crates/core/src/ipc/framing.rs` |
 | Overlay wire encoding | `crates/core/src/ipc/overlay_wire.rs` |

@@ -1,22 +1,15 @@
-//! Process-argument vocabulary shared by the runtime dispatch and the rule-authoring CLI.
+//! Runtime argument vocabulary for the application executable.
 //!
-//! [`ARGS`] lists every spelling the process accepts, exactly once, with the surface that claims
-//! it and its arity. The parsers stay separate: the CLI parser rejects conflicting commands and
-//! treats `-` as stdin, while the runtime validator tolerates positionals and only refuses a
-//! known flag as a value. What they no longer do is own a private list of spellings, so a flag
-//! cannot exist on one surface and silently be unknown on the other.
-//!
-//! `--help`/`-h` is the one documented double claim: `cli::run` runs before the runtime dispatch
-//! and prints the rule-authoring usage, so the runtime entry (and `RUNTIME_USAGE`'s `[--help]`)
-//! stays valid for validation while being unreachable in normal dispatch.
+//! [`ARGS`] lists every spelling the application accepts, exactly once, with the surface that
+//! claims it and its arity. The rule-authoring interface is a separate console executable with its
+//! own parser and vocabulary; the application knows nothing about it, so a rule-authoring spelling
+//! is simply an unknown runtime argument here.
 
 use std::env;
 
 /// The command-line surface that claims a spelling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Surface {
-    /// Rule-authoring command or modifier, parsed by `cli::parse_invocation`.
-    RuleCli,
     /// Runtime dispatch, parsed by [`validate_runtime_arguments`] and [`LaunchContext`].
     Runtime,
     /// Standalone overlay companion, parsed by [`LaunchContext::overlay`].
@@ -55,37 +48,13 @@ pub(crate) enum Argument {
     Duration,
     OverrideText,
     OverlayData,
-    // Rule-authoring CLI.
-    RulesExample,
-    RulesSchema,
-    RulesReference,
-    RulesTemplate,
-    RulesValidate,
-    RulesApply,
-    RulesSync,
-    RulesDelete,
-    RulesEnable,
-    RulesDisable,
-    RulesReset,
-    RulesList,
-    RulesExport,
-    RulesShare,
-    RulesImportShare,
-    ShareExport,
-    LibraryExport,
-    Json,
-    DryRun,
-    EnableImported,
-    Presets,
-    Code,
-    WithIcons,
 }
 
 /// One process spelling and who owns it.
 pub(crate) struct ArgSpec {
     pub(crate) spelling: &'static str,
     pub(crate) argument: Argument,
-    /// Surfaces that accept this spelling. Only the help spellings have two.
+    /// Surfaces that accept this spelling.
     pub(crate) claims: &'static [Surface],
     pub(crate) arity: Arity,
 }
@@ -179,17 +148,17 @@ pub(crate) const ARGS: &[ArgSpec] = &[
         claims: &[Surface::Runtime],
         arity: Arity::Value,
     },
-    // The one documented double claim: the CLI help still wins dispatch.
+    // A help request prints the runtime usage and returns before any side effect.
     ArgSpec {
         spelling: synector_core::arg_spellings::HELP,
         argument: Argument::Help,
-        claims: &[Surface::RuleCli, Surface::Runtime],
+        claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
         spelling: synector_core::arg_spellings::HELP_SHORT,
         argument: Argument::Help,
-        claims: &[Surface::RuleCli, Surface::Runtime],
+        claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     // Standalone overlay companions. They are not valid once the fast path has returned, so they
@@ -217,146 +186,6 @@ pub(crate) const ARGS: &[ArgSpec] = &[
         argument: Argument::OverlayData,
         claims: &[Surface::Overlay],
         arity: Arity::Value,
-    },
-    // Rule-authoring commands.
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_EXAMPLE,
-        argument: Argument::RulesExample,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_SCHEMA,
-        argument: Argument::RulesSchema,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_REFERENCE,
-        argument: Argument::RulesReference,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_TEMPLATE,
-        argument: Argument::RulesTemplate,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_VALIDATE,
-        argument: Argument::RulesValidate,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_APPLY,
-        argument: Argument::RulesApply,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_SYNC,
-        argument: Argument::RulesSync,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_DELETE,
-        argument: Argument::RulesDelete,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_ENABLE,
-        argument: Argument::RulesEnable,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_DISABLE,
-        argument: Argument::RulesDisable,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_RESET,
-        argument: Argument::RulesReset,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_LIST,
-        argument: Argument::RulesList,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_EXPORT,
-        argument: Argument::RulesExport,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_SHARE,
-        argument: Argument::RulesShare,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::RULES_IMPORT_SHARE,
-        argument: Argument::RulesImportShare,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::SHARE_EXPORT,
-        argument: Argument::ShareExport,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::LIBRARY_EXPORT,
-        argument: Argument::LibraryExport,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    // Rule-authoring modifiers.
-    ArgSpec {
-        spelling: synector_core::arg_spellings::JSON,
-        argument: Argument::Json,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::DRY_RUN,
-        argument: Argument::DryRun,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::ENABLE_IMPORTED,
-        argument: Argument::EnableImported,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::PRESETS,
-        argument: Argument::Presets,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::CODE,
-        argument: Argument::Code,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::WITH_ICONS,
-        argument: Argument::WithIcons,
-        claims: &[Surface::RuleCli],
-        arity: Arity::Switch,
     },
 ];
 
@@ -477,10 +306,11 @@ impl RuntimeFlag {
     /// Classifies one runtime flag spelling. `None` means the argument is not a runtime flag.
     ///
     /// This is the surface that reaches the daemon/GUI dispatch, so it is exactly the `Runtime`
-    /// claim in [`ARGS`]. The standalone overlay fast path and the CLI rule commands parse and
-    /// consume their own arguments before this point, so overlay-only companions
-    /// (`--calibration`, `--duration`, `--override-text`, `--overlay-data`) are deliberately
-    /// absent: they are not valid once the fast path has returned.
+    /// claim in [`ARGS`]. The standalone overlay fast path consumes its own arguments before this
+    /// point, so overlay-only companions (`--calibration`, `--duration`, `--override-text`,
+    /// `--overlay-data`) are deliberately absent: they are not valid once the fast path has
+    /// returned. The rule-authoring CLI is a separate executable with its own parser, so its
+    /// spellings are unknown here.
     fn from_spelling(flag: &str) -> Option<Self> {
         let spec = argument_spec(flag)?;
         if !spec.claims.contains(&Surface::Runtime) {
@@ -511,18 +341,17 @@ impl std::fmt::Display for RuntimeArgumentError {
     }
 }
 
-/// Usage line for a malformed runtime invocation; the rule-authoring reference is `--help`.
+/// Usage line for a malformed runtime invocation and for the application's `--help`.
 pub(crate) const RUNTIME_USAGE: &str = "Usage: Synector.exe [--gui | --daemon] [--status] [--run-rule <rule id>] [--no-elevate] [--help]";
 
 /// Validates the process arguments that reach the daemon/GUI dispatch.
 ///
-/// The standalone overlay window and the CLI rule commands consume their own arguments and return
-/// before this check, so only the runtime surface may appear here. [`LaunchContext::argv`]
-/// already excludes the executable path; every later argument starting with `-` must be a known
-/// runtime flag, and a value-taking flag must be followed by a non-empty value that is not itself
-/// a known flag. A value such as a rule id may still start with a single `-`, so
-/// `--run-rule -custom-id` keeps working. Positional arguments are not flags and are left to the
-/// dispatch.
+/// The standalone overlay window consumes its own arguments and returns before this check, so only
+/// the runtime surface may appear here. [`LaunchContext::argv`] already excludes the executable
+/// path; every later argument starting with `-` must be a known runtime flag, and a value-taking
+/// flag must be followed by a non-empty value that is not itself a known flag. A value such as a
+/// rule id may still start with a single `-`, so `--run-rule -custom-id` keeps working. Positional
+/// arguments are not flags and are left to the dispatch.
 ///
 /// [U13-001]: without this check a bare unknown flag fell through update-file cleanup, UAC
 /// self-elevation and a daemon/GUI start, so a typo launched the elevated GUI instead of failing.
@@ -637,37 +466,9 @@ mod tests {
 
     #[test]
     fn test_launch_context_drops_the_executable_path() {
-        let launch = launch_context(&["Synector.exe", "--rules-list", "--json"]);
-        assert_eq!(argv_strings(launch.argv()), ["--rules-list", "--json"]);
+        let launch = launch_context(&["Synector.exe", "--status", "--no-elevate"]);
+        assert_eq!(argv_strings(launch.argv()), ["--status", "--no-elevate"]);
         assert!(launch_context(&["Synector.exe"]).argv().is_empty());
-    }
-
-    #[test]
-    fn test_production_argv_shape_reaches_both_parsers() {
-        // env::args() starts with the executable path, which the strict CLI parser rejects as an
-        // unexpected argument. The shared slice is what both parsers receive.
-        let cli_launch = launch_context(&[
-            "C:\\Program Files\\Synector\\Synector.exe",
-            "--rules-list",
-            "--json",
-        ]);
-        assert_eq!(argv_strings(cli_launch.argv()), ["--rules-list", "--json"]);
-        assert!(!cli_launch
-            .argv()
-            .iter()
-            .any(|argument| argument.ends_with("Synector.exe")));
-
-        let runtime_launch = launch_context(&[
-            "C:\\Program Files\\Synector\\Synector.exe",
-            "--gui",
-            "--no-elevate",
-        ]);
-        assert_eq!(
-            validate_runtime_arguments(runtime_launch.argv()),
-            Ok(())
-        );
-        assert!(runtime_launch.no_elevate());
-        assert!(!runtime_launch.is_daemon());
     }
 
     #[test]
@@ -722,13 +523,13 @@ mod tests {
             validate_runtime_arguments(&args(&["--calibration"])),
             Err(RuntimeArgumentError::UnknownFlag("--calibration".into()))
         );
-        // CLI modifiers are consumed by `cli::run` before this check; on their own they are not
-        // runtime flags either.
-        for modifier in ["--json", "--dry-run", "--enable-imported", "--rules-list"] {
+        // Rule-authoring spellings belong to the separate console executable, not to the
+        // application.
+        for spelling in ["--json", "--dry-run", "--enable-imported", "--rules-list"] {
             assert_eq!(
-                validate_runtime_arguments(&args(&[modifier])),
-                Err(RuntimeArgumentError::UnknownFlag(modifier.into())),
-                "{modifier} is a rule-authoring spelling, not a runtime flag"
+                validate_runtime_arguments(&args(&[spelling])),
+                Err(RuntimeArgumentError::UnknownFlag(spelling.into())),
+                "{spelling} is not an application argument"
             );
         }
     }
@@ -858,23 +659,12 @@ mod tests {
                 "{} is listed more than once",
                 spec.spelling
             );
-            if spec.argument == Argument::Help {
-                assert!(spec.claims.contains(&Surface::RuleCli));
-                assert!(spec.claims.contains(&Surface::Runtime));
-                assert_eq!(
-                    spec.claims.len(),
-                    2,
-                    "{} is the documented double claim and nothing else",
-                    spec.spelling
-                );
-            } else {
-                assert_eq!(
-                    spec.claims.len(),
-                    1,
-                    "{} is claimed by more than one surface",
-                    spec.spelling
-                );
-            }
+            assert_eq!(
+                spec.claims.len(),
+                1,
+                "{} is claimed by more than one surface",
+                spec.spelling
+            );
         }
     }
 
@@ -971,38 +761,6 @@ mod tests {
                 argument_spec(spelling)
                     .is_some_and(|spec| spec.claims.contains(&Surface::Runtime)),
                 "{spelling} appears in RUNTIME_USAGE but is not a runtime spelling"
-            );
-        }
-    }
-
-    #[test]
-    fn test_cli_parser_and_vocabulary_table_agree() {
-        let cli_spellings = crate::cli::command_spellings();
-        for spelling in &cli_spellings {
-            let spec = argument_spec(spelling)
-                .unwrap_or_else(|| panic!("{spelling} is missing from the vocabulary table"));
-            assert!(
-                spec.claims.contains(&Surface::RuleCli),
-                "{spelling} must be claimed by the rule-authoring CLI"
-            );
-            assert!(
-                crate::cli::USAGE.contains(spelling),
-                "{spelling} must appear in the CLI USAGE text"
-            );
-        }
-        for spec in ARGS
-            .iter()
-            .filter(|spec| spec.claims.contains(&Surface::RuleCli))
-        {
-            // `-h` is a short alias of `--help`; the CLI parser accepts it but the frozen USAGE
-            // text advertises only the long form.
-            if spec.spelling == "-h" {
-                continue;
-            }
-            assert!(
-                cli_spellings.contains(&spec.spelling),
-                "{} is in the vocabulary table but the CLI parser does not accept it",
-                spec.spelling
             );
         }
     }

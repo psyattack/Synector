@@ -85,37 +85,46 @@ pub fn resolve_portable_target_from(
     running_gui()
 }
 
-/// Extracts the main executable from a zip archive into `target_exe_path`.
-///
-/// Only the `Synector.exe` entry is read: the archive is downloaded content, and extracting it
-/// wholesale would write names chosen by a remote file into the installation directory. The
-/// executable may sit in a subfolder or use any letter case, but an ambiguous archive (two
-/// candidates), an unsafe path or a suspicious size is refused instead of picked arbitrarily.
-pub fn extract_exe_from_zip(zip_path: &Path, target_exe_path: &Path) -> Result<(), String> {
-    extract_exe_with_limit(zip_path, target_exe_path, MAX_PORTABLE_EXE_BYTES)
-}
+/// The application entry read from a portable archive.
+const APPLICATION_ENTRY: &str = "Synector.exe";
+/// File name of the console CLI next to the application; the archive entry of the same name is
+/// extracted from a portable package.
+pub const CONSOLE_EXE_FILE: &str = "Synector-cli.exe";
 
-/// Verifies `archive` and extracts its `Synector.exe` into `target_exe_path`, releasing the
-/// verification handle before returning.
+/// Verifies `archive` and extracts the application plus, when requested, the console CLI.
 ///
-/// The handle that keeps the archive from being rewritten also keeps the file from being deleted.
-/// A caller that removes the download directory afterwards must therefore run that cleanup only
-/// after this returns, never while holding a handle of its own.
-pub fn stage_verified_executable(
+/// Only the two named entries are read: the archive is downloaded content, and extracting it
+/// wholesale would write names chosen by a remote file into the installation directory. A named
+/// entry may sit in a subfolder or use any letter case, but an ambiguous archive (two candidates),
+/// an unsafe path or a suspicious size is refused instead of picked arbitrarily. The console entry
+/// is required whenever a target is passed: the two executables must always belong to the same
+/// build, because the CLI reads and writes the same configuration and IPC protocol.
+///
+/// The verification handle is held during both extractions, so the staged bytes are the hashed
+/// bytes. It also keeps the archive from being deleted: a caller that removes the download
+/// directory afterwards must do that only after this returns, never while holding a handle of its
+/// own.
+pub fn stage_verified_portable(
     archive: &Path,
-    target_exe_path: &Path,
+    exe_target: &Path,
+    console_target: Option<&Path>,
     expected_digest: Option<&str>,
 ) -> Result<(), String> {
     let verified = super::open_and_verify_sha256(archive, expected_digest)?;
-    let extract_result = extract_exe_from_zip(archive, target_exe_path);
+    let application = extract_entry(archive, exe_target, APPLICATION_ENTRY, MAX_PORTABLE_EXE_BYTES);
+    let extracted = application.and_then(|()| match console_target {
+        Some(target) => extract_entry(archive, target, CONSOLE_EXE_FILE, MAX_PORTABLE_EXE_BYTES),
+        None => Ok(()),
+    });
     drop(verified);
-    extract_result
+    extracted
 }
 
-/// The testable core of [`extract_exe_from_zip`] with an explicit size ceiling.
-pub fn extract_exe_with_limit(
+/// Extracts one named executable entry from `zip_path` into `target`.
+fn extract_entry(
     zip_path: &Path,
     target: &Path,
+    entry_name: &str,
     limit: u64,
 ) -> Result<(), String> {
     let file = std::fs::File::open(zip_path)
@@ -137,33 +146,37 @@ pub fn extract_exe_with_limit(
             .map_err(|e| format!("Failed to read the name of zip entry #{index}: {e}"))?
             .replace('\\', "/");
         let base = name.rsplit('/').next().unwrap_or_default();
-        if !base.eq_ignore_ascii_case("Synector.exe") {
+        if !base.eq_ignore_ascii_case(entry_name) {
             continue;
         }
         if name.starts_with('/') || name.split('/').any(|part| part == "..") {
             return Err(format!(
-                "The downloaded zip archive contains Synector.exe at an unsafe path: {name:?}"
+                "The downloaded zip archive contains {entry_name} at an unsafe path: {name:?}"
             ));
         }
         if found.is_some() {
-            return Err("The downloaded zip archive contains more than one Synector.exe".to_string());
+            return Err(format!(
+                "The downloaded zip archive contains more than one {entry_name}"
+            ));
         }
         let size = entry.size();
         if size == 0 || size > limit {
             return Err(format!(
-                "The Synector.exe in the downloaded zip archive has an unexpected size ({size} bytes; the limit is {limit})"
+                "The {entry_name} in the downloaded zip archive has an unexpected size ({size} bytes; the limit is {limit})"
             ));
         }
         found = Some((index, size));
     }
 
     let Some((index, declared_size)) = found else {
-        return Err("The downloaded zip archive does not contain Synector.exe".to_string());
+        return Err(format!(
+            "The downloaded zip archive does not contain {entry_name}"
+        ));
     };
 
     let mut entry = archive
         .by_index(index)
-        .map_err(|e| format!("Failed to open Synector.exe in the zip archive: {e}"))?;
+        .map_err(|e| format!("Failed to open {entry_name} in the zip archive: {e}"))?;
 
     let tmp = target.with_extension("extracting");
     let _ = std::fs::remove_file(&tmp);
@@ -177,7 +190,7 @@ pub fn extract_exe_with_limit(
         Err(e) => {
             drop(out);
             let _ = std::fs::remove_file(&tmp);
-            return Err(format!("Failed to extract Synector.exe to {:?}: {e}", tmp));
+            return Err(format!("Failed to extract {entry_name} to {:?}: {e}", tmp));
         }
     };
     drop(out);
@@ -185,13 +198,13 @@ pub fn extract_exe_with_limit(
     if copied > limit {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!(
-            "The Synector.exe in the downloaded zip archive is larger than the {limit}-byte limit"
+            "The {entry_name} in the downloaded zip archive is larger than the {limit}-byte limit"
         ));
     }
     if copied != declared_size {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!(
-            "The Synector.exe in the downloaded zip archive has an inconsistent size ({declared_size} declared, {copied} read)"
+            "The {entry_name} in the downloaded zip archive has an inconsistent size ({declared_size} declared, {copied} read)"
         ));
     }
 
@@ -207,9 +220,9 @@ pub fn extract_exe_with_limit(
     drop(extracted);
     if header_result.is_err() || &header != b"MZ" {
         let _ = std::fs::remove_file(&tmp);
-        return Err(
-            "The downloaded zip archive entry Synector.exe is not a Windows executable".to_string(),
-        );
+        return Err(format!(
+            "The downloaded zip archive entry {entry_name} is not a Windows executable"
+        ));
     }
 
     if let Err(e) = std::fs::rename(&tmp, target) {
@@ -271,34 +284,95 @@ mod tests {
             .collect()
     }
 
-    /// Writes a minimal portable archive (an `MZ` payload named `Synector.exe`) and returns its
-    /// bytes for the digest.
-    fn write_archive(path: &Path) -> Vec<u8> {
+    /// Writes a portable archive with the given entries and returns its bytes for the digest.
+    fn write_archive(path: &Path, entries: &[(&str, &[u8])]) -> Vec<u8> {
         let file = std::fs::File::create(path).expect("create test archive");
         let mut zip = zip::ZipWriter::new(file);
         let options = zip::write::SimpleFileOptions::default();
-        zip.start_file("Synector.exe", options).expect("start entry");
-        zip.write_all(b"MZ").expect("write header");
-        zip.write_all(&[0u8; 64]).expect("write payload");
+        for (name, payload) in entries {
+            zip.start_file(*name, options).expect("start entry");
+            zip.write_all(payload).expect("write entry");
+        }
         zip.finish().expect("finish archive");
         std::fs::read(path).expect("read test archive")
     }
 
-    #[test]
-    fn staging_releases_the_archive_before_the_download_directory_is_removed() {
-        let dir = std::env::temp_dir().join(format!("synector_stage_{}", std::process::id()));
+    fn executable_payload() -> Vec<u8> {
+        let mut payload = vec![0u8; 66];
+        payload[..2].copy_from_slice(b"MZ");
+        payload
+    }
+
+    fn test_directory(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "synector_portable_{name}_{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create test directory");
+        dir
+    }
+
+    #[test]
+    fn staging_releases_the_archive_before_the_download_directory_is_removed() {
+        let dir = test_directory("stage");
         let archive = dir.join("Synector-update.zip");
         let pending = dir.join("Synector.pending");
-        let digest = sha256_hex(&write_archive(&archive));
+        let payload = executable_payload();
+        let digest = sha256_hex(&write_archive(
+            &archive,
+            &[("Synector.exe", payload.as_slice())],
+        ));
 
-        stage_verified_executable(&archive, &pending, Some(&digest)).expect("stage");
+        stage_verified_portable(&archive, &pending, None, Some(&digest)).expect("stage");
         assert!(pending.is_file(), "the executable must be staged");
 
         // The regression: the verification handle used to stay open across the cleanup, so
         // Windows refused to delete the directory that still contained the archive.
         std::fs::remove_dir_all(&dir)
             .expect("the download directory must be removable after staging");
+    }
+
+    #[test]
+    fn staging_extracts_the_console_cli_when_requested() {
+        let dir = test_directory("companion");
+        let archive = dir.join("Synector-update.zip");
+        let pending = dir.join("Synector.pending");
+        let cli_pending = dir.join("Synector-cli.pending");
+        let payload = executable_payload();
+        let digest = sha256_hex(&write_archive(
+            &archive,
+            &[
+                ("Synector.exe", payload.as_slice()),
+                (CONSOLE_EXE_FILE, payload.as_slice()),
+            ],
+        ));
+
+        stage_verified_portable(&archive, &pending, Some(&cli_pending), Some(&digest))
+            .expect("stage");
+        assert!(pending.is_file(), "the application must be staged");
+        assert!(cli_pending.is_file(), "the console CLI must be staged");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn staging_refuses_a_missing_console_cli_when_requested() {
+        let dir = test_directory("missing_companion");
+        let archive = dir.join("Synector-update.zip");
+        let pending = dir.join("Synector.pending");
+        let cli_pending = dir.join("Synector-cli.pending");
+        let payload = executable_payload();
+        let digest = sha256_hex(&write_archive(
+            &archive,
+            &[("Synector.exe", payload.as_slice())],
+        ));
+
+        let result = stage_verified_portable(&archive, &pending, Some(&cli_pending), Some(&digest));
+        assert!(
+            result.is_err(),
+            "the CLI and the application must always come from the same build"
+        );
+        assert!(!cli_pending.exists(), "no partial CLI file may remain");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

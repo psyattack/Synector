@@ -548,7 +548,7 @@ fn is_null_type(schema: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::rules_io::parse_rules_json;
+    use crate::rules_io::parse_rules_json;
     use synector_core::models::{Action, Rule, Trigger};
     use synector_core::validation::validate_rules;
 

@@ -682,7 +682,7 @@ fn truncate(text: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::rules_io::rule_with_notification;
+    use crate::rules_io::rule_with_notification;
 
     #[test]
     fn test_quota_period_summary() {

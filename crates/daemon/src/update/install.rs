@@ -8,7 +8,7 @@ use synector_core::ipc::{InstallMode, ReleaseInfo, UpdateAsset};
 use synector_platform::updater::{
     current_install_mode, init_tls, is_zip_archive, open_and_verify_sha256,
     prepare_update_temp_dir, remove_dir_quietly, resolve_portable_update_target,
-    stage_verified_executable, UPDATE_TEMP_PREFIX,
+    stage_verified_portable, CONSOLE_EXE_FILE, UPDATE_TEMP_PREFIX,
 };
 
 /// Downloads one update asset into `dest_dir`, streaming progress and verifying the size and
@@ -224,6 +224,13 @@ where
         InstallMode::Portable => {
             let exe_path = resolve_portable_update_target()?;
             let pending_path = exe_path.with_extension("pending");
+            // The console CLI is only replaced on a copy that already ships it; a portable
+            // extraction that left it out never gains the file. When it is present, the staged CLI
+            // is required: the application and the CLI must always belong to the same build.
+            let cli_path = exe_path.with_file_name(CONSOLE_EXE_FILE);
+            let cli_pending = cli_path
+                .is_file()
+                .then(|| cli_path.with_extension("pending"));
 
             if !is_zip_archive(&downloaded) {
                 remove_dir_quietly(&temp_dir);
@@ -231,13 +238,14 @@ where
             }
             // The archive was verified when it finished downloading; check the locked bytes
             // again right before they are unpacked into the executable that replaces this one.
-            let extract_result = stage_verified_executable(
+            let staging_result = stage_verified_portable(
                 &downloaded,
                 &pending_path,
+                cli_pending.as_deref(),
                 asset.sha256.as_deref(),
             );
             remove_dir_quietly(&temp_dir);
-            extract_result?;
+            staging_result?;
 
             let pending_meta = std::fs::metadata(&pending_path)
                 .map_err(|e| format!("Failed to verify pending executable: {e}"))?;
@@ -254,7 +262,12 @@ where
                 ),
             );
             shutdown_for_update();
-            apply_update_and_restart(&exe_path, &pending_path, &info.version)
+            apply_update_and_restart(
+                &exe_path,
+                &pending_path,
+                cli_pending.as_deref(),
+                &info.version,
+            )
         }
     }
 }

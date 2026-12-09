@@ -1,0 +1,28 @@
+[package]
+name = "synector-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Rule-authoring command-line interface for Synector"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+name = "synector_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Synector-cli"
+path = "src/main.rs"
+
+[dependencies]
+synector-core = { path = "../core" }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+
+[build-dependencies]
+winres = "0.1.12"
+
+[dev-dependencies]
+synector-core = { path = "../core", features = ["test-guard"] }

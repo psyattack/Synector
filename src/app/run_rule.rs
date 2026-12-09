@@ -4,7 +4,7 @@ use synector_daemon::engine::{run_rule_offline, OfflineRunResult, RuleRunPolicy}
 use synector_core::ipc::{IpcClient, IpcRequest, IpcResponse};
 use synector_core::models::Rule;
 
-pub(crate) fn run_rule_cli(rule_id: &str) {
+pub(crate) fn run_direct_rule(rule_id: &str) {
     synector_core::logging::info("CLI", &format!("Direct rule run requested: {rule_id}"));
 
     // 1. Try sending via IPC if background daemon is already running

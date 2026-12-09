@@ -63,6 +63,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "..\target\release\Synector.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Console CLI executable: it runs the rule-authoring interface directly (the application
+; does not accept those commands).
+Source: "..\target\release\Synector-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; License and third-party notices files ship next to the executable; the same files are in the
 ; portable zip.
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -126,15 +129,21 @@ var
   ResultCode: Integer;
 begin
   // The executable is replaced in place, so every instance must be gone first: the GUI, the
-  // tray daemon, overlay windows and a masked daemon copy (WindowsServiceHost.exe) all run from
-  // Synector binaries. A normal close comes first so the daemon can flush its runtime counters;
-  // the force pass only catches whatever ignored the request.
+  // tray daemon, overlay windows, the console CLI (Synector-cli.exe) and a masked daemon copy
+  // (WindowsServiceHost.exe) all run from Synector binaries. A normal close comes first so the
+  // daemon can flush its runtime counters; the force pass only catches whatever ignored the
+  // request. The CLI is a standalone process; the explicit pass releases its image so [Files]
+  // can replace it.
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Synector.exe /T', '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Synector-cli.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM WindowsServiceHost.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
   Sleep(1500);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Synector.exe /T', '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Synector-cli.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM WindowsServiceHost.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);

@@ -104,9 +104,12 @@ Synector общается с Windows напрямую: Win32 API, именова
 Требуется Windows 10 / 11 (x64).
 
 - **Установщик** — `Synector-Setup-<version>-Windows-x64.exe` из
-  [**релизов GitHub**](https://github.com/psyattack/Synector/releases/latest).
+  [**релизов GitHub**](https://github.com/psyattack/Synector/releases/latest). Он ставит
+  `Synector.exe` вместе с консольным CLI `Synector-cli.exe`.
 - **Портативная версия** — `Synector-v<version>-Windows-x64.zip`: распакуйте в любую папку и
-  запустите `Synector.exe`.
+  запустите `Synector.exe`. В архиве также лежит `Synector-cli.exe` — консольный CLI авторства
+  правил; распакуйте его тоже, если планируете работать с правилами из скриптов. Приложению он не
+  нужен, и оба исполняемых файла всегда обновляются одной сборкой.
 
 Каждый релиз также публикует `SHA256SUMS.txt`; сравните его с результатом
 `Get-FileHash -Algorithm SHA256`, если проверяете загрузку вручную. Предупреждения SmartScreen,
@@ -155,8 +158,11 @@ cargo run -- --gui
 # Статус демона по именованному каналу
 cargo run -- --status
 
-# Оптимизированная release-сборка
-cargo build --release
+# CLI авторства правил в режиме разработки
+cargo run -p synector-cli -- --rules-list
+
+# Оптимизированная release-сборка (приложение и CLI)
+cargo build --release --workspace
 ```
 
 CI (`.github/workflows/ci.yml`) запускает `cargo check`, `cargo test` и `cargo clippy --workspace --all-targets -- -D warnings`
@@ -175,8 +181,8 @@ CI (`.github/workflows/ci.yml`) запускает `cargo check`, `cargo test` �
 
 ```
 Synector/
-├── src/        # точка входа пакета: диспетчеризация рантайма (main.rs), src/app/, src/cli/
-├── crates/     # библиотеки workspace: core, platform, daemon, ui
+├── src/        # точка входа приложения: диспетчеризация рантайма (main.rs), src/app/
+├── crates/     # библиотеки workspace: core, platform, daemon, ui, cli (консольный CLI)
 ├── assets/     # Логотип, скриншоты и встроенные шрифты
 ├── docs/       # Набор документации, индекс в docs/README.md
 ├── installer/  # Скрипт Inno Setup (собирается в CI)
@@ -211,20 +217,25 @@ Synector/
 передавать и сбрасывать без открытия GUI:
 
 ```powershell
-cmd /c "Synector.exe --rules-schema > schema.json"
-cmd /c "Synector.exe --rules-template schedule:play_sound > rule.json"
-cmd /c "Synector.exe --rules-validate rule.json"
-cmd /c "Synector.exe --rules-apply rule.json"
-cmd /c "Synector.exe --rules-sync rule.json --dry-run --json"
-cmd /c "Synector.exe --rules-share my_rule"
-cmd /c "Synector.exe --share-export rules.syn.json"
-cmd /c "Synector.exe --library-export library.syn.json --presets hud,macro"
-cmd /c "Synector.exe --rules-import-share rules.syn.json --enable-imported"
+Synector-cli.exe --rules-schema > schema.json
+Synector-cli.exe --rules-template schedule:play_sound > rule.json
+Synector-cli.exe --rules-validate rule.json
+Synector-cli.exe --rules-apply rule.json
+Synector-cli.exe --rules-sync rule.json --dry-run --json
+Synector-cli.exe --rules-share my_rule
+Synector-cli.exe --share-export rules.syn.json
+Synector-cli.exe --library-export library.syn.json --presets hud,macro
+Synector-cli.exe --rules-import-share rules.syn.json --enable-imported
 ```
 
-`Synector.exe` — исполняемый файл Windows с GUI-подсистемой, поэтому PowerShell не дожидается его
-завершения и не перехватывает вывод; `cmd /c` делает и то и другое
-([заметки о консоли](docs/RULE_AUTHORING.md#console-notes)).
+`Synector-cli.exe` — консольный исполняемый файл релиза: обычная консольная программа, поэтому
+PowerShell дожидается её завершения и перехватывает вывод и `$LASTEXITCODE` без `cmd /c`. Он
+содержит собственную реализацию CLI авторства правил; `Synector.exe` — это приложение GUI/демона и
+таких команд не принимает.
+
+CLI поставляется в одном релизе с приложением и обновляется вместе с ним. Он работает и когда
+приложение или демон не запущены (правит `rules.json` напрямую); запущенный демон получает
+изменение по IPC, а правила выполняются только пока Synector работает.
 
 Полный справочник команд, семантику квот, форматы JSON-отчётов, share-коды и форматы файлов обмена
 смотрите в [docs/RULE_AUTHORING.md](docs/RULE_AUTHORING.md), а готовые рецепты — в

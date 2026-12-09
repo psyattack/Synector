@@ -393,7 +393,7 @@ pub(crate) fn command_spellings() -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::commands::resolve_invocation;
+    use crate::commands::resolve_invocation;
 
     fn cli_args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()
@@ -654,5 +654,16 @@ Use --rules-schema for machine-readable discovery (AI agents, IDE, validators) a
             assert_eq!(invocation.command, *command, "{flag}");
             assert_eq!(invocation.value.as_deref(), *value, "{flag}");
         }
+    }
+
+    /// Every declared spelling is advertised in the frozen usage text. `-h` is the accepted alias
+    /// that `USAGE` deliberately does not advertise.
+    #[test]
+    fn test_declared_spellings_are_documented() {
+        for spelling in command_spellings() {
+            assert!(USAGE.contains(spelling), "{spelling} must appear in USAGE");
+        }
+        assert!(is_known_flag("--json"), "--json is a switch modifier");
+        assert!(is_known_flag("-h"), "-h is the help alias");
     }
 }

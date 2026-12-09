@@ -63,16 +63,17 @@ too: the workflow aborts unless `GITHUB_REF_TYPE` is `tag` and the ref name equa
 `v<Cargo.toml version>`. That gate exports `APP_VERSION` for every later step. The job runs on
 `windows-latest`:
 
-1. `cargo build --release --locked`, then the executable's `FileVersion` and `ProductVersion`
-   resources are asserted to equal `<version>.0` before anything is packaged.
-2. Portable archive `Synector-v<version>-Windows-x64.zip`: `Synector.exe` plus `LICENSE` and
-   `THIRD_PARTY_NOTICES.md`. The version comes from the tag gate (`APP_VERSION`), not from a second
-   Cargo.toml parse and not from a tag-name fallback.
+1. `cargo build --release --locked --workspace`, then the `FileVersion` and `ProductVersion`
+   resources of `Synector.exe` and the console CLI `Synector-cli.exe` are asserted to equal
+   `<version>.0` before anything is packaged.
+2. Portable archive `Synector-v<version>-Windows-x64.zip`: `Synector.exe`, the console CLI
+   `Synector-cli.exe`, `LICENSE` and `THIRD_PARTY_NOTICES.md`. The version comes from the tag gate
+   (`APP_VERSION`), not from a second Cargo.toml parse and not from a tag-name fallback.
 3. Inno Setup 7.1.1 is downloaded from a pinned URL and accepted only when its SHA-256 matches the
    pinned `INNO_SETUP_SHA256`; a mismatch aborts the release before the installer runs. The compiler
    is extracted without installing, then `installer/setup.iss` is compiled with
    `/DAppVersion=<version>` into `Synector-Setup-<version>-Windows-x64.exe`. The installer places
-   `LICENSE` and `THIRD_PARTY_NOTICES.md` next to the executable.
+   `LICENSE` and `THIRD_PARTY_NOTICES.md` next to the executables.
 4. `SHA256SUMS.txt`: lowercase SHA-256 hashes, one per artifact, sorted by file name.
 5. Release notes extracted from the first `CHANGELOG.md` section, with a generic fallback if the
    heading is missing.

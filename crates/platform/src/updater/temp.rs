@@ -107,7 +107,8 @@ pub fn clean_temp_update_files() {
     }
 }
 
-/// Removes the previous executable left behind by a portable update (`<exe>.old`).
+/// Removes the previous executable and console CLI left behind by a portable update
+/// (`<exe>.old`, `<exe>.failed` and the same suffixes next to `Synector-cli.exe`).
 ///
 /// This gate is unconditional and independent of daemon liveness: a stale `.old` must not survive
 /// a launch just because a daemon happens to be running. It is deliberately separate from
@@ -118,13 +119,16 @@ pub fn remove_old_executable() {
     }
 }
 
-/// The testable half of [`remove_old_executable`]: the stale file is derived from the given
-/// executable path.
+/// The testable half of [`remove_old_executable`]: the stale files are derived from the given
+/// executable path and the console CLI next to it.
 pub fn remove_old_executable_beside(exe_path: &Path) {
-    for extension in ["old", "failed"] {
-        let stale = exe_path.with_extension(extension);
-        if stale.exists() {
-            let _ = std::fs::remove_file(stale);
+    let cli_path = exe_path.with_file_name(super::CONSOLE_EXE_FILE);
+    for image in [exe_path, cli_path.as_path()] {
+        for extension in ["old", "failed"] {
+            let stale = image.with_extension(extension);
+            if stale.exists() {
+                let _ = std::fs::remove_file(stale);
+            }
         }
     }
 }
