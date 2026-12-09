@@ -5,10 +5,10 @@ use std::path::Path;
 
 use serde_json::json;
 
-use crate::config::{write_text_atomic, RulesFile};
-use crate::ipc::IpcClient;
-use crate::models::{QuotaPeriod, Rule, Trigger};
-use crate::validation::{rule_warnings, validate_rules};
+use synector_core::config::{write_text_atomic, RulesFile};
+use synector_core::ipc::IpcClient;
+use synector_core::models::{QuotaPeriod, Rule, Trigger};
+use synector_core::validation::{rule_warnings, validate_rules};
 
 use super::args::{has_flag, parse_invocation, Command, Invocation, USAGE};
 use super::discovery::{cmd_reference, cmd_schema, cmd_template};
@@ -123,7 +123,7 @@ pub(super) fn resolve_invocation(args: &[String], json_output: bool) -> Result<I
 
 /// Prints a usage error with the command reference and returns the usage exit code ([U13-001]).
 fn usage_error(json_output: bool, message: &str) -> i32 {
-    crate::logging::error("CLI", &format!("usage: {message}"));
+    synector_core::logging::error("CLI", &format!("usage: {message}"));
     if json_output {
         emit_error_json(message, &[message.to_string()], &[], None);
     }
@@ -439,11 +439,11 @@ fn quota_period_summary(period: QuotaPeriod) -> String {
         QuotaPeriod::Month => "monthly".to_string(),
         QuotaPeriod::Custom { value, unit } => {
             let unit = match unit {
-                crate::models::QuotaUnit::Minutes => "min",
-                crate::models::QuotaUnit::Hours => "h",
-                crate::models::QuotaUnit::Days => "d",
-                crate::models::QuotaUnit::Weeks => "w",
-                crate::models::QuotaUnit::Months => "mo",
+                synector_core::models::QuotaUnit::Minutes => "min",
+                synector_core::models::QuotaUnit::Hours => "h",
+                synector_core::models::QuotaUnit::Days => "d",
+                synector_core::models::QuotaUnit::Weeks => "w",
+                synector_core::models::QuotaUnit::Months => "mo",
             };
             format!("every {value}{unit}")
         }
@@ -694,14 +694,14 @@ mod tests {
         assert_eq!(
             quota_period_summary(QuotaPeriod::Custom {
                 value: 90,
-                unit: crate::models::QuotaUnit::Minutes
+                unit: synector_core::models::QuotaUnit::Minutes
             }),
             "every 90min"
         );
         assert_eq!(
             quota_period_summary(QuotaPeriod::Custom {
                 value: 3,
-                unit: crate::models::QuotaUnit::Months
+                unit: synector_core::models::QuotaUnit::Months
             }),
             "every 3mo"
         );

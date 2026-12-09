@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::models::rule_schema;
+use synector_core::models::rule_schema;
 
 use super::json::fail;
 
@@ -549,8 +549,8 @@ fn is_null_type(schema: &Value) -> bool {
 mod tests {
     use super::*;
     use crate::cli::rules_io::parse_rules_json;
-    use crate::models::{Action, Rule, Trigger};
-    use crate::validation::validate_rules;
+    use synector_core::models::{Action, Rule, Trigger};
+    use synector_core::validation::validate_rules;
 
     #[test]
     fn test_reference_covers_all_trigger_and_action_variants() {

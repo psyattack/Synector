@@ -6,10 +6,10 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::config::{AppConfig, RulesFile, RuntimeState};
-use crate::models::Rule;
+use synector_core::config::{AppConfig, RulesFile, RuntimeState};
+use synector_core::models::Rule;
 #[cfg(test)]
-use crate::models::Action;
+use synector_core::models::Action;
 
 use super::json::fail_with;
 use super::target::daemon_took_over_after_snapshot;
@@ -92,7 +92,7 @@ fn parse_rule_file(raw: &str, allow_empty: bool) -> Result<Vec<Rule>, String> {
             ));
         }
         let rule_value = Value::Object(object);
-        if let Err(unknown) = crate::models::validate_rule_keys(&rule_value) {
+        if let Err(unknown) = synector_core::models::validate_rule_keys(&rule_value) {
             let details = unknown
                 .iter()
                 .map(ToString::to_string)
@@ -213,11 +213,11 @@ pub(super) fn reset_redefined_quota_runtime(previous: &[Rule], applied: &[Rule])
 /// library entry; a failed rules write is reported as a partial commit ([U13-005]).
 pub(super) fn import_share_offline(
     cfg: &AppConfig,
-    prepared: &crate::sharing::PreparedShareImport,
+    prepared: &synector_core::sharing::PreparedShareImport,
     enable: bool,
     json_output: bool,
-) -> Result<crate::sharing::ShareImportSummary, i32> {
-    let library = merged_library(prepared, crate::config::Library::read());
+) -> Result<synector_core::sharing::ShareImportSummary, i32> {
+    let library = merged_library(prepared, synector_core::config::Library::read());
     if let Some(library) = &library {
         if let Err(err) = library.save() {
             return Err(fail_with(
@@ -243,7 +243,7 @@ pub(super) fn import_share_offline(
         }
         return Err(fail_with(json_output, &err));
     }
-    Ok(crate::sharing::ShareImportSummary {
+    Ok(synector_core::sharing::ShareImportSummary {
         imported: prepared.rules.len(),
         skipped_duplicates: prepared.skipped_duplicates,
         overlays: prepared.overlays.len(),
@@ -256,9 +256,9 @@ pub(super) fn import_share_offline(
 /// write. `None` when the payload carries no library entries, so the section is left untouched
 /// ([U13-005]).
 pub(super) fn merged_library(
-    prepared: &crate::sharing::PreparedShareImport,
-    mut library: crate::config::Library,
-) -> Option<crate::config::Library> {
+    prepared: &synector_core::sharing::PreparedShareImport,
+    mut library: synector_core::config::Library,
+) -> Option<synector_core::config::Library> {
     if prepared.overlays.is_empty() && prepared.macro_presets.is_empty() {
         return None;
     }
@@ -313,7 +313,7 @@ pub(super) fn rule_with_notification(id: &str) -> Rule {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::write_text_atomic;
+    use synector_core::config::write_text_atomic;
 
     #[test]
     fn test_parse_single_object() {
@@ -467,21 +467,21 @@ mod tests {
     fn test_import_plan_merges_library_entries_before_rules_are_written() {
         // U13-005: the library snapshot is built and written before rules.json so a failed second
         // write cannot leave imported rules pointing at missing presets/overlays.
-        let mut prepared = crate::sharing::PreparedShareImport::default();
+        let mut prepared = synector_core::sharing::PreparedShareImport::default();
         prepared.rules.push(rule_with_notification("imported"));
-        prepared.overlays.push(crate::models::OverlayDefinition::default());
+        prepared.overlays.push(synector_core::models::OverlayDefinition::default());
         prepared
             .macro_presets
-            .push(crate::models::default_macro_presets().remove(0));
+            .push(synector_core::models::default_macro_presets().remove(0));
 
-        let base = crate::config::Library::default();
+        let base = synector_core::config::Library::default();
         let overlay_count = base.overlays.len();
         let preset_count = base.macro_presets.len();
         let library = merged_library(&prepared, base.clone()).expect("library entries");
         assert_eq!(library.overlays.len(), overlay_count + 1);
         assert_eq!(library.macro_presets.len(), preset_count + 1);
 
-        let mut rules_only = crate::sharing::PreparedShareImport::default();
+        let mut rules_only = synector_core::sharing::PreparedShareImport::default();
         rules_only.rules.push(rule_with_notification("imported"));
         assert!(merged_library(&rules_only, base).is_none());
     }

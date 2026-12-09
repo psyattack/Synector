@@ -3,9 +3,9 @@
 
 use serde_json::json;
 
-use crate::config::{AppConfig, RulesFile};
-use crate::ipc::{IpcClient, IpcRequest, IpcResponse};
-use crate::models::Rule;
+use synector_core::config::{AppConfig, RulesFile};
+use synector_core::ipc::{IpcClient, IpcRequest, IpcResponse};
+use synector_core::models::Rule;
 
 use super::commands::{print_deleted, print_report};
 use super::json::{emit_json, fail_with, report_json};
@@ -112,10 +112,10 @@ pub(super) fn sync_via_daemon(
 
 /// Sends one share import through the running daemon.
 pub(super) fn import_share_via_daemon(
-    payload: &crate::sharing::SharePayload,
+    payload: &synector_core::sharing::SharePayload,
     enable: bool,
     json_output: bool,
-) -> Result<crate::sharing::ShareImportSummary, i32> {
+) -> Result<synector_core::sharing::ShareImportSummary, i32> {
     round_trip(
         IpcRequest::ImportShare {
             payload: Box::new(payload.clone()),

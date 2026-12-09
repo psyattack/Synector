@@ -1,11 +1,11 @@
 //! Direct `--run-rule` execution: the daemon IPC path and the autonomous offline fallback.
 
-use crate::daemon::engine::{run_rule_offline, OfflineRunResult, RuleRunPolicy};
-use crate::ipc::{IpcClient, IpcRequest, IpcResponse};
-use crate::models::Rule;
+use synector_daemon::engine::{run_rule_offline, OfflineRunResult, RuleRunPolicy};
+use synector_core::ipc::{IpcClient, IpcRequest, IpcResponse};
+use synector_core::models::Rule;
 
 pub(crate) fn run_rule_cli(rule_id: &str) {
-    crate::logging::info("CLI", &format!("Direct rule run requested: {rule_id}"));
+    synector_core::logging::info("CLI", &format!("Direct rule run requested: {rule_id}"));
 
     // 1. Try sending via IPC if background daemon is already running
     if IpcClient::is_daemon_running() {
@@ -14,7 +14,7 @@ pub(crate) fn run_rule_cli(rule_id: &str) {
             rule: None,
         }) {
             println!("Rule '{rule_id}' sent to running daemon for execution.");
-            crate::logging::info("CLI", &format!("Rule '{rule_id}' sent to the running daemon"));
+            synector_core::logging::info("CLI", &format!("Rule '{rule_id}' sent to the running daemon"));
             return;
         }
     }
@@ -22,17 +22,17 @@ pub(crate) fn run_rule_cli(rule_id: &str) {
     // 2. Autonomous execution when daemon is offline. The engine's shared runner applies the
     // same gates as the daemon's manual run (quota and preconditions; not the cooldown or
     // `is_enabled`), so the same rule behaves identically with and without a daemon.
-    let cfg = crate::config::AppConfig::read();
+    let cfg = synector_core::config::AppConfig::read();
     let Some(rule) = cfg.rules.iter().find(|r| r.id == rule_id).cloned() else {
         eprintln!("Rule with ID '{rule_id}' was not found in configuration.");
-        crate::logging::warn(
+        synector_core::logging::warn(
             "CLI",
             &format!("Rule '{rule_id}' was not found in configuration"),
         );
         return;
     };
     println!("Running rule '{}' ({}) autonomously...", rule.name, rule.id);
-    crate::logging::info(
+    synector_core::logging::info(
         "CLI",
         &format!("Running rule '{}' ({}) without a daemon", rule.name, rule.id),
     );
@@ -41,12 +41,12 @@ pub(crate) fn run_rule_cli(rule_id: &str) {
             let result = rt.block_on(run_rule_offline(&rule, RuleRunPolicy::MANUAL));
             report_offline_run(&rule, &result);
         }
-        Err(err) => crate::logging::error(
+        Err(err) => synector_core::logging::error(
             "CLI",
             &format!("Failed to create Tokio runtime for the direct rule run: {err}"),
         ),
     }
-    crate::logging::info("CLI", &format!("Direct rule run finished: {rule_id}"));
+    synector_core::logging::info("CLI", &format!("Direct rule run finished: {rule_id}"));
 }
 
 /// Reports an autonomous `--run-rule` run. Action errors can embed script output, so the
@@ -55,13 +55,13 @@ pub(crate) fn run_rule_cli(rule_id: &str) {
 fn report_offline_run(rule: &Rule, result: &OfflineRunResult) {
     if let Some(reason) = &result.skipped {
         eprintln!("{reason}");
-        crate::logging::warn(
+        synector_core::logging::warn(
             "CLI",
             &format!("Rule '{}' was not started: {reason}", rule.id),
         );
         return;
     }
-    crate::logging::debug(
+    synector_core::logging::debug(
         "CLI",
         &format!(
             "Rule '{}' offline run finished (halted: {}, tokens: {})",
@@ -72,7 +72,7 @@ fn report_offline_run(rule: &Rule, result: &OfflineRunResult) {
     );
     if let Some((step, reason)) = &result.abort {
         println!("Pipeline gracefully halted at step {step}: {reason}");
-        crate::logging::info(
+        synector_core::logging::info(
             "CLI",
             &format!(
                 "Rule '{}' pipeline halted at step {}: {}",
@@ -82,7 +82,7 @@ fn report_offline_run(rule: &Rule, result: &OfflineRunResult) {
     }
     for (step, error) in &result.failures {
         eprintln!("Action at step {step} failed: {error}");
-        crate::logging::error(
+        synector_core::logging::error(
             "CLI",
             &format!(
                 "Rule '{}' action at step {} failed (details omitted from the file log)",
@@ -90,7 +90,7 @@ fn report_offline_run(rule: &Rule, result: &OfflineRunResult) {
             ),
         );
         if rule.stop_on_error {
-            crate::logging::warn(
+            synector_core::logging::warn(
                 "CLI",
                 &format!(
                     "Rule '{}' pipeline stopped at step {} due to error",

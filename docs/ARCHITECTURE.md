@@ -17,7 +17,7 @@ Related documents: [documentation map](README.md) · [rule authoring](RULE_AUTHO
 +-------------------------------------------------------------+
 |            Interactive desktop GUI (eframe / egui)          |
 |  - Hardware accelerated, high-DPI, dark and light palettes   |
-|  - English and Russian locales (src/i18n)                   |
+|  - English and Russian locales (crates/core/src/i18n)                   |
 |  - Rule Builder, Macro Studio, Overlay Studio, Inspector    |
 |  - Global search, analytics and settings dialogs            |
 +--------------------------+----------------------------------+
@@ -34,8 +34,20 @@ Related documents: [documentation map](README.md) · [rule authoring](RULE_AUTHO
 ```
 
 Both tiers are the same executable, selected by command-line flags. They share the domain types in
-`models` and the protocol in `ipc::protocol`, so a rule is identical on both sides. The daemon is the
-only owner of runtime state; the GUI keeps a draft copy for editing and reconciliation.
+`synector_core::models` and the protocol in `synector_core::ipc::protocol`, so a rule is identical on
+both sides. The daemon is the only owner of runtime state; the GUI keeps a draft copy for editing and
+reconciliation.
+
+The workspace mirrors that split. `synector-core` holds everything both tiers share and depends on
+nothing above it: the rule model and its schema, the configuration sections, the IPC protocol,
+localization, logging, structural validation, share codes, the command-line vocabulary and the
+per-action wall-clock ceilings. `synector-platform` holds everything that talks to Windows on behalf
+of both tiers — input simulation, audio endpoints, process control and inspection, telemetry,
+monitors, clipboard, icons, autostart, the single-instance guard, process masking, the bounded
+subprocess runner and update discovery. `synector-daemon` and `synector-ui` sit on top and depend on
+each other never; the `Synector` package in `src/` is the one binary and only dispatches. The
+dependency graph is `core ← platform ← {daemon, ui} ← bin`, so a GUI file cannot reach the engine by
+accident and a daemon file cannot reach the rendering tree.
 
 ## Runtime modes
 
@@ -80,8 +92,8 @@ then are runtime counters and overlay positions flushed.
 
 ## GUI design system
 
-Every colour and geometry value comes from one token layer, `src/gui/theme.rs` (facade over
-`src/gui/theme/`): `tokens` owns the dark and light palettes and the resolved value a view reads,
+Every colour and geometry value comes from one token layer, `crates/ui/src/theme.rs` (facade over
+`crates/ui/src/theme/`): `tokens` owns the dark and light palettes and the resolved value a view reads,
 `skin` the geometry, density and stroke metrics, `style` the egui `Visuals`, `motion` the platform
 motion permission, `paint` the shared painting helpers and `fonts` the bundled type stacks.
 
@@ -103,7 +115,7 @@ duration collapses to zero and no transition schedules a repaint. Components ani
 state only, never decoration. A palette change cross-fades the colour roles, and the window backdrop
 is painted once behind every panel.
 
-A convention test, `views_never_pick_a_literal_frame_radius`, walks `src/gui/views/**` and fails if
+A convention test, `views_never_pick_a_literal_frame_radius`, walks `crates/ui/src/views/**` and fails if
 a `Frame` carries a literal corner radius instead of a skin helper.
 
 ## Window shell, dialogs and global search
@@ -122,8 +134,8 @@ presets. Applying a group keeps the query in the header for rules and transfers 
 own search field for every other surface. The overlay is not a `Modal`, so the header stays visible
 and editable; Escape closes the results first, then clears the query.
 
-Confirmations and failures are one toast stack at the bottom centre. `src/gui/state/toasts.rs` owns
-the bounded list and the timing, `src/gui/views/toast.rs` lays it out and paints it: a new message
+Confirmations and failures are one toast stack at the bottom centre. `crates/ui/src/state/toasts.rs` owns
+the bounded list and the timing, `crates/ui/src/views/toast.rs` lays it out and paints it: a new message
 appears below the older ones and the newest three stay, each with its own three-second countdown,
 while a repeated message restarts its toast instead of stacking a duplicate. The stack hangs off the
 window bottom, so the newest toast keeps its slot when an older one leaves; at rest the cards overlap
@@ -134,13 +146,13 @@ elevation from the skin's shadow and its reveal duration from the skin's toast m
 client-area animations disabled the toast appears and leaves instantly, and the hover spread is
 immediate.
 
-The analytics dashboard reads daemon-owned data. `src/daemon/analytics.rs` keeps a rolling 24-hour
+The analytics dashboard reads daemon-owned data. `crates/daemon/src/analytics.rs` keeps a rolling 24-hour
 window bucketed by local wall-clock hour, per-source and per-rule counts, and the last two minutes of
 CPU/RAM samples; the one-second flush loop also samples the daemon's own CPU share, working set and
 disk throughput (`DaemonUsage`) outside the engine lock. Network and GPU are deliberately absent
 because Windows exposes no cheap per-process counter for either. The GUI polls one narrow
 `GetAnalytics` request only while its dialog is open, and the charts in
-`src/gui/components/charts.rs` paint from token roles, so there is no plotting dependency.
+`crates/ui/src/components/charts.rs` paint from token roles, so there is no plotting dependency.
 
 ## Data flow
 
@@ -241,9 +253,9 @@ least one plug-and-play notification, which avoids firing a "device disconnected
 
 A rule carries a list of trigger entries, preconditions, one ordered action pipeline, and cooldown and
 quota limits. Any entry starts the same pipeline — the entries are alternatives — and an empty list is
-an on-demand rule. `src/daemon/engine.rs` is the `DaemonEngine` facade: it schedules triggered runs,
+an on-demand rule. `crates/daemon/src/engine.rs` is the `DaemonEngine` facade: it schedules triggered runs,
 evaluates conditions, enforces quotas and cooldowns, tracks active executions and reports analytics.
-The implementation is split by owner under `src/daemon/engine/`: `scheduler` owns admission and tick
+The implementation is split by owner under `crates/daemon/src/engine/`: `scheduler` owns admission and tick
 throttling, `quota` the counter semantics, `executions` active pipelines and owned
 processes/overlays, `pipeline` the step loop and the single launch machinery, `triggers` the
 process/window/schedule/resource/system intake, `projector` the read-only `DaemonState` snapshot
@@ -256,7 +268,7 @@ point: every caller states the `ExecutionOrigin` explicitly and passes the index
 that fired (`None` for an on-demand run, a rule call or a test). The fired entry selects the run's
 analytics source and the scheduler clock the run stamps; it never changes quota or cooldown, which
 stay rule-wide. Condition evaluation and process/window/device matching live in
-`src/daemon/conditions.rs`, which the action handlers call directly. `Rule::visit_actions` is the one
+`crates/daemon/src/conditions.rs`, which the action handlers call directly. `Rule::visit_actions` is the one
 read-only action-tree traversal used by the engine, sharing, validation and the GUI.
 
 - **Cooldown:** minimum time between two triggered runs, seeded from `last_executed_at` so a restart
@@ -296,9 +308,9 @@ on the next tick), while the exact mode only runs inside a two-second window aft
 otherwise skips the occurrence — a missed OneShot is disabled and logged, a Daily waits for its next
 day and a Monthly for its next month, and nothing is stamped or counted for the skipped run.
 
-Action handlers are asynchronous, one module per family under `src/daemon/actions/`, dispatched by an
+Action handlers are asynchronous, one module per family under `crates/daemon/src/actions/`, dispatched by an
 exhaustive match so a new `Action` variant cannot silently no-op. Helper subprocesses run through the
-one bounded runner in `src/command.rs` on a blocking thread that enforces a timeout and caps captured
+one bounded runner in `crates/platform/src/command.rs` on a blocking thread that enforces a timeout and caps captured
 output at 64 KiB per stream. PowerShell/Batch scripts and the Lua `syn.run_cmd` bridge run through
 the runner's tracked variant: each execution owns a Windows Job Object, so the action's deadline and
 a stopped manual test terminate every descendant whatever its name or executable. A process that
@@ -312,7 +324,7 @@ a non-2xx response fails the step.
 ### Rule-to-rule control
 
 `Action::RuleControl` runs inside the calling pipeline's task and cannot reach the engine, which
-lives behind the daemon's mutex. The daemon installs a dispatcher (`src/daemon/engine/rule_call.rs`):
+lives behind the daemon's mutex. The daemon installs a dispatcher (`crates/daemon/src/engine/rule_call.rs`):
 the action submits a `call` or `stop` request and awaits the reply, and a waiting call is resolved
 outside the engine lock so a long pipeline never freezes the daemon. Every execution records the
 call chain that created it, which is how direct self-calls and cycles are rejected before the target
@@ -326,7 +338,7 @@ identified by one process-wide monotonic id.
 
 `RuleCondition::RuleRunning`, `WaitCondition::RuleStarted` and `WaitCondition::RuleStopped` observe
 another rule instead of the machine. The engine publishes every pipeline start and finish into
-`src/daemon/engine/activity.rs`, a process-wide map guarded by a short lock: a start is recorded
+`crates/daemon/src/engine/activity.rs`, a process-wide map guarded by a short lock: a start is recorded
 where the pipeline task is created, and the finish sits in the same execution guard that reports the
 completion event, so a normal finish, an abort, a user stop and a `rule_control stop` all decrement
 the counter through one path. Readers take that lock directly and never touch the engine mutex, so a
@@ -410,7 +422,7 @@ integration that does not exist yet, and an always-zero bar with a dead seek kno
 
 ## Sharing and backup
 
-`src/sharing/` turns rules into `SYN1:` text codes: the JSON payload is Brotli-compressed with a
+`crates/core/src/sharing/` turns rules into `SYN1:` text codes: the JSON payload is Brotli-compressed with a
 versioned custom dictionary, prefixed with an 8-byte SHA-256 checksum and Base64URL-encoded. A code
 bundles the macro presets and overlays its rules reference, so the recipient gets a working rule set:
 presets and overlays whose id exists locally with different content are re-identified, a
@@ -431,12 +443,12 @@ exhaust memory. Export compresses on a worker thread and copies the code to the 
 it to a chosen file; import is one daemon-owned `ImportShare` request that applies rules plus
 library entries and creates the rules disabled by default.
 
-`src/sharing/files.rs` is the one file layer behind the CLI and the share dialog: it renders the
+`crates/core/src/sharing/files.rs` is the one file layer behind the CLI and the share dialog: it renders the
 payload as raw rules JSON (the `--rules-export` shape), as package JSON or as a `SYN1:` code, builds
 library-only packages from selected presets, and detects an import by content instead of by
 extension. Raw rules are wrapped into a rules-only package and take the same import path as a code,
 so the daemon still validates and merges them; a package written by a newer payload version is
-refused. The GUI dialog (`src/gui/views/share_modal.rs`) picks the rules or the library entries
+refused. The GUI dialog (`crates/ui/src/views/share_modal.rs`) picks the rules or the library entries
 individually, scrolls its own page, and stages the parsed import with its counts and warnings before
 the user confirms; the two header buttons for clipboard copy and clipboard import became that one
 dialog, and it shares the regular modal open/close transition.
@@ -444,30 +456,44 @@ dialog, and it shares the regular modal open/close transition.
 ## Installation forms and updates
 
 Synector ships in two forms. The portable zip is `Synector.exe` plus `LICENSE` and `NOTICES.md`; the
-installer (`installer/synector.iss`, built only in CI) installs the same executable into
-`Program Files`, adds Start Menu and `App Paths` integration and registers an uninstaller. A console
-bootstrap (`installer/install.cmd`, or `install.ps1` fetched with `irm <url> | iex`) covers
-machine-driven installs.
+installer (`installer/setup.iss`, built only in CI) installs the same executable into
+`Program Files`, adds Start Menu and `App Paths` integration and registers an uninstaller.
 
 The daemon owns update work: it checks GitHub releases, streams the download and verifies it against
 the SHA-256 digest published by the GitHub API. An asset without a published digest is refused and
 the download deleted, so an update is never applied unverified. Every release also publishes
-`SHA256SUMS.txt` for manual verification. A portable copy replaces its own executable in place; an
-installed copy downloads the release's setup and starts it silently with
+`SHA256SUMS.txt` for manual verification. A portable copy replaces its own executable in place: the
+daemon renames the running image to `<exe>.old` and moves the staged build into its place, then
+starts the new build with `--wait-for-pid <pid>` and exits. The handshake keeps the fresh process
+quiet until the previous one has released the single-instance guard and the named pipe, and it needs
+no helper executable or script — the swap and the relaunch are two operations of the running daemon.
+A failed rename reports the reason and leaves the installation untouched; a failed relaunch restores
+the previous executable. An installed copy downloads the release's setup and starts it silently with
 `/VERYSILENT /UpdateMode=gui|daemon`, letting the installer replace files, refresh the uninstaller
 metadata and restart Synector. With process masking enabled the portable daemon runs from the
 `WindowsServiceHost.exe` cache, so the updater targets the real executable: the GUI reports its own
-path as `--gui-exe <path>` and a running GUI window is the fallback. A failed in-place swap restores
-or keeps the previous executable and reports the failure. The GUI prepares the masked copy before it
-spawns the daemon, and every masked daemon start verifies or refreshes it; when preparation fails the
-daemon runs unmasked with the fallback logged. The restart keeps the daemon-only or GUI state that
-was active before. Progress and status surface through the tray menu and overlay notifications, and
-optional auto-install is a setting.
+path as `--gui-exe <path>` and a running GUI window is the fallback. The GUI prepares the masked copy
+before it spawns the daemon, and every masked daemon start verifies or refreshes it; when preparation
+fails the daemon runs unmasked with the fallback logged. The restart keeps the daemon-only or GUI
+state that was active before. Progress and status surface through the tray menu and overlay
+notifications, and optional auto-install is a setting.
 
-The PowerShell bootstrap that extracts the portable archive rejects entries with rooted paths or `..`
-segments before resolving the destination, so a crafted archive cannot write outside the chosen
-folder. The installer closes running instances and, for updates, removes the stale masked daemon copy
-so it is rebuilt from the new binary. On uninstall the installer removes the autostart tasks, the
+Before either path launches what it downloaded, the package is hashed again from a handle that
+denies writes and deletes, and the handle is held until the launch has happened: the digest checked
+at download time is re-checked against the exact bytes Windows is about to map.
+
+Replacing the files proves only that the update was written. The updater therefore leaves a marker
+(`update.pending.json` in the configuration directory) naming the installed version and the install
+mode; the daemon clears it after twenty seconds of uptime, and a start that finds a marker from an
+earlier attempt treats the update as failed. A portable copy restores `<exe>.old` (moving the failed
+image to `<exe>.failed`, which the next start-up deletes) and restarts the previous build; an
+installed copy cannot replace its own files, so it reports the failure through the interface and
+keeps running. The marker is removed before a rollback, so a broken build cannot loop. The GUI shows
+the outcome once, from a one-shot notice the failing start leaves behind.
+
+The installer closes running instances and, for updates, removes the stale masked daemon copy
+so it is rebuilt from the new binary. A normal close comes before the forced one, so the daemon can
+flush its runtime counters. On uninstall the installer removes the autostart tasks, the
 masked copy and the application files while keeping the user configuration directory.
 
 ## Rules: organization and editing
@@ -478,7 +504,7 @@ active search, cards are reordered by drag handle and the new order is persisted
 filtered, searched or sorted modes disable reordering with an explanatory tooltip.
 
 The GUI keeps an undo/redo draft per edited rule and per overlay definition (up to 50 snapshots)
-through one bounded-history implementation (`src/gui/state/undo.rs`). An edit gesture is one undo
+through one bounded-history implementation (`crates/ui/src/state/undo.rs`). An edit gesture is one undo
 step — a drag or a slider commits the pre-gesture state once instead of one snapshot per frame. The
 expanded Script Modal is the exception: it is a text surface and keeps its own bounded history of the
 script text, owning Ctrl+Z / Ctrl+Y while it is open, so one undo in the dialog does not revert
@@ -489,9 +515,9 @@ again when it applies the mutation.
 
 ## Logging and localization
 
-Every user-visible string lives in the `Strings` catalog (`src/i18n/strings.rs`, `src/i18n/en.rs`,
-`src/i18n/ru.rs`). The in-app guide is the deliberate exception: its long prose is written as
-Russian/English branches inside `src/gui/views/guide_modal.rs`, while its chrome labels come from
+Every user-visible string lives in the `Strings` catalog (`crates/core/src/i18n/strings.rs`, `crates/core/src/i18n/en.rs`,
+`crates/core/src/i18n/ru.rs`). The in-app guide is the deliberate exception: its long prose is written as
+Russian/English branches inside `crates/ui/src/views/guide_modal.rs`, while its chrome labels come from
 `Strings`. Both language branches must be updated together.
 
 Diagnostics go through `crate::logging` into daily files under `%LOCALAPPDATA%\Synector\logs\`; the

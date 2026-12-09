@@ -70,7 +70,7 @@ too: the workflow aborts unless `GITHUB_REF_TYPE` is `tag` and the ref name equa
    parse and not from a tag-name fallback.
 3. Inno Setup 7.1.1 is downloaded from a pinned URL and accepted only when its SHA-256 matches the
    pinned `INNO_SETUP_SHA256`; a mismatch aborts the release before the installer runs. The compiler
-   is extracted without installing, then `installer/synector.iss` is compiled with
+   is extracted without installing, then `installer/setup.iss` is compiled with
    `/DAppVersion=<version>` into `Synector-Setup-<version>-Windows-x64.exe`. The installer places
    `LICENSE` and `NOTICES.md` next to the executable.
 4. `SHA256SUMS.txt`: lowercase SHA-256 hashes, one per artifact, sorted by file name.

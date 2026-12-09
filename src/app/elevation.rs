@@ -12,7 +12,7 @@ pub(crate) fn try_self_elevate(launch: &super::args::LaunchContext) -> bool {
 
     use super::args::build_elevation_arguments;
 
-    if crate::daemon::watcher::is_elevated() {
+    if synector_platform::process_info::is_elevated() {
         return false;
     }
 

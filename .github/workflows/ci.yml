@@ -21,7 +21,7 @@ jobs:
         uses: swatinem/rust-cache@v2
 
       - name: Cargo Check
-        run: cargo check --locked
+        run: cargo check --locked --workspace --all-targets
 
       # The GUI motion tests assert the cinematic modal transitions, and the app takes the motion
       # permission from `SPI_GETCLIENTAREAANIMATION` — by design, when Windows disables client-area
@@ -65,7 +65,7 @@ jobs:
           Write-Host "Client-area animations are enabled."
 
       - name: Cargo Test
-        run: cargo test --locked
+        run: cargo test --locked --workspace
 
       - name: Cargo Clippy
-        run: cargo clippy --locked -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings

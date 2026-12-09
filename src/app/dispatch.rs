@@ -17,23 +17,29 @@ use crate::app::{cleanup, console, run_rule, spawn, status};
 
 /// Runs logging start-up and then the frozen dispatch stages.
 pub(crate) fn run() {
-    let logging_report = crate::logging::init();
-    crate::logging::install_panic_hook();
+    let logging_report = synector_core::logging::init();
+    synector_core::logging::install_panic_hook();
     report_logging_init(&logging_report);
 
     let launch = LaunchContext::from_env();
 
+    // 0. Update restart handshake: the build this process replaced may still be exiting. Waiting
+    //    here keeps the fresh process from racing the single-instance guard and the daemon pipe.
+    if let Some(pid) = launch.wait_for_pid() {
+        wait_for_process_exit(pid);
+    }
+
     // 1. Fast-path: standalone overlay window processes should NEVER touch update files or single
     //    instance mutexes.
     if let Some(overlay) = launch.overlay() {
-        if let Err(e) = crate::gui::overlay_window::run_overlay_window(
+        if let Err(e) = synector_ui::overlay_window::run_overlay_window(
             overlay.overlay_id,
             overlay.calibration,
             overlay.override_text,
             overlay.duration_ms,
             overlay.overlay_data,
         ) {
-            crate::logging::error("OVERLAY", &format!("Failed to launch overlay window: {e}"));
+            synector_core::logging::error("OVERLAY", &format!("Failed to launch overlay window: {e}"));
             eprintln!("Failed to launch overlay window: {e}");
         }
         return;
@@ -50,17 +56,26 @@ pub(crate) fn run() {
         report_runtime_usage_error(&error);
     }
 
-    // 4. Clean up update files: the `.old` executable unconditionally, temporary update files only
+    // 4. A freshly applied update has to prove it can run before anything else touches its files:
+    //    a start that finds an unconfirmed marker rolls a portable copy back or reports an installed
+    //    failure. It runs before the update cleanup, which deletes the `<exe>.old` it may need, and
+    //    only for the roles that stay alive — a status or run-rule client must not restart the
+    //    application behind the console command that is running.
+    if is_runtime_role(&launch) {
+        evaluate_pending_update(&launch);
+    }
+
+    // 5. Clean up update files: the `.old` executable unconditionally, temporary update files only
     //    while the daemon is offline (it may be downloading into one of them).
     cleanup::run_update_cleanup();
 
-    // 5. One-shot daemon status report.
+    // 6. One-shot daemon status report.
     if launch.contains(Argument::Status) {
         status::report_status();
         return;
     }
 
-    // 6. Direct rule execution via a shortcut: --run-rule <rule_id>.
+    // 7. Direct rule execution via a shortcut: --run-rule <rule_id>.
     match parse_run_rule_argument(launch.argv()) {
         RunRuleArgument::RuleId(rule_id) => {
             run_rule::run_rule_cli(&rule_id);
@@ -73,25 +88,81 @@ pub(crate) fn run() {
         RunRuleArgument::Absent => {}
     }
 
-    // 7. Auto-elevate to Administrator rights by default for system-wide ETW & UIPI input control.
+    // 8. Auto-elevate to Administrator rights by default for system-wide ETW & UIPI input control.
     #[cfg(windows)]
     if !launch.no_elevate() && crate::app::elevation::try_self_elevate(&launch) {
-        crate::logging::info("APP", "Not elevated: relaunching Synector as administrator");
+        synector_core::logging::info("APP", "Not elevated: relaunching Synector as administrator");
         return;
     }
 
     if launch.is_daemon() {
-        crate::daemon::run_daemon();
+        synector_daemon::run_daemon();
     } else {
         // Both default execution and --gui ensure background daemon is running before opening GUI.
         if let Err(err) = spawn::ensure_daemon_running(launch.no_elevate()) {
-            crate::logging::error("DAEMON", &err);
+            synector_core::logging::error("DAEMON", &err);
             eprintln!("{err}");
         }
-        if let Err(e) = crate::gui::run_gui() {
-            crate::logging::error("GUI", &format!("Failed to launch GUI: {e}"));
+        if let Err(e) = synector_ui::run_gui() {
+            synector_core::logging::error("GUI", &format!("Failed to launch GUI: {e}"));
             eprintln!("Failed to launch GUI: {e}");
         }
+    }
+}
+
+/// True when this invocation becomes the running application rather than a one-shot client.
+fn is_runtime_role(launch: &LaunchContext) -> bool {
+    if launch.contains(Argument::Status) {
+        return false;
+    }
+    !matches!(parse_run_rule_argument(launch.argv()), RunRuleArgument::RuleId(_))
+}
+
+/// Decides what a pending update marker means for this start.
+///
+/// The marker is written before the restart and cleared by a daemon that stays up. Finding one from
+/// an earlier attempt means the new build never proved itself: the portable copy is restored from
+/// <exe>.old, while an installed copy cannot replace its own files and reports the failure.
+fn evaluate_pending_update(launch: &LaunchContext) {
+    use synector_core::ipc::InstallMode;
+    use synector_platform::updater::health::{self, FailureKind, StartupState};
+
+    let version = env!("CARGO_PKG_VERSION");
+    let restart_as_daemon = launch.is_daemon();
+    match health::startup_state(version, restart_as_daemon) {
+        StartupState::Failed(InstallMode::Portable) => {
+            synector_core::logging::error(
+                "UPDATER",
+                "The updated build did not start; restoring the previous executable",
+            );
+            health::write_failure_notice(FailureKind::RolledBack, version);
+            if let Err(error) = synector_daemon::update::rollback_failed_update(restart_as_daemon) {
+                synector_core::logging::error("UPDATER", &error);
+            }
+        }
+        StartupState::Failed(InstallMode::Installed) => {
+            synector_core::logging::error(
+                "UPDATER",
+                "The installed update did not start correctly; reinstall Synector from the release page",
+            );
+            health::write_failure_notice(FailureKind::Failed, version);
+        }
+        StartupState::None | StartupState::InProgress => {}
+    }
+}
+
+/// Waits for the process a fresh update produced, bounded so a recycled pid cannot hang start-up.
+#[cfg(windows)]
+fn wait_for_process_exit(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+
+    let Ok(handle) = (unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }) else {
+        return;
+    };
+    unsafe {
+        let _ = WaitForSingleObject(handle, 15_000);
+        let _ = CloseHandle(handle);
     }
 }
 
@@ -100,7 +171,7 @@ fn report_runtime_usage_error(error: &RuntimeArgumentError) -> ! {
     // Release builds are GUI-subsystem executables; reattach the parent console so the usage error
     // is actually visible when a console launches the app with a malformed command line.
     console::ensure_console();
-    crate::logging::error("APP", &format!("Invalid command line: {error}"));
+    synector_core::logging::error("APP", &format!("Invalid command line: {error}"));
     eprintln!("error: {error}");
     eprintln!("{RUNTIME_USAGE}");
     std::process::exit(2);
@@ -111,7 +182,7 @@ fn report_runtime_usage_error(error: &RuntimeArgumentError) -> ! {
 /// `logging::init` already reports the first file-logging failure on stderr, but its return value
 /// used to be discarded, so a degraded run stayed silent. A release GUI-subsystem build has no
 /// console, so this explicit line is the diagnostic trace for a broken log directory.
-fn report_logging_init(report: &crate::logging::InitReport) {
+fn report_logging_init(report: &synector_core::logging::InitReport) {
     if let Some(error) = &report.error {
         eprintln!("[Synector] File logging is unavailable for this run: {error}");
     }
@@ -125,8 +196,8 @@ mod tests {
     fn test_logging_init_report_is_surfaced_without_panicking() {
         // A healthy report prints nothing; a failed one prints one diagnostic line. Both must be
         // side-effect free for the rest of start-up.
-        report_logging_init(&crate::logging::InitReport { error: None });
-        report_logging_init(&crate::logging::InitReport {
+        report_logging_init(&synector_core::logging::InitReport { error: None });
+        report_logging_init(&synector_core::logging::InitReport {
             error: Some("logs directory is not writable".to_string()),
         });
     }

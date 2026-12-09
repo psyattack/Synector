@@ -25,6 +25,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "synector-core",
+ "synector-daemon",
+ "synector-platform",
+ "synector-ui",
  "tokio",
  "windows",
  "winres",
@@ -3643,6 +3647,82 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bf256ce5efdfa370213c1dabab5935a12e49f2c58d15e9eac2870d3b4f27263"
 dependencies = [
  "futures-core",
+]
+
+[[package]]
+name = "synector-core"
+version = "3.4.0"
+dependencies = [
+ "base64 0.23.1",
+ "brotli",
+ "chrono",
+ "flate2",
+ "image",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "windows",
+]
+
+[[package]]
+name = "synector-daemon"
+version = "3.4.0"
+dependencies = [
+ "chrono",
+ "egui",
+ "mlua",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "synector-core",
+ "synector-platform",
+ "tokio",
+ "windows",
+ "zip",
+]
+
+[[package]]
+name = "synector-platform"
+version = "3.4.0"
+dependencies = [
+ "arboard",
+ "base64 0.23.1",
+ "chrono",
+ "egui",
+ "image",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "synector-core",
+ "tokio",
+ "windows",
+ "zip",
+]
+
+[[package]]
+name = "synector-ui"
+version = "3.4.0"
+dependencies = [
+ "base64 0.23.1",
+ "chrono",
+ "eframe",
+ "egui",
+ "egui-pop-phosphor",
+ "egui_extras",
+ "image",
+ "rfd",
+ "serde",
+ "serde_json",
+ "synector-core",
+ "synector-platform",
+ "tokio",
+ "windows",
 ]
 
 [[package]]

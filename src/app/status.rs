@@ -1,6 +1,6 @@
 //! One-shot `--status` report rendered over IPC.
 
-use crate::ipc::{IpcClient, IpcRequest, IpcResponse};
+use synector_core::ipc::{IpcClient, IpcRequest, IpcResponse};
 
 /// Prints the daemon status and returns; the dispatch never continues after `--status`.
 pub(crate) fn report_status() {

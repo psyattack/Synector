@@ -2,12 +2,12 @@ fn main() {
     // Version resources are derived from Cargo.toml by winres; track the inputs this script uses
     // so a version bump or a replaced icon rebuilds the executable's resources.
     println!("cargo:rerun-if-changed=Cargo.toml");
-    println!("cargo:rerun-if-changed=assets/app.ico");
+    println!("cargo:rerun-if-changed=assets/logo.ico");
 
     #[cfg(windows)]
     {
         let mut res = winres::WindowsResource::new();
-        res.set_icon("assets/app.ico");
+        res.set_icon("assets/logo.ico");
         res.set("ProductName", "Synector");
         res.set("FileDescription", "Synector");
         res.set("CompanyName", "psyattack");

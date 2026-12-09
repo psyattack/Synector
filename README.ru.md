@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app.svg" alt="Логотип Synector" width="120" height="120">
+  <img src="assets/logo.svg" alt="Логотип Synector" width="120" height="120">
 </p>
 
 <h1 align="center">Synector</h1>
@@ -43,7 +43,6 @@ https://github.com/user-attachments/assets/841aed68-96a6-44d4-8f72-aa428c25e190
 - [Авторство правил из CLI](#авторство-правил-из-cli)
 - [Документация](#документация)
 - [Лицензия](#лицензия)
-- [Благодарности](#благодарности)
 - [Поддержка и участие](#поддержка-и-участие)
 
 ## Обзор
@@ -99,10 +98,6 @@ Synector общается с Windows напрямую: Win32 API, именова
 * **Глобальный поиск** — одно поле в заголовке ищет по правилам, настройкам, журналу событий,
   пресетам оверлеев и макросов и библиотекам конструктора правил; результаты сгруппированы и
   открывают нужный экран с уже подставленным запросом.
-* **Установщик и портативные сборки** — нативный установщик Windows с деинсталлятором, ярлыком в
-  меню «Пуск» и интеграцией `App Paths`, либо один портативный исполняемый файл. Обе формы
-  обновляются сами через управляемую демоном проверку релизов GitHub с проверкой SHA-256 и
-  необязательной автоустановкой.
 
 ## Установка
 
@@ -112,8 +107,6 @@ Synector общается с Windows напрямую: Win32 API, именова
   [**релизов GitHub**](https://github.com/psyattack/Synector/releases/latest).
 - **Портативная версия** — `Synector-v<version>-Windows-x64.zip`: распакуйте в любую папку и
   запустите `Synector.exe`.
-- **Скрипт установки** — одна строка в PowerShell:
-  `irm https://raw.githubusercontent.com/psyattack/Synector/main/installer/install.ps1 | iex`.
 
 Каждый релиз также публикует `SHA256SUMS.txt`; сравните его с результатом
 `Get-FileHash -Algorithm SHA256`, если проверяете загрузку вручную. Предупреждения SmartScreen,
@@ -144,11 +137,11 @@ git clone https://github.com/psyattack/Synector.git
 cd Synector
 
 # Проверить сборку и запустить все модульные тесты
-cargo check
-cargo test
+cargo check --workspace --all-targets
+cargo test --workspace
 
 # Линт-проверка, используемая в CI (предупреждения считаются ошибками)
-cargo clippy -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 
 # Запуск в режиме разработки (поднимает демон и открывает GUI)
 cargo run
@@ -166,7 +159,7 @@ cargo run -- --status
 cargo build --release
 ```
 
-CI (`.github/workflows/ci.yml`) запускает `cargo check`, `cargo test` и `cargo clippy -- -D warnings`
+CI (`.github/workflows/ci.yml`) запускает `cargo check`, `cargo test` и `cargo clippy --workspace --all-targets -- -D warnings`
 на `windows-latest`.
 
 ### Стек
@@ -182,26 +175,16 @@ CI (`.github/workflows/ci.yml`) запускает `cargo check`, `cargo test` �
 
 ```
 Synector/
-├── .github/                # CI, релизный workflow, шаблоны issue и PR
-├── assets/                 # Иконка, логотип, скриншоты и встроенные шрифты
-├── docs/                   # Документация, индекс в docs/README.md
-├── installer/              # Скрипт Inno Setup и консольный загрузчик
-├── src/                    # Исходники Rust: демон, GUI, IPC, CLI, доменная модель, i18n
-├── build.rs                # Ресурсы Windows: иконка, VERSIONINFO, манифест
-├── Cargo.lock              # Зафиксированные версии зависимостей
-├── Cargo.toml              # Манифест и зависимости
-├── CHANGELOG.md            # История релизов
-├── CODE_OF_CONDUCT.md      # Стандарты сообщества
-├── CONTRIBUTING.md         # Сборка, стиль и процесс pull request
-├── LICENSE                 # Лицензия MIT
-├── README.md               # Английская версия этого файла
-├── README.ru.md            # Этот файл
-├── SECURITY.md             # Политика сообщения об уязвимостях
-└── NOTICES.md              # Зависимости третьих сторон и тексты лицензий
+├── src/        # точка входа пакета: диспетчеризация рантайма (main.rs), src/app/, src/cli/
+├── crates/     # библиотеки workspace: core, platform, daemon, ui
+├── assets/     # Логотип, скриншоты и встроенные шрифты
+├── docs/       # Набор документации, индекс в docs/README.md
+├── installer/  # Скрипт Inno Setup (собирается в CI)
+└── .github/    # CI, релизный workflow, шаблоны issue и PR
 ```
 
-Указатели по модулям — в [CONTRIBUTING.md](CONTRIBUTING.md) («Where changes belong»), поведение
-подсистем описано в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (на английском).
+Принадлежность модулей описана в [CONTRIBUTING.md](CONTRIBUTING.md) («Where changes belong»),
+поведение подсистем — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (на английском).
 
 ## Конфигурация
 
@@ -261,10 +244,6 @@ cmd /c "Synector.exe --rules-import-share rules.syn.json --enable-imported"
 
 Проект распространяется по [лицензии MIT](LICENSE). Компоненты третьих сторон:
 [NOTICES.md](NOTICES.md).
-
-## Благодарности
-
-- **Идея UI/UX:** [ArtCraft Launcher](https://github.com/storytold/craft-launcher)
 
 ## Поддержка и участие
 

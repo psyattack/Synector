@@ -113,7 +113,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = $env:APP_VERSION
-          & $env:INNO_ISCC "installer/synector.iss" "/DAppVersion=$ver" "/DAppVersion4=$ver.0" "--messages-jsonl"
+          & $env:INNO_ISCC "installer/setup.iss" "/DAppVersion=$ver" "/DAppVersion4=$ver.0" "--messages-jsonl"
           if ($LASTEXITCODE -ne 0) {
               throw "Inno Setup compiler failed with exit code $LASTEXITCODE"
           }

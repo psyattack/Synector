@@ -49,7 +49,7 @@ Flags:
 
 ### Exchange files
 
-The CLI and the GUI share one file layer (`src/sharing/files.rs`). Three shapes are accepted:
+The CLI and the GUI share one file layer (`crates/core/src/sharing/files.rs`). Three shapes are accepted:
 
 - a `SYN1:` code, the compact clipboard form;
 - a share package JSON (`version`, `app_version`, `created_at`, `rules`, `overlays`,

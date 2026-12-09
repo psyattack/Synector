@@ -8,7 +8,7 @@ conventions and the documentation rules that keep the project consistent.
 - **Platform:** Windows 10 or 11, x64. Synector has no non-Windows fallback and does not need one.
 - **Toolchain:** a recent stable Rust toolchain. The project does not pin an MSRV; the current
   `eframe`/`egui` 0.37 dependencies need Rust 1.95 or newer.
-- **Installer work:** Inno Setup is only needed if you change `installer/synector.iss`. CI compiles
+- **Installer work:** Inno Setup is only needed if you change `installer/setup.iss`. CI compiles
   it; local builds of the application do not require it.
 
 ## Build and test
@@ -17,9 +17,9 @@ conventions and the documentation rules that keep the project consistent.
 git clone https://github.com/psyattack/Synector.git
 cd Synector
 
-cargo check
-cargo test
-cargo clippy -- -D warnings
+cargo check --workspace --all-targets
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt                      # optional local formatting; CI does not check it
 ```
 
@@ -38,62 +38,74 @@ cargo run -- --status        # print daemon status over IPC and exit
 
 ## Where changes belong
 
+The workspace has one binary and four libraries. Dependencies point down only:
+`core ← platform ← {daemon, ui} ← bin`. `daemon` and `ui` never depend on each other, and a crate
+must not reach into a layer above it.
+
+| Crate | Owns |
+|---|---|
+| `src/` (the `Synector` package) | Process entry and runtime dispatch: `main.rs`, `src/app/`, `src/cli/`, `build.rs` (icon, VERSIONINFO, manifest). |
+| `synector-core` (`crates/core`) | Rule model and schema, persisted configuration, IPC protocol, localization, logging, structural validation, share codes, the command-line vocabulary and the action wall-clock ceilings. |
+| `synector-platform` (`crates/platform`) | Everything that talks to Windows for both tiers: input simulation, audio endpoints, process control and inspection, telemetry, monitors, overlay live text, clipboard, icons, autostart, the single-instance guard, process masking, the bounded subprocess runner and update discovery/staging. |
+| `synector-daemon` (`crates/daemon`) | Rule engine, triggers, runtime state, IPC server, tray, Lua runtime and update application. |
+| `synector-ui` (`crates/ui`) | eframe/egui rendering tree: rule builder, studios, overlay windows, theme and GUI state. |
+
 | Area | Files |
 |---|---|
-| Domain types, serde tags, JSON schema | `src/models/` (facade `src/models.rs`) |
-| Structural rule validation and warnings shared by CLI/config/engine/GUI | `src/validation.rs` |
-| Scheduling, quotas, cooldowns, active executions | `src/daemon/engine/` (facade `src/daemon/engine.rs`; modules `scheduler`, `quota`, `executions`, `pipeline`, `projector`, `triggers`, `state`, `ipc`, `offline`, `update`, `rule_call`, `activity`) |
-| Daemon start-up, background loops and shutdown order | `src/daemon/runtime/` (facade `src/daemon/runtime.rs`; `src/daemon.rs` keeps the module list and `run_daemon`) |
-| Rule-to-rule calls and stops | `src/daemon/engine/rule_call.rs` |
-| Rule-activity snapshot behind wait/check conditions | `src/daemon/engine/activity.rs` |
-| Condition evaluation and process/window/device matching | `src/daemon/conditions.rs` |
-| Action execution handlers | `src/daemon/actions/` (facade `src/daemon/actions.rs`; one module per family) |
-| Bounded subprocess runner and `CommandOutcome` (action handlers, Lua bridge, updater tools) | `src/command.rs` |
-| Windows command-line quoting, PowerShell literals and the no-window spawn flag | `src/win_args.rs` |
-| COM apartment guard (MTA/STA, fallible/infallible) | `src/win_com.rs` |
-| Action timeout budgets | `src/daemon/actions/support/` |
-| Read-only action-tree traversal | `src/models/rule.rs` (`Rule::visit_actions`) |
-| Process detection | `src/daemon/watcher.rs` |
-| File and directory watching | `src/daemon/file_watcher.rs` |
-| Hotkeys | `src/daemon/hotkeys.rs` |
-| System events and state | `src/daemon/system_events.rs` |
-| System telemetry, media and key visualizer | `src/daemon/telemetry/` (facade `src/daemon/telemetry.rs`) |
-| Tray icon, menu and notifications | `src/daemon/tray/` (facade `src/daemon/tray.rs`) |
-| Overlay process lifecycle and placement | `src/daemon/overlay_manager/` (facade `src/daemon/overlay_manager.rs`), `src/gui/overlay_window.rs`; placement math in `src/models/overlay/geometry.rs` |
-| Webhook trigger server | `src/daemon/webhook_server.rs` |
-| Lua runtime and the `syn` API | `src/daemon/lua_runner.rs` |
-| Discord Rich Presence | `src/daemon/discord_rpc.rs` |
-| Named-pipe server | `src/daemon/ipc_server.rs` |
-| GUI state, drafts, undo, IPC calls | `src/gui/state/` (facade `src/gui/state.rs`) |
-| Preset library writes shared by the overlay and macro studios | `src/gui/state/library_write.rs` |
-| Views and inspectors | `src/gui/views/`; the inspector, rules view, overlay studio and macro studio are module trees: `src/gui/views/inspector/` (facade `src/gui/views/inspector.rs`), `src/gui/views/rules_view/` (facade `src/gui/views/rules_view.rs`), `src/gui/views/overlay_modal/` (facade `src/gui/views/overlay_modal.rs`), `src/gui/views/macro_modal/` (facade `src/gui/views/macro_modal.rs`) |
-| Window header, global search and header dialogs | `src/gui/views/header_bar.rs` (the one rules search and the analytics/settings glyphs), `src/gui/views/global_search.rs` (grouped results overlay and the query handoff), `src/gui/views/analytics_modal.rs`, `src/gui/views/settings_modal.rs` |
-| Analytics collector and chart primitives | `src/daemon/analytics.rs` (rolling window, outcomes, live CPU/RAM), `src/models/analytics.rs` (wire snapshot), `src/gui/components/charts.rs` (line, donut, bars, sparkline) |
-| Shared widgets and renderers | `src/gui/components/`; the rule-card and condition glyph tables shared by the rules list and the inspector live in `src/gui/views/rule_summary.rs` |
-| Catalog modal shell (entry definition, chrome, filtering, lifecycle) | `src/gui/components/catalog_modal.rs`; per-kind tables and commit adapters stay in `src/gui/views/catalogs/` |
-| Shared GUI primitives (positional `{}` fill, drag-and-drop math/painters, modal header, HSVA colour editor, tag pills, charts) | `src/gui/components/text.rs`, `src/gui/components/dnd.rs`, `src/gui/components/modal.rs`, `src/gui/components/color_picker.rs`, `src/gui/components/chips.rs`, `src/gui/components/charts.rs` |
-| Studio preset picker shared by the overlay and macro studios | `src/gui/views/presets.rs` (each studio keeps its own modal shell, data source and load/delete/save effects) |
-| Design tokens, palettes and skins | `src/gui/theme/` (facade `src/gui/theme.rs`; `tokens`, `skin`, `style`, `motion`, `paint`, `fonts`); the `AppTheme` type, its defaults and the Windows palette lookup live in `src/config/sections/settings.rs` |
-| Localization | `src/i18n.rs` (catalogs, `Language`, Windows UI-language detection), `src/i18n/strings.rs`, `src/i18n/en.rs`, `src/i18n/ru.rs` |
-| In-app guide | `src/gui/views/guide_modal.rs` |
+| Domain types, serde tags, JSON schema | `crates/core/src/models/` (facade `crates/core/src/models.rs`) |
+| Structural rule validation and warnings shared by CLI/config/engine/GUI | `crates/core/src/validation.rs` |
+| Scheduling, quotas, cooldowns, active executions | `crates/daemon/src/engine/` (facade `crates/daemon/src/engine.rs`; modules `scheduler`, `quota`, `executions`, `pipeline`, `projector`, `triggers`, `state`, `ipc`, `offline`, `update`, `rule_call`, `activity`) |
+| Daemon start-up, background loops and shutdown order | `crates/daemon/src/runtime/` (facade `crates/daemon/src/runtime.rs`; `crates/daemon/src/lib.rs` keeps the module list and `run_daemon`) |
+| Rule-to-rule calls and stops | `crates/daemon/src/engine/rule_call.rs` |
+| Rule-activity snapshot behind wait/check conditions | `crates/daemon/src/engine/activity.rs` |
+| Condition evaluation and process/window/device matching | `crates/daemon/src/conditions.rs` |
+| Action execution handlers | `crates/daemon/src/actions/` (facade `crates/daemon/src/actions.rs`; one module per family) |
+| Bounded subprocess runner and `CommandOutcome` (action handlers, Lua bridge, updater tools) | `crates/platform/src/command.rs` |
+| Windows command-line quoting, PowerShell literals and the no-window spawn flag | `crates/platform/src/win_args.rs` |
+| COM apartment guard (MTA/STA, fallible/infallible) | `crates/platform/src/win_com.rs` |
+| Action timeout budgets and `max_execution_duration` | `crates/core/src/models/budget.rs`; the action-side import paths stay in `crates/daemon/src/actions/support/command.rs` |
+| Read-only action-tree traversal | `crates/core/src/models/rule.rs` (`Rule::visit_actions`) |
+| Process detection | `crates/daemon/src/watcher.rs` |
+| File and directory watching | `crates/daemon/src/file_watcher.rs` |
+| Hotkeys | `crates/daemon/src/hotkeys.rs` |
+| System events and state | `crates/daemon/src/system_events.rs` |
+| System telemetry, media and key visualizer | `crates/daemon/src/telemetry/` (facade `crates/daemon/src/telemetry.rs`) |
+| Tray icon, menu and notifications | `crates/daemon/src/tray/` (facade `crates/daemon/src/tray.rs`) |
+| Overlay process lifecycle and placement | `crates/daemon/src/overlay_manager/` (facade `crates/daemon/src/overlay_manager.rs`), `crates/ui/crates/ui/src/overlay_window.rs`; placement math in `crates/core/src/models/overlay/geometry.rs` |
+| Webhook trigger server | `crates/daemon/src/webhook_server.rs` |
+| Lua runtime and the `syn` API | `crates/daemon/src/lua_runner.rs` |
+| Discord Rich Presence | `crates/daemon/src/discord_rpc.rs` |
+| Named-pipe server | `crates/daemon/src/ipc_server.rs` |
+| GUI state, drafts, undo, IPC calls | `crates/ui/src/state/` (facade `crates/ui/src/state.rs`) |
+| Preset library writes shared by the overlay and macro studios | `crates/ui/src/state/library_write.rs` |
+| Views and inspectors | `crates/ui/src/views/`; the inspector, rules view, overlay studio and macro studio are module trees: `crates/ui/src/views/inspector/` (facade `crates/ui/src/views/inspector.rs`), `crates/ui/src/views/rules_view/` (facade `crates/ui/src/views/rules_view.rs`), `crates/ui/src/views/overlay_modal/` (facade `crates/ui/src/views/overlay_modal.rs`), `crates/ui/src/views/macro_modal/` (facade `crates/ui/src/views/macro_modal.rs`) |
+| Window header, global search and header dialogs | `crates/ui/src/views/header_bar.rs` (the one rules search and the analytics/settings glyphs), `crates/ui/src/views/global_search.rs` (grouped results overlay and the query handoff), `crates/ui/src/views/analytics_modal.rs`, `crates/ui/src/views/settings_modal.rs` |
+| Analytics collector and chart primitives | `crates/daemon/src/analytics.rs` (rolling window, outcomes, live CPU/RAM), `crates/core/src/models/analytics.rs` (wire snapshot), `crates/ui/src/components/charts.rs` (line, donut, bars, sparkline) |
+| Shared widgets and renderers | `crates/ui/src/components/`; the rule-card and condition glyph tables shared by the rules list and the inspector live in `crates/ui/src/views/rule_summary.rs` |
+| Catalog modal shell (entry definition, chrome, filtering, lifecycle) | `crates/ui/src/components/catalog_modal.rs`; per-kind tables and commit adapters stay in `crates/ui/src/views/catalogs/` |
+| Shared GUI primitives (positional `{}` fill, drag-and-drop math/painters, modal header, HSVA colour editor, tag pills, charts) | `crates/ui/src/components/text.rs`, `crates/ui/src/components/dnd.rs`, `crates/ui/src/components/modal.rs`, `crates/ui/src/components/color_picker.rs`, `crates/ui/src/components/chips.rs`, `crates/ui/src/components/charts.rs` |
+| Studio preset picker shared by the overlay and macro studios | `crates/ui/src/views/presets.rs` (each studio keeps its own modal shell, data source and load/delete/save effects) |
+| Design tokens, palettes and skins | `crates/ui/src/theme/` (facade `crates/ui/src/theme.rs`; `tokens`, `skin`, `style`, `motion`, `paint`, `fonts`); the `AppTheme` type, its defaults and the Windows palette lookup live in `crates/core/src/config/sections/settings.rs` |
+| Localization | `crates/core/src/i18n.rs` (catalogs, `Language`, Windows UI-language detection), `crates/core/src/i18n/strings.rs`, `crates/core/src/i18n/en.rs`, `crates/core/src/i18n/ru.rs` |
+| In-app guide | `crates/ui/src/views/guide_modal.rs` |
 | CLI rule authoring | `src/cli/` (facade `src/cli.rs`); one daemon IPC round-trip adapter and the post-snapshot offline→daemon transition helper in `src/cli/target.rs` |
 | Process entry, runtime dispatch and argv vocabulary | `src/app/` (facade `src/app.rs`); cross-process flag spellings in `src/arg_spellings.rs` |
-| IPC protocol | `src/ipc/protocol.rs` |
-| IPC framing shared by client and server | `src/ipc/framing.rs` |
-| Overlay wire encoding | `src/ipc/overlay_wire.rs` |
-| Configuration persistence | `src/config/` (facade `src/config.rs`) |
-| Share codes | `src/sharing/` (facade `src/sharing.rs`; stages `format`, `payload`, `encode`, `decode`, `import`, `assets`, `files` — the last one is the exchange-file layer shared by the CLI and the GUI) |
-| Clipboard access | `src/clipboard.rs` (`copy_text_to_clipboard`, `read_text`) |
-| Desktop shortcut generation | `src/shortcut.rs` (`.lnk` for direct rule launch; a same-named foreign shortcut is never overwritten) |
-| Rule icon capture and codec | `src/rule_icon.rs` (file/process capture, inline PNG decoding, the derived shortcut `.ico`) |
-| Autostart registration | `src/autorun.rs` |
-| Updates and self-replacement | `src/updater/` (facade `src/updater.rs`) |
-| Logging | `src/logging.rs` |
-| Single-instance guards | `src/single_instance.rs` |
+| IPC protocol | `crates/core/src/ipc/protocol.rs` |
+| IPC framing shared by client and server | `crates/core/src/ipc/framing.rs` |
+| Overlay wire encoding | `crates/core/src/ipc/overlay_wire.rs` |
+| Configuration persistence | `crates/core/src/config/` (facade `crates/core/src/config.rs`) |
+| Share codes | `crates/core/src/sharing/` (facade `crates/core/src/sharing.rs`; stages `format`, `payload`, `encode`, `decode`, `import`, `assets`, `files` — the last one is the exchange-file layer shared by the CLI and the GUI) |
+| Clipboard access | `crates/platform/src/clipboard.rs` (`copy_text_to_clipboard`, `read_text`) |
+| Desktop shortcut generation | `crates/ui/src/shortcut.rs` (`.lnk` for direct rule launch; a same-named foreign shortcut is never overwritten) |
+| Rule icon capture and codec | `crates/platform/src/rule_icon.rs` (file/process capture, inline PNG decoding, the derived shortcut `.ico`) |
+| Autostart registration | `crates/platform/src/autorun.rs` |
+| Updates and self-replacement | `crates/platform/src/updater/` (facade `crates/platform/src/updater.rs`) |
+| Logging | `crates/core/src/logging.rs` |
+| Single-instance guards | `crates/platform/src/single_instance.rs` |
 
-Adding or changing a trigger, action or condition touches `src/models/`, the engine
-(`src/daemon/engine/`) and the action handlers (`src/daemon/actions/`), the catalog/inspector GUI
-views, and both i18n catalogs. `src/models/` is the single source of truth: the JSON schema printed
+Adding or changing a trigger, action or condition touches `crates/core/src/models/`, the engine
+(`crates/daemon/src/engine/`) and the action handlers (`crates/daemon/src/actions/`), the catalog/inspector GUI
+views, and both i18n catalogs. `crates/core/src/models/` is the single source of truth: the JSON schema printed
 by `--rules-schema` is generated from it, so the CLI format cannot drift from the real types.
 
 ## Code conventions
@@ -119,11 +131,11 @@ steps in the pull request.
 
 ## Documentation and localization
 
-User-visible GUI strings belong to `Strings` in `src/i18n/strings.rs`, with values in `src/i18n/en.rs`
-and `src/i18n/ru.rs`; views must not embed literals. The same `{...}` placeholders must appear in the
+User-visible GUI strings belong to `Strings` in `crates/core/src/i18n/strings.rs`, with values in `crates/core/src/i18n/en.rs`
+and `crates/core/src/i18n/ru.rs`; views must not embed literals. The same `{...}` placeholders must appear in the
 English and Russian value of a field — `test_catalog_placeholder_parity` fails the test suite when
 they differ. The in-app guide is the documented exception: its long prose uses Russian/English
-branches in `src/gui/views/guide_modal.rs`, and both branches must be updated together. Chrome labels
+branches in `crates/ui/src/views/guide_modal.rs`, and both branches must be updated together. Chrome labels
 in the guide still come from `Strings`.
 
 Documentation has one owner per topic, listed in [docs/README.md](docs/README.md): update the owning

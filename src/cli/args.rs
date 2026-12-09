@@ -4,7 +4,7 @@
 //! invocation are a usage error. `command_spellings` exposes the canonical spellings so the CLI
 //! parser and the process-wide argv table in `app::args` cannot drift apart.
 
-use crate::arg_spellings as flags;
+use synector_core::arg_spellings as flags;
 
 pub const USAGE: &str = r#"Synector - rule authoring from the command line
 
@@ -202,7 +202,7 @@ pub(super) fn log_invocation(args: &[String]) -> String {
             _ => flag.clone(),
         }
     };
-    crate::logging::info("CLI", &format!("Invoked {label}"));
+    synector_core::logging::info("CLI", &format!("Invoked {label}"));
     label
 }
 

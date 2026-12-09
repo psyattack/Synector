@@ -104,6 +104,10 @@ If an update fails, check the log in `%LOCALAPPDATA%\Synector\logs\`, make sure 
 running from a read-only or protected folder, and install the latest release manually. The
 configuration directory is preserved either way.
 
+A version that installs but never starts is detected on the next launch: a portable copy restores
+the previous executable automatically and tells you so, while an installed copy cannot replace its
+own files and asks you to download the installer again.
+
 ### Can I downgrade?
 
 Install the older release over the current one. Configuration is versioned per section and

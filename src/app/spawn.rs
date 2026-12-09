@@ -9,7 +9,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::ipc::IpcClient;
+use synector_core::ipc::IpcClient;
 
 /// How long a freshly spawned daemon gets to start serving the named pipe.
 const DAEMON_START_TIMEOUT: Duration = Duration::from_secs(2);
@@ -27,11 +27,11 @@ const DAEMON_START_POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// exited daemon is reported instead of silently opening a disconnected GUI.
 pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
     if IpcClient::is_daemon_running() {
-        crate::logging::debug("DAEMON", "Background daemon is already running");
+        synector_core::logging::debug("DAEMON", "Background daemon is already running");
         return Ok(());
     }
 
-    let Some(_spawn_guard) = crate::single_instance::SingleInstanceGuard::acquire_daemon_spawn()
+    let Some(_spawn_guard) = synector_platform::single_instance::SingleInstanceGuard::acquire_daemon_spawn()
     else {
         // Another process is preparing or spawning the daemon: wait for its pipe instead.
         return wait_for_daemon_pipe(DAEMON_START_TIMEOUT).ok_or_else(|| {
@@ -45,10 +45,10 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
         return Ok(());
     }
 
-    let mask_daemon_process = crate::config::Settings::read().mask_daemon_process;
+    let mask_daemon_process = synector_core::config::Settings::read().mask_daemon_process;
     let exe_path = if mask_daemon_process {
-        crate::daemon::pe_mask::prepare_masked_daemon().unwrap_or_else(|err| {
-            crate::logging::warn(
+        synector_platform::pe_mask::prepare_masked_daemon().unwrap_or_else(|err| {
+            synector_core::logging::warn(
                 "DAEMON",
                 &format!("Could not prepare masked daemon image: {err}"),
             );
@@ -59,7 +59,7 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
     };
 
     if !exe_path.exists() {
-        crate::logging::error(
+        synector_core::logging::error(
             "DAEMON",
             &format!(
                 "Daemon executable path does not exist: {}",
@@ -83,17 +83,17 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
 
     #[cfg(windows)]
     {
-        crate::win_args::apply_no_window(&mut cmd);
+        synector_platform::win_args::apply_no_window(&mut cmd);
     }
 
     let mut child = cmd.spawn().map_err(|err| {
-        crate::logging::error(
+        synector_core::logging::error(
             "DAEMON",
             &format!("Failed to spawn background daemon: {err}"),
         );
         format!("Failed to spawn the background daemon: {err}")
     })?;
-    crate::logging::info(
+    synector_core::logging::info(
         "DAEMON",
         &format!("Spawned background daemon: {}", exe_path.display()),
     );
@@ -111,7 +111,7 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
                 return Ok(());
             }
             let message = format!("The background daemon exited during start-up ({status})");
-            crate::logging::error("DAEMON", &message);
+            synector_core::logging::error("DAEMON", &message);
             return Err(message);
         }
         thread::sleep(DAEMON_START_POLL_INTERVAL);
@@ -121,7 +121,7 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
         Ok(())
     } else {
         let message = "The background daemon did not become ready in time".to_string();
-        crate::logging::warn("DAEMON", &message);
+        synector_core::logging::warn("DAEMON", &message);
         Err(message)
     }
 }
@@ -136,16 +136,16 @@ fn daemon_spawn_arguments(
     no_elevate: bool,
 ) -> Vec<std::ffi::OsString> {
     let mut arguments: Vec<std::ffi::OsString> = vec![
-        crate::arg_spellings::DAEMON.into(),
-        crate::arg_spellings::SPAWNED_BY_GUI.into(),
+        synector_core::arg_spellings::DAEMON.into(),
+        synector_core::arg_spellings::SPAWNED_BY_GUI.into(),
     ];
     if let Some(gui_exe) = gui_exe {
-        arguments.push(crate::arg_spellings::GUI_EXE.into());
+        arguments.push(synector_core::arg_spellings::GUI_EXE.into());
         arguments.push(gui_exe.as_os_str().to_owned());
     }
     // The user's --no-elevate opt-out must cover the whole process tree, not just the GUI.
     if no_elevate {
-        arguments.push(crate::arg_spellings::NO_ELEVATE.into());
+        arguments.push(synector_core::arg_spellings::NO_ELEVATE.into());
     }
     arguments
 }
@@ -163,6 +163,23 @@ fn wait_for_daemon_pipe(timeout: Duration) -> Option<()> {
 
 #[cfg(test)]
 mod tests {
+    /// The packaged image carries the application icon from uild.rs, so the pass that produces
+    /// the masked daemon copy must find and remove it. The test lives in the binary package
+    /// because only its targets are linked with those resources.
+    #[test]
+    fn test_strip_pe_icon_roundtrip_on_the_packaged_image() {
+        let Ok(current) = std::env::current_exe() else {
+            return;
+        };
+        let temp = std::env::temp_dir().join(format!("synector_pe_icon_{}.exe", std::process::id()));
+        if std::fs::copy(&current, &temp).is_err() {
+            return;
+        }
+        let stripped = synector_platform::pe_mask::strip_pe_icon(&temp);
+        let _ = std::fs::remove_file(&temp);
+        assert!(stripped, "the packaged image must carry an icon resource to strip");
+    }
+
     use super::*;
     use crate::app::args::{validate_runtime_arguments, LaunchContext};
 
@@ -214,7 +231,7 @@ mod tests {
             .map(|argument| argument.to_string_lossy().into_owned())
             .collect();
         assert_eq!(
-            crate::daemon::parse_gui_exe_argument(&daemon_argv).as_deref(),
+            synector_platform::runtime_env::parse_gui_exe_argument(&daemon_argv).as_deref(),
             Some(gui_exe)
         );
 

@@ -73,7 +73,7 @@ pub(super) fn fail_validation(errors: &[String], warnings: &[String], target: &s
 
 pub(super) fn fail_with(json_output: bool, message: &str) -> i32 {
     if json_output {
-        crate::logging::error("CLI", message);
+        synector_core::logging::error("CLI", message);
         emit_error_json(message, &[message.to_string()], &[], None)
     } else {
         fail(message)
@@ -82,18 +82,18 @@ pub(super) fn fail_with(json_output: bool, message: &str) -> i32 {
 
 pub(super) fn log_warnings(warnings: &[String]) {
     for warning in warnings {
-        crate::logging::warn("CLI", warning);
+        synector_core::logging::warn("CLI", warning);
     }
 }
 
 pub(super) fn log_errors(errors: &[String]) {
     for error in errors {
-        crate::logging::error("CLI", error);
+        synector_core::logging::error("CLI", error);
     }
 }
 
 pub(super) fn fail(message: &str) -> i32 {
-    crate::logging::error("CLI", message);
+    synector_core::logging::error("CLI", message);
     eprintln!("error: {message}");
     1
 }

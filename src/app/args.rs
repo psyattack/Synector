@@ -48,6 +48,7 @@ pub(crate) enum Argument {
     RunRule,
     OverlayWindow,
     GuiExe,
+    WaitForPid,
     Help,
     // Standalone overlay fast path.
     Calibration,
@@ -94,92 +95,99 @@ pub(crate) const ARGS: &[ArgSpec] = &[
     // Runtime dispatch: daemon/GUI start, elevation, status, direct rule run and the daemon
     // handshake. `--service`/`-s` are the Windows-service spelling of daemon mode.
     ArgSpec {
-        spelling: crate::arg_spellings::GUI,
+        spelling: synector_core::arg_spellings::GUI,
         argument: Argument::Gui,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::DAEMON,
+        spelling: synector_core::arg_spellings::DAEMON,
         argument: Argument::Daemon,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::DAEMON_SHORT,
+        spelling: synector_core::arg_spellings::DAEMON_SHORT,
         argument: Argument::Daemon,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::SERVICE,
+        spelling: synector_core::arg_spellings::SERVICE,
         argument: Argument::Daemon,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::SERVICE_SHORT,
+        spelling: synector_core::arg_spellings::SERVICE_SHORT,
         argument: Argument::Daemon,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::STATUS,
+        spelling: synector_core::arg_spellings::STATUS,
         argument: Argument::Status,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::NO_ELEVATE,
+        spelling: synector_core::arg_spellings::NO_ELEVATE,
         argument: Argument::NoElevate,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::SPAWNED_BY_GUI,
+        spelling: synector_core::arg_spellings::SPAWNED_BY_GUI,
         argument: Argument::SpawnedByGui,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RUN_RULE,
+        spelling: synector_core::arg_spellings::RUN_RULE,
         argument: Argument::RunRule,
         claims: &[Surface::Runtime],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RUN_RULE_SHORT,
+        spelling: synector_core::arg_spellings::RUN_RULE_SHORT,
         argument: Argument::RunRule,
         claims: &[Surface::Runtime],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::OVERLAY_WINDOW,
+        spelling: synector_core::arg_spellings::OVERLAY_WINDOW,
         argument: Argument::OverlayWindow,
         claims: &[Surface::Runtime],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::OVERLAY_WINDOW_SHORT,
+        spelling: synector_core::arg_spellings::OVERLAY_WINDOW_SHORT,
         argument: Argument::OverlayWindow,
         claims: &[Surface::Runtime],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::GUI_EXE,
+        spelling: synector_core::arg_spellings::GUI_EXE,
         argument: Argument::GuiExe,
+        claims: &[Surface::Runtime],
+        arity: Arity::Value,
+    },
+    // Update restart handshake: the freshly started build waits for this process to exit.
+    ArgSpec {
+        spelling: synector_core::arg_spellings::WAIT_FOR_PID,
+        argument: Argument::WaitForPid,
         claims: &[Surface::Runtime],
         arity: Arity::Value,
     },
     // The one documented double claim: the CLI help still wins dispatch.
     ArgSpec {
-        spelling: crate::arg_spellings::HELP,
+        spelling: synector_core::arg_spellings::HELP,
         argument: Argument::Help,
         claims: &[Surface::RuleCli, Surface::Runtime],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::HELP_SHORT,
+        spelling: synector_core::arg_spellings::HELP_SHORT,
         argument: Argument::Help,
         claims: &[Surface::RuleCli, Surface::Runtime],
         arity: Arity::Switch,
@@ -187,165 +195,165 @@ pub(crate) const ARGS: &[ArgSpec] = &[
     // Standalone overlay companions. They are not valid once the fast path has returned, so they
     // are absent from the runtime surface on purpose.
     ArgSpec {
-        spelling: crate::arg_spellings::CALIBRATION,
+        spelling: synector_core::arg_spellings::CALIBRATION,
         argument: Argument::Calibration,
         claims: &[Surface::Overlay],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::DURATION,
+        spelling: synector_core::arg_spellings::DURATION,
         argument: Argument::Duration,
         claims: &[Surface::Overlay],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::OVERRIDE_TEXT,
+        spelling: synector_core::arg_spellings::OVERRIDE_TEXT,
         argument: Argument::OverrideText,
         claims: &[Surface::Overlay],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::OVERLAY_DATA,
+        spelling: synector_core::arg_spellings::OVERLAY_DATA,
         argument: Argument::OverlayData,
         claims: &[Surface::Overlay],
         arity: Arity::Value,
     },
     // Rule-authoring commands.
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_EXAMPLE,
+        spelling: synector_core::arg_spellings::RULES_EXAMPLE,
         argument: Argument::RulesExample,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_SCHEMA,
+        spelling: synector_core::arg_spellings::RULES_SCHEMA,
         argument: Argument::RulesSchema,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_REFERENCE,
+        spelling: synector_core::arg_spellings::RULES_REFERENCE,
         argument: Argument::RulesReference,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_TEMPLATE,
+        spelling: synector_core::arg_spellings::RULES_TEMPLATE,
         argument: Argument::RulesTemplate,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_VALIDATE,
+        spelling: synector_core::arg_spellings::RULES_VALIDATE,
         argument: Argument::RulesValidate,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_APPLY,
+        spelling: synector_core::arg_spellings::RULES_APPLY,
         argument: Argument::RulesApply,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_SYNC,
+        spelling: synector_core::arg_spellings::RULES_SYNC,
         argument: Argument::RulesSync,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_DELETE,
+        spelling: synector_core::arg_spellings::RULES_DELETE,
         argument: Argument::RulesDelete,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_ENABLE,
+        spelling: synector_core::arg_spellings::RULES_ENABLE,
         argument: Argument::RulesEnable,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_DISABLE,
+        spelling: synector_core::arg_spellings::RULES_DISABLE,
         argument: Argument::RulesDisable,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_RESET,
+        spelling: synector_core::arg_spellings::RULES_RESET,
         argument: Argument::RulesReset,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_LIST,
+        spelling: synector_core::arg_spellings::RULES_LIST,
         argument: Argument::RulesList,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_EXPORT,
+        spelling: synector_core::arg_spellings::RULES_EXPORT,
         argument: Argument::RulesExport,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_SHARE,
+        spelling: synector_core::arg_spellings::RULES_SHARE,
         argument: Argument::RulesShare,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::RULES_IMPORT_SHARE,
+        spelling: synector_core::arg_spellings::RULES_IMPORT_SHARE,
         argument: Argument::RulesImportShare,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::SHARE_EXPORT,
+        spelling: synector_core::arg_spellings::SHARE_EXPORT,
         argument: Argument::ShareExport,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::LIBRARY_EXPORT,
+        spelling: synector_core::arg_spellings::LIBRARY_EXPORT,
         argument: Argument::LibraryExport,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     // Rule-authoring modifiers.
     ArgSpec {
-        spelling: crate::arg_spellings::JSON,
+        spelling: synector_core::arg_spellings::JSON,
         argument: Argument::Json,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::DRY_RUN,
+        spelling: synector_core::arg_spellings::DRY_RUN,
         argument: Argument::DryRun,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::ENABLE_IMPORTED,
+        spelling: synector_core::arg_spellings::ENABLE_IMPORTED,
         argument: Argument::EnableImported,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::PRESETS,
+        spelling: synector_core::arg_spellings::PRESETS,
         argument: Argument::Presets,
         claims: &[Surface::RuleCli],
         arity: Arity::Value,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::CODE,
+        spelling: synector_core::arg_spellings::CODE,
         argument: Argument::Code,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
     },
     ArgSpec {
-        spelling: crate::arg_spellings::WITH_ICONS,
+        spelling: synector_core::arg_spellings::WITH_ICONS,
         argument: Argument::WithIcons,
         claims: &[Surface::RuleCli],
         arity: Arity::Switch,
@@ -409,6 +417,14 @@ impl LaunchContext {
     /// The user's `--no-elevate` opt-out, computed once for the whole process tree.
     pub(crate) fn no_elevate(&self) -> bool {
         self.no_elevate
+    }
+
+    /// The process id a freshly updated build must wait for, if the updater passed one.
+    ///
+    /// A malformed or empty value is ignored: the handshake only shortens the window in which a
+    /// new build could race the previous one, so a bad value must not block start-up.
+    pub(crate) fn wait_for_pid(&self) -> Option<u32> {
+        argument_value(&self.argv, Argument::WaitForPid)?.parse().ok()
     }
 
     /// Whether the daemon was requested directly (`--daemon`/`-d`/`--service`/`-s`).
@@ -561,11 +577,11 @@ pub(crate) fn parse_run_rule_argument(argv: &[String]) -> RunRuleArgument {
 /// are preceded by `2n + 1` backslashes. Empty arguments are preserved as `""`.
 #[allow(dead_code)] // The quotation moved to `win_args`; this name is kept for its tests.
 pub(crate) fn quote_windows_argument(argument: &str) -> String {
-    crate::win_args::quote_windows_argument(argument)
+    synector_platform::win_args::quote_windows_argument(argument)
 }
 
 pub(crate) fn build_elevation_arguments(args: &[String]) -> String {
-    crate::win_args::join_windows_arguments(args)
+    synector_platform::win_args::join_windows_arguments(args)
 }
 
 #[cfg(test)]
@@ -898,6 +914,7 @@ mod tests {
         "--spawned-by-gui",
         "--gui-exe",
         "--overlay-window",
+        "--wait-for-pid",
     ];
 
     /// The spellings `RUNTIME_USAGE` advertises, as whole tokens (`[--gui` → `--gui`).
@@ -995,15 +1012,15 @@ mod tests {
     #[test]
     fn test_daemon_mode_spellings_are_the_runtime_daemon_flags() {
         assert_eq!(
-            crate::arg_spellings::DAEMON_MODE,
+            synector_core::arg_spellings::DAEMON_MODE,
             &[
-                crate::arg_spellings::DAEMON,
-                crate::arg_spellings::DAEMON_SHORT,
-                crate::arg_spellings::SERVICE,
-                crate::arg_spellings::SERVICE_SHORT,
+                synector_core::arg_spellings::DAEMON,
+                synector_core::arg_spellings::DAEMON_SHORT,
+                synector_core::arg_spellings::SERVICE,
+                synector_core::arg_spellings::SERVICE_SHORT,
             ]
         );
-        for spelling in crate::arg_spellings::DAEMON_MODE {
+        for spelling in synector_core::arg_spellings::DAEMON_MODE {
             let spec = argument_spec(spelling).expect("daemon spelling is in the vocabulary table");
             assert_eq!(spec.argument, Argument::Daemon, "{spelling}");
             assert!(spec.claims.contains(&Surface::Runtime), "{spelling}");
@@ -1017,14 +1034,14 @@ mod tests {
     fn test_overlay_writer_spellings_parse_back_to_an_overlay_invocation() {
         let mut argv = vec!["Synector.exe".to_string()];
         argv.extend(args(&[
-            crate::arg_spellings::OVERLAY_WINDOW,
+            synector_core::arg_spellings::OVERLAY_WINDOW,
             "overlay_1",
-            crate::arg_spellings::CALIBRATION,
-            crate::arg_spellings::DURATION,
+            synector_core::arg_spellings::CALIBRATION,
+            synector_core::arg_spellings::DURATION,
             "250",
-            crate::arg_spellings::OVERRIDE_TEXT,
+            synector_core::arg_spellings::OVERRIDE_TEXT,
             "hello",
-            crate::arg_spellings::OVERLAY_DATA,
+            synector_core::arg_spellings::OVERLAY_DATA,
             "payload",
         ]));
         let launch = LaunchContext::from_process_args(argv);

@@ -1,0 +1,31 @@
+[package]
+name = "synector-ui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Synector desktop GUI: rule builder, studios and overlay windows"
+
+[dependencies]
+synector-core = { path = "../core" }
+synector-platform = { path = "../platform" }
+eframe = { workspace = true }
+egui = { workspace = true }
+egui-pop-phosphor = { workspace = true }
+egui_extras = { workspace = true }
+rfd = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+image = { workspace = true }
+base64 = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
+[dev-dependencies]
+synector-core = { path = "../core", features = ["test-guard"] }
+synector-platform = { path = "../platform", features = ["test-guard"] }

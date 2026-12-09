@@ -1,0 +1,30 @@
+[package]
+name = "synector-daemon"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Synector daemon: rule engine, triggers, runtime state and system monitoring"
+
+[dependencies]
+synector-core = { path = "../core" }
+synector-platform = { path = "../platform" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+sha2 = { workspace = true }
+reqwest = { workspace = true }
+zip = { workspace = true }
+egui = { workspace = true }
+mlua = { workspace = true }
+regex = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
+[dev-dependencies]
+synector-core = { path = "../core", features = ["test-guard"] }
+synector-platform = { path = "../platform", features = ["test-guard"] }

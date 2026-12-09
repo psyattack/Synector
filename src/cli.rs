@@ -1,6 +1,6 @@
 //! Command-line rule authoring: validate, apply, list, export and delete rules without the GUI.
 //!
-//! Rule files are plain JSON in the [`crate::models::Rule`] serde shape: one rule object, an array
+//! Rule files are plain JSON in the [`synector_core::models::Rule`] serde shape: one rule object, an array
 //! of rules, or `{"rules": [...]}`. Applying upserts by `id`; when the daemon is running the change
 //! goes through IPC so it takes effect immediately, otherwise `rules.json` is edited directly.
 //! Runtime counters stay in the daemon-owned `runtime.json`, never in rule files.
@@ -30,7 +30,7 @@ pub fn run(args: &[String]) -> bool {
         // self-elevation and a daemon/GUI start: fail closed with usage instead ([U13-001]).
         if has_unresolved_rule_command(args) {
             ensure_console();
-            crate::logging::error("CLI", "Unknown rule command");
+            synector_core::logging::error("CLI", "Unknown rule command");
             eprintln!("error: unknown rule command");
             eprintln!("{USAGE}");
             std::process::exit(2);
@@ -41,9 +41,9 @@ pub fn run(args: &[String]) -> bool {
     let command = log_invocation(args);
     let exit_code = dispatch(args);
     if exit_code == 0 {
-        crate::logging::info("CLI", &format!("{command} completed"));
+        synector_core::logging::info("CLI", &format!("{command} completed"));
     } else {
-        crate::logging::error("CLI", &format!("{command} exited with code {exit_code}"));
+        synector_core::logging::error("CLI", &format!("{command} exited with code {exit_code}"));
     }
     std::process::exit(exit_code)
 }

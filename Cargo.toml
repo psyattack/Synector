@@ -1,18 +1,15 @@
-[package]
-name = "Synector"
+[workspace]
+members = ["crates/core", "crates/platform", "crates/daemon", "crates/ui"]
+
+[workspace.package]
 version = "3.4.0"
 edition = "2021"
 authors = ["psyattack"]
-description = "Native Windows automation suite and process supervisor in pure Rust"
 license = "MIT"
 repository = "https://github.com/psyattack/Synector"
 homepage = "https://psyattack.github.io/Synector/"
 
-[[bin]]
-name = "Synector"
-path = "src/main.rs"
-
-[dependencies]
+[workspace.dependencies]
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "accesskit", "clipboard"] }
 egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -35,11 +32,6 @@ zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 regex = "1.13.2"
 sha2 = "0.11.1"
 schemars = { version = "1.2.3", features = ["derive"] }
-
-[build-dependencies]
-winres = "0.1.12"
-
-[target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Globalization",
@@ -74,7 +66,59 @@ windows = { version = "0.62", features = [
     "Win32_System_Console",
     "Win32_System_Variant",
     "Win32_Media_Audio",
+    "Win32_Media_Multimedia",
     "Win32_Media_Audio_Endpoints",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
 ] }
+
+[package]
+name = "Synector"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Native Windows automation suite and process supervisor in pure Rust"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "Synector"
+path = "src/main.rs"
+
+[dependencies]
+synector-core = { path = "crates/core" }
+synector-platform = { path = "crates/platform" }
+synector-daemon = { path = "crates/daemon" }
+synector-ui = { path = "crates/ui" }
+eframe = { workspace = true }
+egui = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+egui-pop-phosphor = { workspace = true }
+egui_extras = { workspace = true }
+rfd = { workspace = true }
+reqwest = { workspace = true }
+rustls = { workspace = true }
+flate2 = { workspace = true }
+brotli = { workspace = true }
+base64 = { workspace = true }
+arboard = { workspace = true }
+image = { workspace = true }
+mlua = { workspace = true }
+zip = { workspace = true }
+regex = { workspace = true }
+sha2 = { workspace = true }
+schemars = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
+[build-dependencies]
+winres = "0.1.12"
+
+[dev-dependencies]
+synector-core = { path = "crates/core", features = ["test-guard"] }
+synector-platform = { path = "crates/platform", features = ["test-guard"] }

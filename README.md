@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app.svg" alt="Synector Logo" width="120" height="120">
+  <img src="assets/logo.svg" alt="Synector Logo" width="120" height="120">
 </p>
 
 <h1 align="center">Synector</h1>
@@ -43,7 +43,6 @@ https://github.com/user-attachments/assets/841aed68-96a6-44d4-8f72-aa428c25e190
 - [Rule authoring from the CLI](#rule-authoring-from-the-cli)
 - [Documentation](#documentation)
 - [License](#license)
-- [Credits](#credits)
 - [Support & Contributing](#support--contributing)
 
 ## Overview
@@ -72,7 +71,6 @@ exposes an event source — process lifecycle, macro recording, webhooks, power 
 * **System and device control** — working-set trimming, CPU priority and affinity, firewall toggles, window actions, master/per-app volume, channel balance, audio format and default playback/recording device switching.
 * **Observability** — an analytics dialog with rule-counter, session, load and success-rate KPIs, a live CPU/RAM chart with the daemon's own usage, executions by source, 24-hour activity, top rules, rules that need attention and the in-app log stream, plus daily rotating log files.
 * **Global search** — one header field searches rules, settings, the activity log, overlay and macro presets and the rule-builder catalogs; results are grouped and open the matching surface with the query already in place.
-* **Installer and portable builds** — a native Windows installer with an uninstaller, Start Menu shortcut and `App Paths` integration, or a single portable executable. Both update themselves through daemon-managed GitHub release checks with SHA-256 verification and optional auto-install.
 
 ## Installation
 
@@ -80,7 +78,6 @@ Requires Windows 10 / 11 (x64).
 
 - **Setup** — `Synector-Setup-<version>-Windows-x64.exe` from [**GitHub Releases**](https://github.com/psyattack/Synector/releases/latest).
 - **Portable** — `Synector-v<version>-Windows-x64.zip`: extract anywhere and run `Synector.exe`.
-- **Installer script** — one line in PowerShell: `irm https://raw.githubusercontent.com/psyattack/Synector/main/installer/install.ps1 | iex`.
 
 Every release also publishes `SHA256SUMS.txt`; compare it with `Get-FileHash -Algorithm SHA256` when
 you verify a download manually. SmartScreen prompts, elevation and update questions are covered in
@@ -107,11 +104,11 @@ git clone https://github.com/psyattack/Synector.git
 cd Synector
 
 # Compile and run all unit tests
-cargo check
-cargo test
+cargo check --workspace --all-targets
+cargo test --workspace
 
 # Lint gate used by CI (warnings are errors)
-cargo clippy -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 
 # Run in development mode (spawns the daemon and opens the GUI)
 cargo run
@@ -129,8 +126,8 @@ cargo run -- --status
 cargo build --release
 ```
 
-CI (`.github/workflows/ci.yml`) runs `cargo check`, `cargo test` and `cargo clippy -- -D warnings`
-on `windows-latest`.
+CI (`.github/workflows/ci.yml`) runs `cargo check`, `cargo test` and
+`cargo clippy --workspace --all-targets -- -D warnings` on `windows-latest`.
 
 ### Stack
 
@@ -145,26 +142,16 @@ on `windows-latest`.
 
 ```
 Synector/
-├── .github/                # CI, release workflow, issue and PR templates
-├── assets/                 # Icon, logo, screenshots and bundled fonts
-├── docs/                   # Documentation set, indexed in docs/README.md
-├── installer/              # Inno Setup script and console bootstrap
-├── src/                    # Rust sources: daemon, GUI, IPC, CLI, domain model, i18n
-├── build.rs                # Windows resources: icon, VERSIONINFO, manifest
-├── Cargo.lock              # Pinned dependency versions
-├── Cargo.toml              # Manifest and dependencies
-├── CHANGELOG.md            # Release history
-├── CODE_OF_CONDUCT.md      # Community standards
-├── CONTRIBUTING.md         # Build, style and pull-request process
-├── LICENSE                 # MIT license
-├── README.md               # This file
-├── README.ru.md            # Russian README
-├── SECURITY.md             # Vulnerability reporting
-└── NOTICES.md              # Third-party dependencies and license texts
+├── src/        # package entry: runtime dispatch (main.rs), src/app/, src/cli/
+├── crates/     # workspace libraries: core, platform, daemon, ui
+├── assets/     # Logo, screenshots and bundled fonts
+├── docs/       # Documentation set, indexed in docs/README.md
+├── installer/  # Inno Setup script (built in CI)
+└── .github/    # CI, release workflow, issue and PR templates
 ```
 
-Module-level pointers live in [CONTRIBUTING.md](CONTRIBUTING.md) ("Where changes belong"), and
-subsystem behavior is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Module ownership lives in [CONTRIBUTING.md](CONTRIBUTING.md) ("Where changes belong") and subsystem
+behavior in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Configuration
 
@@ -221,10 +208,6 @@ ready-to-apply recipes, [ARCHITECTURE](docs/ARCHITECTURE.md) for internals,
 
 This project is licensed under the [MIT License](LICENSE). Third-party components:
 [NOTICES.md](NOTICES.md).
-
-## Credits
-
-- **UI/UX Idea:** [ArtCraft Launcher](https://github.com/storytold/craft-launcher)
 
 ## Support & Contributing
 

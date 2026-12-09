@@ -5,9 +5,9 @@ use std::path::Path;
 
 use serde_json::json;
 
-use crate::config::{write_text_atomic, RulesFile};
-use crate::sharing::ShareFileFormat;
-use crate::validation::validate_rules;
+use synector_core::config::{write_text_atomic, RulesFile};
+use synector_core::sharing::ShareFileFormat;
+use synector_core::validation::validate_rules;
 
 use super::commands::target_name;
 use super::json::{emit_json, fail_validation, fail_with, log_errors};
@@ -37,18 +37,18 @@ pub(super) fn cmd_share(selector: Option<&str>, include_icons: bool, json_output
     }
 
     let count = rules.len();
-    let (payload, warnings) = crate::sharing::build_payload_with(
+    let (payload, warnings) = synector_core::sharing::build_payload_with(
         rules,
         &cfg.overlays,
         &cfg.macro_presets,
-        crate::sharing::ShareExportOptions { include_icons },
+        synector_core::sharing::ShareExportOptions { include_icons },
     );
     let warning_texts: Vec<String> = warnings
         .iter()
         .map(share_warning_text_cli)
         .collect();
 
-    match crate::sharing::compress_and_encode(&payload) {
+    match synector_core::sharing::compress_and_encode(&payload) {
         Ok(code) => {
             if json_output {
                 emit_json(json!({
@@ -70,7 +70,7 @@ pub(super) fn cmd_share(selector: Option<&str>, include_icons: bool, json_output
         }
         Err(err) => fail_with(
             json_output,
-            &format!("cannot build share code: {}", crate::sharing::error_text(&err)),
+            &format!("cannot build share code: {}", synector_core::sharing::error_text(&err)),
         ),
     }
 }
@@ -89,11 +89,11 @@ pub(super) fn cmd_share_export(
     if cfg.rules.is_empty() {
         return fail_with(json_output, "no rules configured to share");
     }
-    let (payload, warnings) = crate::sharing::build_payload_with(
+    let (payload, warnings) = synector_core::sharing::build_payload_with(
         cfg.rules.clone(),
         &cfg.overlays,
         &cfg.macro_presets,
-        crate::sharing::ShareExportOptions { include_icons },
+        synector_core::sharing::ShareExportOptions { include_icons },
     );
     let format = if code {
         ShareFileFormat::Code
@@ -124,7 +124,7 @@ pub(super) fn cmd_library_export(
     if overlays.is_empty() && presets.is_empty() {
         return fail_with(json_output, "the library is empty");
     }
-    let (payload, warnings) = crate::sharing::library_payload(overlays, presets);
+    let (payload, warnings) = synector_core::sharing::library_payload(overlays, presets);
     let format = if code {
         ShareFileFormat::Code
     } else {
@@ -136,13 +136,13 @@ pub(super) fn cmd_library_export(
 /// Resolves a comma-separated `--presets` list against the library: ids are matched among both the
 /// overlay and the macro preset libraries, and an id that names nothing is an error.
 fn select_library_presets(
-    overlays: &[crate::models::OverlayDefinition],
-    presets: &[crate::models::MacroPreset],
+    overlays: &[synector_core::models::OverlayDefinition],
+    presets: &[synector_core::models::MacroPreset],
     list: &str,
 ) -> Result<
     (
-        Vec<crate::models::OverlayDefinition>,
-        Vec<crate::models::MacroPreset>,
+        Vec<synector_core::models::OverlayDefinition>,
+        Vec<synector_core::models::MacroPreset>,
     ),
     String,
 > {
@@ -180,24 +180,24 @@ fn select_library_presets(
 
 /// Writes a rendered exchange to a file, prints it, or emits the machine-readable form.
 fn emit_share_payload(
-    payload: crate::sharing::SharePayload,
-    warnings: Vec<crate::sharing::ShareWarning>,
+    payload: synector_core::sharing::SharePayload,
+    warnings: Vec<synector_core::sharing::ShareWarning>,
     format: ShareFileFormat,
     output: Option<&str>,
     json_output: bool,
 ) -> i32 {
     let warning_texts: Vec<String> = warnings.iter().map(share_warning_text_cli).collect();
-    let rendered = match crate::sharing::render_share_file(&payload, format) {
+    let rendered = match synector_core::sharing::render_share_file(&payload, format) {
         Ok(rendered) => rendered,
         Err(err) => {
             return fail_with(
                 json_output,
-                &format!("cannot export: {}", crate::sharing::error_text(&err)),
+                &format!("cannot export: {}", synector_core::sharing::error_text(&err)),
             )
         }
     };
     for warning in &warning_texts {
-        crate::logging::warn("CLI", warning);
+        synector_core::logging::warn("CLI", warning);
     }
 
     if let Some(path) = output.filter(|path| *path != "-") {
@@ -256,12 +256,12 @@ pub(super) fn cmd_import_share(raw_argument: &str, json_output: bool, enable: bo
         Ok(raw) => raw,
         Err(err) => return fail_with(json_output, &err),
     };
-    let payload = match crate::sharing::detect_and_parse(&raw) {
+    let payload = match synector_core::sharing::detect_and_parse(&raw) {
         Ok(parsed) => parsed.payload,
         Err(err) => {
             return fail_with(
                 json_output,
-                &format!("invalid share input: {}", crate::sharing::error_text(&err)),
+                &format!("invalid share input: {}", synector_core::sharing::error_text(&err)),
             )
         }
     };
@@ -270,7 +270,7 @@ pub(super) fn cmd_import_share(raw_argument: &str, json_output: bool, enable: bo
         Ok(value) => value,
         Err(err) => return fail_with(json_output, &err),
     };
-    let prepared = match crate::sharing::prepare_import(
+    let prepared = match synector_core::sharing::prepare_import(
         payload.clone(),
         &cfg.rules,
         &cfg.overlays,
@@ -281,7 +281,7 @@ pub(super) fn cmd_import_share(raw_argument: &str, json_output: bool, enable: bo
         Err(err) => {
             return fail_with(
                 json_output,
-                &format!("cannot import share code: {}", crate::sharing::error_text(&err)),
+                &format!("cannot import share code: {}", synector_core::sharing::error_text(&err)),
             )
         }
     };
@@ -324,7 +324,7 @@ pub(super) fn cmd_import_share(raw_argument: &str, json_output: bool, enable: bo
     };
 
     for warning in &warning_texts {
-        crate::logging::warn("CLI", warning);
+        synector_core::logging::warn("CLI", warning);
         if !json_output {
             eprintln!("warning: {warning}");
         }
@@ -369,7 +369,7 @@ pub(super) fn cmd_import_share(raw_argument: &str, json_output: bool, enable: bo
 /// A share argument is a literal `SYN1:` code, a file path, or `-` for stdin. Anything else is a
 /// path, so a mistyped path reports a read error instead of a misleading decode error ([U13-015]).
 fn read_share_argument(value: &str) -> Result<String, String> {
-    if value.starts_with(crate::sharing::SHARE_PREFIX) {
+    if value.starts_with(synector_core::sharing::SHARE_PREFIX) {
         Ok(value.to_string())
     } else {
         read_input(value)
@@ -377,8 +377,8 @@ fn read_share_argument(value: &str) -> Result<String, String> {
 }
 
 /// English CLI wording for a share-code notice (the GUI localizes its own).
-fn share_warning_text_cli(warning: &crate::sharing::ShareWarning) -> String {
-    use crate::sharing::ShareWarning as W;
+fn share_warning_text_cli(warning: &synector_core::sharing::ShareWarning) -> String {
+    use synector_core::sharing::ShareWarning as W;
     match warning {
         W::MissingMacroPreset(id) => {
             format!("macro preset \"{id}\" is missing and will not work")
@@ -415,18 +415,18 @@ mod tests {
 
     #[test]
     fn test_share_warning_cli_text() {
-        assert!(share_warning_text_cli(&crate::sharing::ShareWarning::SensitiveScript)
+        assert!(share_warning_text_cli(&synector_core::sharing::ShareWarning::SensitiveScript)
             .contains("script"));
-        assert!(share_warning_text_cli(&crate::sharing::ShareWarning::MissingOverlay(
+        assert!(share_warning_text_cli(&synector_core::sharing::ShareWarning::MissingOverlay(
             "ov".into()
         ))
         .contains("ov"));
         assert!(
-            share_warning_text_cli(&crate::sharing::ShareWarning::OverlayAssetDropped)
+            share_warning_text_cli(&synector_core::sharing::ShareWarning::OverlayAssetDropped)
                 .contains("overlay")
         );
         assert_eq!(
-            share_warning_text_cli(&crate::sharing::ShareWarning::CustomIconDropped),
+            share_warning_text_cli(&synector_core::sharing::ShareWarning::CustomIconDropped),
             "custom icons are not included (use --with-icons)"
         );
     }
@@ -434,14 +434,14 @@ mod tests {
     #[test]
     fn test_library_selection_matches_both_kinds_and_reports_unknown_ids() {
         let overlays = vec![
-            crate::models::OverlayDefinition::default_new_overlay(),
+            synector_core::models::OverlayDefinition::default_new_overlay(),
             {
-                let mut overlay = crate::models::OverlayDefinition::default_new_overlay();
+                let mut overlay = synector_core::models::OverlayDefinition::default_new_overlay();
                 overlay.id = "hud".into();
                 overlay
             },
         ];
-        let presets = vec![crate::models::MacroPreset {
+        let presets = vec![synector_core::models::MacroPreset {
             id: "macro".into(),
             name: "Macro".into(),
             events: vec![],
