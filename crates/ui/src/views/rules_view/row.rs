@@ -183,7 +183,7 @@ pub(super) fn render_track_row(
                 // Symmetric PIPELINE_SIDE_MARGIN (8px) matches the gap on the left of the pipeline container.
                 const BTNS_W: f32 = 6.0 * 26.0 + 5.0 * 4.0; // 176.0
                 const TOGGLE_W: f32 = 38.0 + 4.0 + 4.0 + 4.0; // 50.0
-                let controls_w = if is_manual { BTNS_W } else { BTNS_W + TOGGLE_W };
+                let controls_w = BTNS_W + TOGGLE_W;
                 let right_controls_w = controls_w + PIPELINE_SIDE_MARGIN;
                 let center_w = (ui.available_width() - right_controls_w).max(40.0);
 
@@ -239,14 +239,22 @@ pub(super) fn render_track_row(
                         ui.spacing_mut().item_spacing.x = 4.0;
 
                         // 1. Pause / Resume Toggle Switch (first item in right_to_left = placed at far right)
-                        if !is_manual {
+                        if is_manual {
+                            // A manual rule has no trigger to pause: the switch reads as on but
+                            // cannot be operated, and its tooltip explains why.
+                            let mut always_on = true;
+                            ui.add_enabled_ui(false, |ui| {
+                                widgets::toggle_switch(ui, &mut always_on)
+                                    .on_disabled_hover_text(loc.rules_manual_toggle_tip);
+                            });
+                        } else {
                             let mut is_on = rule.is_enabled;
                             let switch_tip = if is_on { loc.rules_btn_pause } else { loc.rules_btn_resume };
                             if widgets::toggle_switch(ui, &mut is_on).on_hover_text(switch_tip).changed() {
                                 intents.push(RuleRowIntent::Toggle { id: rule.id.clone(), enabled: is_on });
                             }
-                            ui.add_space(4.0);
                         }
+                        ui.add_space(4.0);
 
                         // 2. Delete (red: it asks for confirmation before deleting)
                         if widgets::glyph_button_danger(ui, Glyph::Trash, 26.0, loc.rules_btn_delete).clicked() {

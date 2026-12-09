@@ -140,7 +140,9 @@ The main window has no navigation tabs: the rules list is the only page, and the
 rules search field, centered between the wordmark and the window caption buttons. Every other search
 field reuses the same outlined chrome, with widths and heights per call site. The analytics and
 settings surfaces are dialogs opened from two glyph buttons right of the field; the rules-list
-toolbar opens the share and manage dialogs. Every dialog joins `GuiState::is_modal_open()` on open,
+toolbar opens the share and manage dialogs. The share dialog keeps its export/import page switch and
+the rules/library scope, and the manage dialog its global rules pause, in the modal header's leading
+cluster, so both bodies are content only. Every dialog joins `GuiState::is_modal_open()` on open,
 surrenders the search focus and uses the shared `Modal` open/close transition.
 
 There is no status bar: the content runs to the window bottom, and the update state lives in the

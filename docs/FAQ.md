@@ -257,7 +257,8 @@ answer a hotkey, a process start and a daily schedule at once. The entries are a
 no AND/OR combining, and an "only while ..." requirement belongs to the preconditions — a hotkey that
 should not work outside a game is one hotkey entry plus a `window_focused` precondition. Cooldown,
 quota and the enable switch are rule-wide, so every entry shares one limit. A rule without any
-trigger runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call.
+trigger runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call. Its row
+keeps the enable switch locked on — there is no trigger to pause — and the switch's tooltip says so.
 
 ### Why does a manual step test run for a long time?
 
@@ -323,10 +324,11 @@ code several times larger. Overlay images and button icons are sender-local and 
 
 ### How do I pause everything or delete several rules at once?
 
-Open the rules list and press **MANAGE** next to **SHARE**. The top switch pauses trigger-driven
-runs — schedules, hotkeys, process and window events, webhooks; the rules keep their own enabled
-flags, a manual **TEST RUN** still works, and the pause is runtime-only, so restarting the daemon
-resumes execution. Below the switch, check any rules, macro presets and overlay presets and press
+Open the rules list and press **MANAGE** next to **SHARE**. The switch in the dialog header pauses
+trigger-driven runs — schedules, hotkeys, process and window events, webhooks; while paused, the
+switch stays on and the control's outline is tinted. The rules keep their own enabled flags, a
+manual **TEST RUN** still works, and the pause is runtime-only, so restarting the daemon resumes
+execution. In the list below, check any rules, macro presets and overlay presets and press
 **DELETE SELECTED**; the action asks for a second, confirming click. Deleting a preset that a rule
 references leaves that rule pointing at a missing preset, so review the library lists before you
 confirm.
