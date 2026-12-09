@@ -531,10 +531,11 @@ masked copy and the application files while keeping the user configuration direc
 
 ## Rules: organization and editing
 
-Rules carry custom colored tags, tag filters, and multi-mode sorting (manual/default, name ascending
-or descending, trigger type, action count, status). In default sort order with no tag filter and no
-active search, cards are reordered by drag handle and the new order is persisted through IPC;
-filtered, searched or sorted modes disable reordering with an explanatory tooltip.
+Rules carry custom colored tags, multi-select tag filters (a rule must carry every selected tag),
+and multi-mode sorting (manual/default, name ascending or descending, trigger type, action count,
+status). In default sort order with no tag filter and no active search, cards are reordered by drag
+handle and the new order is persisted through IPC; filtered, searched or sorted modes disable
+reordering with an explanatory tooltip.
 
 The GUI keeps an undo/redo draft per edited rule and per overlay definition (up to 50 snapshots)
 through one bounded-history implementation (`crates/ui/src/state/undo.rs`). An edit gesture is one undo

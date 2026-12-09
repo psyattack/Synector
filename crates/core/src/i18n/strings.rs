@@ -81,6 +81,8 @@ pub struct Strings {
     pub rules_sort_actions: &'static str,
     pub rules_sort_status: &'static str,
     pub rules_tag_filter_all: &'static str,
+    /// Tag filter label while several tags are selected; `{}` is the number of them.
+    pub rules_tag_filter_count: &'static str,
     pub rules_tag_filter_accessible: &'static str,
     pub rules_sort_accessible: &'static str,
     pub rules_tip_dnd_disabled_sort: &'static str,

@@ -1,6 +1,8 @@
 //! Rules-list filtering: the distinct-tag aggregation and the visibility predicate shared by
 //! `rules_view::visible_rule_order` and the global search.
 
+use std::collections::BTreeSet;
+
 use synector_core::models::Rule;
 
 use super::GuiState;
@@ -30,12 +32,14 @@ impl GuiState {
 }
 
 /// True when a rule matches the tag filter and search query — the same predicate the rules list
-/// and the global search use to decide which rules are visible.
-pub(crate) fn rule_matches_visible_filters(rule: &Rule, tag_filter: Option<&str>, needle_lower: &str) -> bool {
-    if let Some(tag_name) = tag_filter {
-        if !rule.tags.iter().any(|t| t.name.eq_ignore_ascii_case(tag_name)) {
-            return false;
-        }
+/// and the global search use to decide which rules are visible. A rule must carry *every* selected
+/// tag; an empty set is no tag filter.
+pub(crate) fn rule_matches_visible_filters(rule: &Rule, tag_filters: &BTreeSet<String>, needle_lower: &str) -> bool {
+    let carries_every_tag = tag_filters
+        .iter()
+        .all(|tag_name| rule.tags.iter().any(|t| t.name.eq_ignore_ascii_case(tag_name)));
+    if !carries_every_tag {
+        return false;
     }
     if needle_lower.is_empty() {
         return true;
@@ -63,20 +67,46 @@ mod tests {
         }
     }
 
+    fn tag_set(tags: &[&str]) -> BTreeSet<String> {
+        tags.iter().map(|tag| (*tag).to_string()).collect()
+    }
+
     #[test]
     fn test_the_visibility_predicate_matches_tags_and_search() {
         let work = tagged_rule("work_rule", "Work Profile", &["Work"]);
         let game = tagged_rule("game_rule", "Game Boost", &["Gaming"]);
         let misc = tagged_rule("misc_rule", "Misc Workflow", &[]);
+        let none = tag_set(&[]);
 
-        assert!(rule_matches_visible_filters(&work, None, ""));
-        assert!(rule_matches_visible_filters(&work, Some("Work"), ""));
-        assert!(!rule_matches_visible_filters(&game, Some("Work"), ""));
+        assert!(rule_matches_visible_filters(&work, &none, ""));
+        assert!(rule_matches_visible_filters(&work, &tag_set(&["Work"]), ""));
+        assert!(!rule_matches_visible_filters(&game, &tag_set(&["Work"]), ""));
+        assert!(
+            rule_matches_visible_filters(&work, &tag_set(&["work"]), ""),
+            "a tag matches regardless of its case"
+        );
 
         // The query matches the name and the tags alike.
-        assert!(rule_matches_visible_filters(&work, None, "work"));
-        assert!(rule_matches_visible_filters(&misc, None, "work"));
-        assert!(rule_matches_visible_filters(&game, None, "gaming"));
-        assert!(!rule_matches_visible_filters(&game, None, "nothing-matches"));
+        assert!(rule_matches_visible_filters(&work, &none, "work"));
+        assert!(rule_matches_visible_filters(&misc, &none, "work"));
+        assert!(rule_matches_visible_filters(&game, &none, "gaming"));
+        assert!(!rule_matches_visible_filters(&game, &none, "nothing-matches"));
+    }
+
+    /// Several selected tags mean "all of them": a rule carrying only some of them stays hidden.
+    #[test]
+    fn test_several_selected_tags_must_all_be_on_the_rule() {
+        let both = tagged_rule("both", "Both", &["Work", "Dev"]);
+        let work_only = tagged_rule("work_only", "Work Only", &["Work"]);
+        let dev_only = tagged_rule("dev_only", "Dev Only", &["Dev"]);
+
+        let filter = tag_set(&["Work", "Dev"]);
+        assert!(rule_matches_visible_filters(&both, &filter, ""));
+        assert!(!rule_matches_visible_filters(&work_only, &filter, ""));
+        assert!(!rule_matches_visible_filters(&dev_only, &filter, ""));
+
+        // The search still narrows the multi-tag result.
+        assert!(rule_matches_visible_filters(&both, &filter, "bot"));
+        assert!(!rule_matches_visible_filters(&both, &filter, "work only"));
     }
 }

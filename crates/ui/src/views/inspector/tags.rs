@@ -11,9 +11,12 @@ pub(crate) fn render_inspector_tag_section(
     t: &Tokens,
 ) {
     // The pills live in a full-width well, so the row reads as the field it is instead of a few
-    // chips floating in empty card space; the add chip follows them with a tight gap.
+    // chips floating in empty card space; the add chip follows them with a tight gap. The well
+    // wears the same material as the name field above it: the translucent input fill and the
+    // framed-control border, so the two read as one column of inputs.
     egui::Frame::new()
-        .stroke(t.hairline())
+        .fill(t.glass_button(0.0))
+        .stroke(t.field_stroke())
         .corner_radius(t.field_corner())
         .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
@@ -122,13 +125,21 @@ pub(crate) fn render_inspector_tag_section(
                 // 2. Create New Tag
                 widgets::hud(ui, loc.inspector_tags_create_title, t.muted);
                 ui.horizontal(|ui| {
+                    // The name field is a compact row that matches the swatches and the create
+                    // button beside it: the style's control-height floor is lowered for this one
+                    // widget, and the text is centred in the box instead of hugging its top edge.
+                    let field_h = 22.0;
+                    let old_interact_h = ui.spacing().interact_size.y;
+                    ui.spacing_mut().interact_size.y = field_h;
                     ui.add(
                         egui::TextEdit::singleline(&mut state.new_tag_name)
                             .hint_text(loc.inspector_tags_name_placeholder)
                             .desired_width(140.0)
-                            .min_size(vec2(0.0, 24.0))
-                            .margin(vec2(6.0, 4.0)),
+                            .min_size(vec2(0.0, field_h))
+                            .margin(vec2(8.0, 3.0))
+                            .align(egui::Align2::LEFT_CENTER),
                     );
+                    ui.spacing_mut().interact_size.y = old_interact_h;
 
                     let palette = [
                         "#3B82F6", "#06B6D4", "#10B981", "#F59E0B",

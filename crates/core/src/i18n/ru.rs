@@ -83,6 +83,7 @@ pub static STRINGS: Strings = Strings {
     rules_sort_actions: "По количеству шагов",
     rules_sort_status: "По статусу (сначала активные)",
     rules_tag_filter_all: "Все теги",
+    rules_tag_filter_count: "Тегов: {}",
     rules_tag_filter_accessible: "Фильтр по тегам",
     rules_sort_accessible: "Сортировка",
     rules_tip_dnd_disabled_sort: "Drag & drop доступен только при сортировке 'По умолчанию'",

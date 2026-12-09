@@ -54,6 +54,8 @@ fn test_get_language_catalogs() {
 
     assert_eq!(en.rules_tag_filter_all, "All Tags");
     assert_eq!(ru.rules_tag_filter_all, "Все теги");
+    assert_eq!(en.rules_tag_filter_count, "Tags: {}");
+    assert_eq!(ru.rules_tag_filter_count, "Тегов: {}");
 
     assert_eq!(en.settings_theme_dark, "Dark");
     assert_eq!(ru.settings_theme_dark, "Тёмная");

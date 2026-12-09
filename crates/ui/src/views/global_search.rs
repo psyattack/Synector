@@ -252,7 +252,7 @@ fn collect_groups(state: &GuiState, loc: &Strings) -> Vec<SearchGroup> {
     let rule_names: Vec<String> = rules
         .iter()
         .filter(|rule| {
-            rule_matches_visible_filters(rule, state.selected_tag_filter.as_deref(), &needle)
+            rule_matches_visible_filters(rule, &state.selected_tag_filters, &needle)
         })
         .map(|rule| rule.name.clone())
         .collect();

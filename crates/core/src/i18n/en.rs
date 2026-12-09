@@ -83,6 +83,7 @@ pub static STRINGS: Strings = Strings {
     rules_sort_actions: "Action count",
     rules_sort_status: "Status (Active first)",
     rules_tag_filter_all: "All Tags",
+    rules_tag_filter_count: "Tags: {}",
     rules_tag_filter_accessible: "Tag filter",
     rules_sort_accessible: "Sort order",
     rules_tip_dnd_disabled_sort: "Drag & drop is only available in 'Default' sorting mode",

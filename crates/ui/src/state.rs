@@ -129,7 +129,9 @@ pub struct GuiState {
     pub(crate) active_test_overlays: std::collections::HashSet<String>,
     pub(crate) active_test_runs: std::collections::HashMap<String, Instant>,
     pub(crate) rule_sort_mode: RuleSortMode,
-    pub(crate) selected_tag_filter: Option<String>,
+    /// Tags the rules list is filtered by: a rule is visible only when it carries every one of
+    /// them. An empty set is no tag filter at all.
+    pub(crate) selected_tag_filters: std::collections::BTreeSet<String>,
     pub(crate) tag_picker_open: bool,
     pub(crate) new_tag_name: String,
     pub(crate) new_tag_color: Option<String>,
@@ -236,7 +238,7 @@ impl GuiState {
             active_test_overlays: std::collections::HashSet::new(),
             active_test_runs: std::collections::HashMap::new(),
             rule_sort_mode: RuleSortMode::Default,
-            selected_tag_filter: None,
+            selected_tag_filters: std::collections::BTreeSet::new(),
             tag_picker_open: false,
             new_tag_name: String::new(),
             new_tag_color: Some("#3B82F6".into()),

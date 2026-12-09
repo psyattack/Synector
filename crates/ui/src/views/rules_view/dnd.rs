@@ -125,7 +125,7 @@ pub(super) fn render_rule_list(
 ) -> (Option<RuleReorderCommit>, Vec<RuleRowIntent>) {
     let block = dnd_block(
         state.rule_sort_mode,
-        state.selected_tag_filter.is_some(),
+        !state.selected_tag_filters.is_empty(),
         !state.search_query.trim().is_empty(),
     );
     let is_dnd_allowed = block == DndBlock::None;

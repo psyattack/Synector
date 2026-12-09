@@ -2,12 +2,15 @@
 //! precision segmented cells, hairline cards, numbered section eyebrows,
 //! uppercase mono badges, and inverted action buttons.
 
+use std::collections::BTreeSet;
+
 use egui::Ui;
 use crate::components::modal::{render_modal_header, Modal, ModalHeader};
 use crate::components::widgets::{self, Kind};
 use crate::state::rule_matches_visible_filters;
 use crate::state::{GuiState, RuleSortMode};
 use crate::theme::Tokens;
+use synector_core::i18n::Strings;
 use synector_core::models::Rule;
 
 mod dnd;
@@ -39,7 +42,7 @@ enum RuleRowIntent {
 /// The list itself keeps indices so the row loop never clones rule payloads (U04-011).
 fn visible_rule_order(
     rules: &[Rule],
-    tag_filter: Option<&str>,
+    tag_filters: &BTreeSet<String>,
     search_query: &str,
     sort_mode: RuleSortMode,
 ) -> Vec<usize> {
@@ -47,7 +50,7 @@ fn visible_rule_order(
     let mut order: Vec<usize> = rules
         .iter()
         .enumerate()
-        .filter(|(_, rule)| rule_matches_visible_filters(rule, tag_filter, &needle))
+        .filter(|(_, rule)| rule_matches_visible_filters(rule, tag_filters, &needle))
         .map(|(idx, _)| idx)
         .collect();
 
@@ -75,6 +78,29 @@ fn visible_rule_order(
     order
 }
 
+/// Drops selected tags that no longer exist. A tag disappears together with the last rule that
+/// carried it (or while a rule is edited), and a stale name would keep the filter hiding every
+/// rule while the list could not show which tag caused it.
+fn prune_missing_tags(
+    tag_filters: &mut BTreeSet<String>,
+    all_tags: &[synector_core::models::RuleTag],
+) {
+    tag_filters.retain(|name| all_tags.iter().any(|tag| tag.name == *name));
+}
+
+/// Label of the closed tag filter: no selection, the single selected tag, or the count. The combo
+/// lists tags as selectable rows, so several picked tags have no one name to show.
+fn tag_filter_label(tag_filters: &BTreeSet<String>, loc: &Strings) -> String {
+    let Some(first) = tag_filters.iter().next() else {
+        return loc.rules_tag_filter_all.to_string();
+    };
+    if tag_filters.len() == 1 {
+        return first.clone();
+    }
+    loc.rules_tag_filter_count
+        .replacen("{}", &tag_filters.len().to_string(), 1)
+}
+
 pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
     let t = Tokens::get(ui.ctx());
     let loc = state.loc();
@@ -87,30 +113,37 @@ pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
         // 1. Top Bar: Tag Filter ComboBox + Sort ComboBox + Import/Export/New Rule. The rules
         // search lives in the window header, not on this page.
         ui.horizontal(|ui| {
-            // Tag Filter dropdown (clean text without leading glyph)
+            // Tag Filter dropdown (clean text without leading glyph). It is a multi-select: every
+            // selected tag must be on a rule for it to stay visible.
             let all_tags = state.all_distinct_tags();
-            let selected_tag = state.selected_tag_filter.as_ref().and_then(|t_name| {
-                all_tags.iter().find(|t| t.name.eq_ignore_ascii_case(t_name))
-            });
+            prune_missing_tags(&mut state.selected_tag_filters, &all_tags);
 
-            let current_tag_label = if let Some(tag) = selected_tag {
-                tag.name.clone()
-            } else {
-                loc.rules_tag_filter_all.to_string()
-            };
+            let current_tag_label = tag_filter_label(&state.selected_tag_filters, loc);
 
             egui::ComboBox::from_id_salt("rules_tag_filter_combo")
                 .selected_text(&current_tag_label)
+                // Picking a tag must not dismiss the popup, or every further tag would need
+                // another click on the closed combo.
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(state.selected_tag_filter.is_none(), loc.rules_tag_filter_all).clicked() {
-                        state.selected_tag_filter = None;
+                    if ui
+                        .selectable_label(state.selected_tag_filters.is_empty(), loc.rules_tag_filter_all)
+                        .clicked()
+                    {
+                        state.selected_tag_filters.clear();
                     }
                     if !all_tags.is_empty() {
                         ui.separator();
+                        // Plain rows, not checkboxes: a row lights up on hover and a selected tag
+                        // keeps the selection tint, so the list reads like every other menu.
                         for tag in &all_tags {
-                            let is_sel = state.selected_tag_filter.as_deref() == Some(&tag.name);
-                            if ui.selectable_label(is_sel, &tag.name).clicked() {
-                                state.selected_tag_filter = Some(tag.name.clone());
+                            let is_selected = state.selected_tag_filters.contains(&tag.name);
+                            if ui.selectable_label(is_selected, &tag.name).clicked() {
+                                if is_selected {
+                                    state.selected_tag_filters.remove(&tag.name);
+                                } else {
+                                    state.selected_tag_filters.insert(tag.name.clone());
+                                }
                             }
                         }
                     }
@@ -185,7 +218,7 @@ pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
                 .unwrap_or(&[]);
             visible_rule_order(
                 rules,
-                state.selected_tag_filter.as_deref(),
+                &state.selected_tag_filters,
                 &state.search_query,
                 state.rule_sort_mode,
             )
@@ -465,39 +498,80 @@ mod tests {
         order.iter().map(|&idx| rules[idx].id.as_str()).collect()
     }
 
+    fn tag_set(tags: &[&str]) -> BTreeSet<String> {
+        tags.iter().map(|tag| (*tag).to_string()).collect()
+    }
+
     #[test]
     fn test_visible_rule_order_filters_and_sorts() {
         let rules = sample_rules();
+        let no_tags = tag_set(&[]);
 
         // Tag filter
-        let work = visible_rule_order(&rules, Some("Work"), "", RuleSortMode::Default);
+        let work = visible_rule_order(&rules, &tag_set(&["Work"]), "", RuleSortMode::Default);
         assert_eq!(ids_of(&rules, &work), ["r1", "r3"]);
-        let dev = visible_rule_order(&rules, Some("Dev"), "", RuleSortMode::Default);
+        let dev = visible_rule_order(&rules, &tag_set(&["Dev"]), "", RuleSortMode::Default);
         assert_eq!(ids_of(&rules, &dev), ["r2", "r3"]);
 
+        // Every selected tag must be on the rule, so the pair keeps only the rule carrying both.
+        let work_and_dev = visible_rule_order(&rules, &tag_set(&["Work", "Dev"]), "", RuleSortMode::Default);
+        assert_eq!(ids_of(&rules, &work_and_dev), ["r3"]);
+        let missing = visible_rule_order(&rules, &tag_set(&["Work", "Gaming"]), "", RuleSortMode::Default);
+        assert!(missing.is_empty());
+
         // Search (rule name or tag name, case-insensitive)
-        let alpha = visible_rule_order(&rules, None, "ALPHA", RuleSortMode::Default);
+        let alpha = visible_rule_order(&rules, &no_tags, "ALPHA", RuleSortMode::Default);
         assert_eq!(ids_of(&rules, &alpha), ["r2"]);
-        let search_work = visible_rule_order(&rules, None, " work ", RuleSortMode::Default);
+        let search_work = visible_rule_order(&rules, &no_tags, " work ", RuleSortMode::Default);
         assert_eq!(ids_of(&rules, &search_work), ["r1", "r3"]);
 
         // Sort by name
-        let name_asc = visible_rule_order(&rules, None, "", RuleSortMode::NameAsc);
+        let name_asc = visible_rule_order(&rules, &no_tags, "", RuleSortMode::NameAsc);
         assert_eq!(ids_of(&rules, &name_asc), ["r2", "r1", "r3"]);
-        let name_desc = visible_rule_order(&rules, None, "", RuleSortMode::NameDesc);
+        let name_desc = visible_rule_order(&rules, &no_tags, "", RuleSortMode::NameDesc);
         assert_eq!(ids_of(&rules, &name_desc), ["r3", "r1", "r2"]);
 
         // Sort by trigger type (process first, manual/unknown last)
-        let by_trigger = visible_rule_order(&rules, None, "", RuleSortMode::TriggerType);
+        let by_trigger = visible_rule_order(&rules, &no_tags, "", RuleSortMode::TriggerType);
         assert_eq!(ids_of(&rules, &by_trigger), ["r1", "r2", "r3"]);
 
         // Sort by action count (most actions first)
-        let by_actions = visible_rule_order(&rules, None, "", RuleSortMode::ActionCount);
+        let by_actions = visible_rule_order(&rules, &no_tags, "", RuleSortMode::ActionCount);
         assert_eq!(ids_of(&rules, &by_actions), ["r2", "r1", "r3"]);
 
         // Sort by status (enabled first, then by name)
-        let by_status = visible_rule_order(&rules, None, "", RuleSortMode::Status);
+        let by_status = visible_rule_order(&rules, &no_tags, "", RuleSortMode::Status);
         assert_eq!(ids_of(&rules, &by_status), ["r1", "r3", "r2"]);
+    }
+
+    /// The closed combo shows the single tag's name or the count, and falls back to "All Tags".
+    #[test]
+    fn test_tag_filter_label_names_one_tag_and_counts_several() {
+        let en = synector_core::i18n::get(synector_core::i18n::Language::English);
+        let ru = synector_core::i18n::get(synector_core::i18n::Language::Russian);
+
+        assert_eq!(tag_filter_label(&tag_set(&[]), en), "All Tags");
+        assert_eq!(tag_filter_label(&tag_set(&["Work"]), en), "Work");
+        assert_eq!(tag_filter_label(&tag_set(&["Dev", "Work"]), en), "Tags: 2");
+        assert_eq!(tag_filter_label(&tag_set(&[]), ru), "Все теги");
+        assert_eq!(tag_filter_label(&tag_set(&["Gaming"]), ru), "Gaming");
+        assert_eq!(tag_filter_label(&tag_set(&["Dev", "Work"]), ru), "Тегов: 2");
+    }
+
+    /// A selected tag whose rules are gone is dropped, so the filter cannot hide everything while
+    /// the list has no entry for it, and the remaining selection keeps its meaning.
+    #[test]
+    fn test_missing_tags_are_pruned_from_the_selection() {
+        use synector_core::models::RuleTag;
+
+        let all_tags = [RuleTag::new("Work"), RuleTag::new("Dev")];
+        let mut filters = tag_set(&["Work", "Gaming"]);
+        prune_missing_tags(&mut filters, &all_tags);
+        assert_eq!(filters, tag_set(&["Work"]));
+
+        filters.insert("Dev".into());
+        prune_missing_tags(&mut filters, &[]);
+        assert!(filters.is_empty(), "no live tag keeps the selection empty");
     }
 
     #[test]
@@ -505,23 +579,25 @@ mod tests {
         let rules = sample_rules();
         let mut state = state_with_rules(rules.clone());
 
-        for (tag, query) in [
-            (None, ""),
-            (Some("Work"), ""),
-            (Some("Dev"), ""),
-            (None, "alpha"),
-            (None, "work"),
-            (Some("Work"), "gamma"),
-            (Some("Dev"), "nomatch"),
+        for (tags, query) in [
+            (vec![], ""),
+            (vec!["Work"], ""),
+            (vec!["Dev"], ""),
+            (vec!["Work", "Dev"], ""),
+            (vec!["Work", "Gaming"], ""),
+            (vec![], "alpha"),
+            (vec![], "work"),
+            (vec!["Work"], "gamma"),
+            (vec!["Dev"], "nomatch"),
         ] {
-            state.selected_tag_filter = tag.map(str::to_string);
+            state.selected_tag_filters = tag_set(&tags);
             state.search_query = query.to_string();
 
             let order = {
                 let rules: &[Rule] = state.daemon_state.as_ref().unwrap().config.rules.as_slice();
                 visible_rule_order(
                     rules,
-                    state.selected_tag_filter.as_deref(),
+                    &state.selected_tag_filters,
                     &state.search_query,
                     RuleSortMode::Default,
                 )
@@ -536,7 +612,7 @@ mod tests {
                 .filter(|rule| {
                     rule_matches_visible_filters(
                         rule,
-                        state.selected_tag_filter.as_deref(),
+                        &state.selected_tag_filters,
                         &needle,
                     )
                 })
@@ -545,7 +621,7 @@ mod tests {
 
             assert_eq!(
                 view_ids, filtered_ids,
-                "the rules view and the shared filter must agree (tag={tag:?}, query={query:?})"
+                "the rules view and the shared filter must agree (tags={tags:?}, query={query:?})"
             );
         }
     }

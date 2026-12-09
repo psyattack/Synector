@@ -194,9 +194,10 @@ pub(crate) fn render_rule_editor(ui: &mut Ui, state: &mut GuiState, rule: &mut R
                         // two rate controls fill the row instead of each trailing an empty stretch
                         // of the card. The run switches share the left column with the cooldown.
                         let mut reset_clicked = false;
+                        // The switches and the run limits sit inside "Rule details" already, so the
+                        // block keeps the card's own rhythm and gets no outline of its own: a
+                        // second border there read as a card nested in a card.
                         egui::Frame::new()
-                            .stroke(t.hairline())
-                            .corner_radius(t.inset_corner())
                             .inner_margin(egui::Margin::symmetric(10, 8))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
