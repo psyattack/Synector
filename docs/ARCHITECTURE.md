@@ -455,7 +455,8 @@ dialog, and it shares the regular modal open/close transition.
 
 ## Installation forms and updates
 
-Synector ships in two forms. The portable zip is `Synector.exe` plus `LICENSE` and `NOTICES.md`; the
+Synector ships in two forms. The portable zip is `Synector.exe` plus `LICENSE` and
+`THIRD_PARTY_NOTICES.md`; the
 installer (`installer/setup.iss`, built only in CI) installs the same executable into
 `Program Files`, adds Start Menu and `App Paths` integration and registers an uninstaller.
 

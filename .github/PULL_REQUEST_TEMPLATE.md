@@ -23,7 +23,7 @@
 - [ ] Documentation was updated in the owning file (README/README.ru, ARCHITECTURE, RULE_AUTHORING,
       FAQ, EXAMPLES, RELEASING); new or renamed documents are registered in `docs/README.md`.
 - [ ] `README.md` and `README.ru.md` still match, if either changed.
-- [ ] `NOTICES.md` is updated if dependencies changed.
+- [ ] `THIRD_PARTY_NOTICES.md` is updated if dependencies changed.
 - [ ] Logs contain identifiers and outcomes only, no scripts, payloads, rule JSON or secrets.
 - [ ] Line endings are LF.
 

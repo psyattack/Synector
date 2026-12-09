@@ -139,7 +139,8 @@ branches in `crates/ui/src/views/guide_modal.rs`, and both branches must be upda
 in the guide still come from `Strings`.
 
 Documentation has one owner per topic, listed in [docs/README.md](docs/README.md): update the owning
-file and link to it instead of copying its content. When dependencies change, update `NOTICES.md`.
+file and link to it instead of copying its content. When dependencies change, update
+`THIRD_PARTY_NOTICES.md`.
 When a change affects the CLI, quota behavior, a subsystem or a question users ask about, update
 `docs/RULE_AUTHORING.md`, `docs/ARCHITECTURE.md` or `docs/FAQ.md` respectively, and keep `README.md`
 and `README.ru.md` in sync.

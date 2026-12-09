@@ -243,7 +243,7 @@ cmd /c "Synector.exe --rules-import-share rules.syn.json --enable-imported"
 ## Лицензия
 
 Проект распространяется по [лицензии MIT](LICENSE). Компоненты третьих сторон:
-[NOTICES.md](NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Поддержка и участие
 

@@ -207,7 +207,7 @@ ready-to-apply recipes, [ARCHITECTURE](docs/ARCHITECTURE.md) for internals,
 ## License
 
 This project is licensed under the [MIT License](LICENSE). Third-party components:
-[NOTICES.md](NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Support & Contributing
 
