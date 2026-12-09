@@ -21,7 +21,7 @@ pub(crate) fn rule_row<'a>(
     let icon = rule.custom_icon.as_ref().and_then(|icon| {
         icons
             .get_rule_icon(ctx, icon)
-            .map(|texture| (texture.id(), texture.size_vec2()))
+            .map(|texture| (texture.id(), texture.resolution_vec2()))
     });
     // A manual rule (no triggers) runs on demand, so its enabled flag does not gate it: the
     // rules list shows such a rule as live, and the picker must not contradict it.

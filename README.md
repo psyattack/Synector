@@ -138,7 +138,7 @@ CI (`.github/workflows/ci.yml`) runs `cargo check`, `cargo test` and
 
 ### Stack
 
-- **UI:** egui / eframe, egui_extras, egui-pop-phosphor (egui 0.37 fork of egui-phosphor)
+- **UI:** egui / eframe, egui_extras, egui-phosphor
 - **Runtime:** Tokio
 - **Engine:** mlua (vendored Lua 5.4.9), windows-rs
 - **Data:** Serde / Serde JSON, schemars

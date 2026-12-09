@@ -55,7 +55,7 @@ fn visuals(t: &Tokens) -> Visuals {
     v.extreme_bg_color = t.sunken;
     v.text_edit_bg_color = Some(t.glass_button(0.0));
     v.faint_bg_color = t.sunken;
-    v.code_bg_color = t.sunken;
+    v.code.bg_color = t.sunken;
     v.window_stroke = Stroke::new(m.hairline_w, t.line_strong);
     v.window_corner_radius = CornerRadius::same(m.popup_radius);
     v.menu_corner_radius = CornerRadius::same(m.popup_radius);

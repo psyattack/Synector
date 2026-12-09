@@ -85,7 +85,7 @@ pub(super) fn render_track_row(
                 let mut loaded_texture = false;
                 if let Some(icon) = &rule.custom_icon {
                     if let Some(tex) = icons.get_rule_icon(ui.ctx(), icon) {
-                        let size = tex.size_vec2();
+                        let size = tex.resolution_vec2();
                         let max_dim = size.x.max(size.y).max(1.0);
                         let scale = 18.0 / max_dim;
                         let render_size = vec2((size.x * scale).round().max(1.0), (size.y * scale).round().max(1.0));

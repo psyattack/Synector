@@ -170,7 +170,7 @@ CI (`.github/workflows/ci.yml`) запускает `cargo check`, `cargo test` �
 
 ### Стек
 
-- **UI:** egui / eframe, egui_extras, egui-pop-phosphor (egui 0.37 fork of egui-phosphor)
+- **UI:** egui / eframe, egui_extras, egui-phosphor
 - **Рантайм:** Tokio
 - **Движок:** mlua (встроенный Lua 5.4.9), windows-rs
 - **Данные:** Serde / Serde JSON, schemars

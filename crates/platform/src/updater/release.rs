@@ -18,6 +18,10 @@ static TLS_PROVIDER: OnceLock<()> = OnceLock::new();
 pub fn init_tls() {
     TLS_PROVIDER.get_or_init(|| {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
+            // rustls 0.23.48 deprecates the ring provider because it has no post-quantum key
+            // exchange, but the aws-lc-rs alternative is deliberately not linked (see the doc
+            // comment above), so ring stays the provider.
+            #[allow(deprecated)]
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
     });

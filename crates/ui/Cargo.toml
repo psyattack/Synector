@@ -13,7 +13,7 @@ synector-core = { path = "../core" }
 synector-platform = { path = "../platform" }
 eframe = { workspace = true }
 egui = { workspace = true }
-egui-pop-phosphor = { workspace = true }
+egui-phosphor = { workspace = true }
 egui_extras = { workspace = true }
 rfd = { workspace = true }
 serde = { workspace = true }
