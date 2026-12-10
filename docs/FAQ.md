@@ -30,6 +30,7 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
   - [How do I change the appearance?](#how-do-i-change-the-appearance)
 - [Rules and triggers](#rules-and-triggers)
   - [My rule does not fire](#my-rule-does-not-fire)
+  - [Can one rule have several triggers?](#can-one-rule-have-several-triggers)
   - [Why does a manual step test run for a long time?](#why-does-a-manual-step-test-run-for-a-long-time)
   - [What is the difference between a cooldown and a quota?](#what-is-the-difference-between-a-cooldown-and-a-quota)
   - [Why is my infinite macro rejected?](#why-is-my-infinite-macro-rejected)
@@ -281,8 +282,8 @@ See [RULE_AUTHORING.md#quotas](RULE_AUTHORING.md#quotas) for reset semantics and
 
 ### Why is my infinite macro rejected?
 
-An infinite macro has no natural end. The CLI validator only accepts it when every trigger of the
-rule is a global hotkey, because any other entry offers no manual cancellation path. The Rule Builder
+An infinite macro has no natural end. The CLI validator only accepts it when the rule has at least
+one trigger and every trigger is a global hotkey, because any other entry offers no manual cancellation path. The Rule Builder
 warns and dims the steps after the infinite action.
 
 ### How do I trigger Synector from another program?
@@ -303,24 +304,19 @@ the key is held; repeat-while-held without hold mode loops until the hotkey is p
 
 ### Are share codes safe?
 
-`SYN1:` codes carry a checksum and are decoded with bounds on code length and payload size. Imported
-rules are created disabled by default; review them before enabling. A share code can contain scripts,
-webhook actions and other powerful steps, and it can carry rule icons inline (small PNGs) when the
-export opts in, so only import codes from people you trust. Overlay images are not included. See
+A share code can contain scripts, webhook actions and other powerful steps, and it can carry rule
+icons inline when the export opts in, so only import codes from people you trust. Imported rules are
+created disabled by default, and overlay images are never included. See
 [ARCHITECTURE.md#sharing-and-backup](ARCHITECTURE.md#sharing-and-backup).
 
 ### How do I export or import rules as a file?
 
-Open the rules list and press **SHARE**. The dialog exports a hand-picked set of rules — or, on the
-library side, hand-picked overlay and macro presets — as a share package JSON, raw rules JSON or a
-`SYN1:` code, to the clipboard or a file, and imports any of those by content. The same formats are
-available from the command line: `--rules-export` (raw rules), `--share-export` (package),
-`--library-export` (library, optionally `--presets`), and `--rules-import-share <file>`; add `--code`
-to write a `SYN1:` file instead of JSON. Imported rules are disabled by default — tick *Enable
-imported rules* in the dialog or pass `--enable-imported` on the CLI. A rule's custom icon travels
-inside the rule, so raw exports and copied config directories keep it; share codes and packages
-include it only when you tick *Include rule icons* (or pass `--with-icons`), because it makes the
-code several times larger. Overlay images and button icons are sender-local and are not included.
+Open the rules list and press **SHARE**. The dialog exports hand-picked rules — or, on the library
+side, hand-picked overlay and macro presets — as a share package, raw rules JSON or a `SYN1:` code,
+to the clipboard or a file, and imports any of them by content. Imported rules are created disabled;
+tick *Enable imported rules* to turn them on. The same formats are available from the CLI, and the
+format rules, icon handling and exchange-file details live in
+[RULE_AUTHORING.md#share-codes](RULE_AUTHORING.md#share-codes).
 
 ### How do I pause everything or delete several rules at once?
 
@@ -342,12 +338,8 @@ waits for it and captures the output and `$LASTEXITCODE`:
 Synector-cli.exe --rules-validate rule.json
 ```
 
-The CLI is shipped together with the application and updated with it; `Synector.exe` is the
-GUI/daemon application and does not accept these commands. The CLI does not need the GUI or the
-daemon to run: without a daemon it writes `rules.json` directly, and a running daemon applies the
-change over IPC immediately.
-
-The full command reference is in [RULE_AUTHORING.md](RULE_AUTHORING.md).
+It ships and updates with the application, works without the GUI or daemon, and the full command
+reference is in [RULE_AUTHORING.md#console-notes](RULE_AUTHORING.md#console-notes).
 
 ## Troubleshooting
 

@@ -403,7 +403,7 @@ Invoke-RestMethod http://127.0.0.1:48123/api/v1/trigger/backup
   skips a rule with nothing to run;
 - `custom_icon.png` must be a base64 PNG of at most 64×64 pixels and 12 KB decoded, and its nested
   keys are `png` and `name` only;
-- an infinite macro requires every trigger to be a global hotkey;
+- an infinite macro requires at least one trigger, and every trigger must be a global hotkey;
 - two `webhook` entries of one rule may not resolve to the same endpoint (an empty `endpoint_path`
   resolves to the rule id).
 
@@ -500,9 +500,7 @@ at most 500 rules, 500 overlays and 500 macro presets.
 
 ## Ready-to-use recipes
 
-See [EXAMPLES.md](EXAMPLES.md) for complete rules: owned companion processes with lifetimes, hotkey
-actions, webhooks with quotas, file watchers and archives, weekday schedules, If/Else branching, rule
-chaining with `rule_control`, sleep/resume audio toggles, and launch-wait-tune pipelines.
+See [EXAMPLES.md](EXAMPLES.md) for complete, ready-to-apply rules.
 
 ## Console notes
 

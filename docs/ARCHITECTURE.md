@@ -13,25 +13,33 @@ Related documents: [documentation map](README.md) · [rule authoring](RULE_AUTHO
 
 ## Two tiers
 
-```
-+-------------------------------------------------------------+
-|            Interactive desktop GUI (eframe / egui)          |
-|  - Hardware accelerated, high-DPI, dark and light palettes   |
-|  - English and Russian locales (crates/core/src/i18n)                   |
-|  - Rule Builder, Macro Studio, Overlay Studio, Inspector    |
-|  - Global search, analytics and settings dialogs            |
-+--------------------------+----------------------------------+
-                           | Windows named pipe
-                           | \\.\pipe\Synector_Daemon
-+--------------------------v----------------------------------+
-|            System tray daemon (Tokio / Win32)               |
-|  - Rule engine with quotas, cooldowns and active executions |
-|  - Process detection, hotkeys, file watching, webhooks      |
-|  - System events, audio/display/process/window actions      |
-|  - Embedded Lua runtime and overlay supervision             |
-|  - Tray icon, notifications and background self-update      |
-+-------------------------------------------------------------+
-```
+<div class="docs-tier-map">
+  <div class="docs-tier-card">
+    <span class="docs-tier-label">GUI</span>
+    <h3>Interactive desktop (eframe / egui)</h3>
+    <ul>
+      <li>Hardware accelerated, high-DPI, dark and light palettes</li>
+      <li>English and Russian locales (<code>crates/core/src/i18n</code>)</li>
+      <li>Rule Builder, Macro Studio, Overlay Studio, Inspector</li>
+      <li>Global search, analytics and settings dialogs</li>
+    </ul>
+  </div>
+  <div class="docs-tier-link">
+    <span>Windows named pipe</span>
+    <code>\\.\pipe\Synector_Daemon</code>
+  </div>
+  <div class="docs-tier-card">
+    <span class="docs-tier-label">Daemon</span>
+    <h3>System tray (Tokio / Win32)</h3>
+    <ul>
+      <li>Rule engine with quotas, cooldowns and active executions</li>
+      <li>Process detection, hotkeys, file watching, webhooks</li>
+      <li>System events, audio/display/process/window actions</li>
+      <li>Embedded Lua runtime and overlay supervision</li>
+      <li>Tray icon, notifications and background self-update</li>
+    </ul>
+  </div>
+</div>
 
 Both tiers are the same executable, selected by command-line flags. They share the domain types in
 `synector_core::models` and the protocol in `synector_core::ipc::protocol`, so a rule is identical on
@@ -325,8 +333,8 @@ actions include the firewall toggle, window `ToggleMinimizeRestore` and `ToggleS
 
 `Trigger::GlobalHotkey` supports plain toggle mode, `hold_mode: true` and `repeat_while_held: true`,
 and every iteration goes through the normal quota check. Infinite macros
-(`Action::Macro { infinite: true }`) are rejected by the CLI validator unless every trigger of the
-rule is a global hotkey, because another entry offers no manual cancellation path. Schedule entries
+(`Action::Macro { infinite: true }`) are rejected by the CLI validator unless the rule has at least one trigger and
+every trigger is a global hotkey, because another entry offers no manual cancellation path. Schedule entries
 are admitted by the scheduler rather than by scanning every rule on each tick, and a one-shot
 schedule is consumed only when its run actually starts. Daily, Monthly and OneShot schedules accept
 `exact_time`: the default keeps the catch-up behaviour (a rule started or woken after its moment runs
@@ -476,8 +484,7 @@ extension. Raw rules are wrapped into a rules-only package and take the same imp
 so the daemon still validates and merges them; a package written by a newer payload version is
 refused. The GUI dialog (`crates/ui/src/views/share_modal.rs`) picks the rules or the library entries
 individually, scrolls its own page, and stages the parsed import with its counts and warnings before
-the user confirms; the two header buttons for clipboard copy and clipboard import became that one
-dialog, and it shares the regular modal open/close transition.
+the user confirms; it shares the regular modal open/close transition.
 
 ## Installation forms and updates
 

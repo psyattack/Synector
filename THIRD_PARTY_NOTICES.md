@@ -12,8 +12,8 @@ Bundled assets are not Cargo packages and are not covered by the dependency tabl
 - egui default fonts: Hack (MIT, Copyright (c) 2018 Source Foundry Authors), Noto Emoji (OFL-1.1),
   emoji-icon-font (MIT, Copyright (c) 2014 John Slegers) and Ubuntu Light (UFL-1.0).
 
-The release artifacts ship this file without the `assets/` tree, so the OFL-1.1 and UFL-1.0 texts
-are reproduced below.
+The fonts are bundled as binaries only. This file is shipped with the release and carries the
+OFL-1.1 and UFL-1.0 texts below.
 
 ## Direct dependencies
 

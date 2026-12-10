@@ -4,7 +4,7 @@
 
 <h1 align="center">Synector</h1>
 
-<p align="center">Lightweight, native Windows automation suite and process supervisor built in 100% pure Rust.</p>
+<p align="center">Open-source Windows supervisor and automation, built in pure Rust.</p>
 
 <p align="center">
   <a href="https://github.com/psyattack/Synector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/psyattack/Synector"></a>
@@ -31,74 +31,101 @@
 > [!WARNING]
 > Synector interacts directly with Windows system processes and administrative APIs. The developers are not liable for any errors, including those caused by the user, as also stated in the license.
 
-https://github.com/user-attachments/assets/841aed68-96a6-44d4-8f72-aa428c25e190
+<p align="center"><img src="docs/screenshots/rules-app.png" width="50%" alt="Synector rules list"><img src="docs/screenshots/analytics-app.png" width="50%" alt="Synector analytics"><br><img src="docs/screenshots/builder-app.png" width="50%" alt="Synector rule builder"><img src="docs/screenshots/settings-app.png" width="50%" alt="Synector settings"></p>
 
 ## Contents
 
 - [Overview](#overview)
-- [Features](#features)
+- [What it does](#what-it-does)
 - [Installation](#installation)
+- [First rule](#first-rule)
 - [Development](#development)
 - [Configuration](#configuration)
 - [Rule authoring from the CLI](#rule-authoring-from-the-cli)
 - [Documentation](#documentation)
 - [License](#license)
-- [Support & Contributing](#support--contributing)
+- [Support and contributing](#support-and-contributing)
 
 ## Overview
 
-Synector ships as a single Windows executable with two tiers. A silent tray **daemon** owns the rule
-engine, triggers, runtime counters and system monitoring around the clock. A hardware-accelerated
-**GUI** (eframe/egui) is a controlling client: it edits draft rules, displays daemon state and closes
-without stopping automation.
+Synector is an open-source supervisor for Windows. It watches for a trigger, checks the
+conditions, runs an ordered chain of actions in the tray, and cleans up what it started. Close the
+window and the rules keep running.
 
-Synector talks to Windows directly: Win32 APIs, Win32 named pipes and an embedded Lua runtime, with
-no browser engine, bundled web runtime or telemetry. Detection is event-driven wherever Windows
-exposes an event source — process lifecycle, macro recording, webhooks, power and device broadcasts
-— and uses small, adaptive polling loops for everything Windows only reports on request.
+The application is one native executable with two tiers: a **tray daemon** that owns rules, triggers,
+timers and system state, and a hardware-accelerated **GUI** (eframe/egui) that edits the draft and
+shows what the daemon is doing. No browser engine, no web runtime, no telemetry.
 
-## Features
+Releases also include **`Synector-cli.exe`**, a separate console executable that validates, applies,
+exports and shares the same JSON rules. It is optional: the GUI can build rules without touching JSON.
 
-* **Dual-tier, pure Rust** — the tray daemon owns rules, triggers and monitoring; close the GUI and automation keeps running with near-zero CPU.
-* **Hybrid event detection** — kernel-level process tracing when elevated, adaptive snapshot polling otherwise. Global hotkeys, window focus, file watcher, HTTP webhook, sleep/resume, display on/off, device connect/disconnect, session lock/unlock, AC/battery power, user idle/active and network state.
-* **Several triggers per rule** — a rule carries any number of trigger entries (hotkey, process, schedule, webhook, window, file, system event or resource threshold); any of them starts the same pipeline, with one cooldown, quota and enable switch, and a rule with none runs only on demand.
-* **Visual rule pipelines** — drag-and-drop actions with undo/redo, wait steps with timeout policies, mid-pipeline checks, If/Else branching, rule-to-rule calls and stops, toggles, per-rule cooldowns and lifetime or periodic execution quotas.
-* **Process and overlay lifetimes** — keep a helper tool, HUD or recorder until the triggering app exits, close it with the rule run, or leave it detached; the daemon owns the exact PID and overlay show, so cleanup never hits an unrelated process.
-* **Overlay Studio (HUD)** — WYSIWYG GPU-accelerated overlays: crosshairs, telemetry badges, graphs, timers, media widgets, interactive controls, multi-monitor placement and anti-capture protection.
-* **Macro Studio** — keyboard and mouse recording, scan-code playback that games accept, humanized motion, camera turns, Run/Stop/Toggle operations and reusable presets.
-* **Bulk rule management** — a **Manage** dialog with a global pause for trigger-driven runs and checkbox selection for deleting rules, macro presets and overlays in one confirmed action.
-* **Scripting and CLI automation** — embedded Lua with the `syn` API, PowerShell and Batch actions; JSON rule authoring via `--rules-apply`/`--rules-sync` with schema, template and reference discovery ([CLI reference](docs/RULE_AUTHORING.md)); `SYN1:` share codes, a **Share** dialog that exports hand-picked rules or library entries to a file or the clipboard (code, package JSON or raw rules JSON) and imports any of them, desktop shortcuts and `--run-rule`. A rule's custom icon is stored inside the rule, so it survives an exported file and a copied config directory; a share export can include it on request.
-* **System and device control** — working-set trimming, CPU priority and affinity, firewall toggles, window actions, master/per-app volume, channel balance, audio format and default playback/recording device switching.
-* **Observability** — an analytics dialog with rule-counter, session, load and success-rate KPIs, a live CPU/RAM chart with the daemon's own usage, executions by source, 24-hour activity, top rules, rules that need attention and the in-app log stream, plus daily rotating log files.
-* **Global search** — one header field searches rules, settings, the activity log, overlay and macro presets and the rule-builder catalogs; results are grouped and open the matching surface with the query already in place.
+## What it does
+
+A rule has four parts:
+
+- **Watch** — what starts it: a hotkey, an application starting or exiting, a schedule, a file or
+  folder change, a webhook, window focus, user idle, or CPU/RAM pressure.
+- **Check** — optional conditions that must be true before the chain runs: the app is running, the
+  window is focused, the PC is on AC power, the time is inside a window, the user is idle, a variable
+  matches.
+- **Act** — what it does: start, stop or tune a process; move a window; change audio or power; post a
+  notification; send a webhook; run a PowerShell, Batch or Lua script; call another rule; wait; take
+  an If/Else branch; show an **overlay HUD**; replay a **macro**.
+- **Own** — what happens when it ends: keep a helper or overlay until the triggering app exits, close
+  it with the run, or leave it detached; cooldowns, quotas and a global pause stop runaway chains.
+
+Overlay HUDs and macro replay are actions in a chain, not separate products. They are optional
+capabilities for the rules that need them.
+
+A rule can have several triggers; any of them starts the same guarded chain. A rule with no trigger
+runs only on demand: from **TEST RUN**, `--run-rule`, or another rule.
+
+Other parts of the same window:
+
+- **Rule Builder** — ordered actions, waits, conditions, branching and rule-to-rule control.
+- **Analytics** — per-rule counters, success rate, activity, CPU/RAM load and the live log stream.
+- **Share and Manage** — package rules and presets, import `SYN1:` codes, pause trigger-driven runs,
+  delete selected entries.
+- **Global search** — rules, settings, triggers, actions, presets and logs in one field.
 
 ## Installation
 
-Requires Windows 10 / 11 (x64).
+Requires Windows 10 or 11, x64.
 
-- **Setup** — `Synector-Setup-<version>-Windows-x64.exe` from [**GitHub Releases**](https://github.com/psyattack/Synector/releases/latest).
-  It installs `Synector.exe` together with the console CLI `Synector-cli.exe`.
-- **Portable** — `Synector-v<version>-Windows-x64.zip`: extract anywhere and run `Synector.exe`. The
-  archive also contains `Synector-cli.exe`, the rule-authoring CLI; extract it too when you plan to
-  script rules. The application runs without it, and the two executables are always updated as one
-  build.
+- **Setup** — `Synector-Setup-<version>-Windows-x64.exe` from [GitHub Releases](https://github.com/psyattack/Synector/releases/latest).
+- **Portable** — `Synector-v<version>-Windows-x64.zip`; extract it and run `Synector.exe`.
 
-Every release also publishes `SHA256SUMS.txt`; compare it with `Get-FileHash -Algorithm SHA256` when
-you verify a download manually. SmartScreen prompts, elevation and update questions are covered in
-[docs/FAQ.md](docs/FAQ.md#installation-and-updates).
+Both forms include `Synector.exe` and the console CLI `Synector-cli.exe`. The portable copy can run
+without the CLI, but updates replace both executables as one build.
+
+Every release publishes `SHA256SUMS.txt`; compare it with `Get-FileHash -Algorithm SHA256` when you
+want to verify a manual download. SmartScreen, elevation and update questions are covered in the
+[FAQ](docs/FAQ.md#installation-and-updates).
 
 > [!IMPORTANT]
-> **Administrator privileges**: Synector launches elevated by default (override with `--no-elevate`).
-> Elevation is required to see and control elevated processes, simulate input into elevated
-> applications and register the silent logon autostart task.
+> Synector launches elevated by default; pass `--no-elevate` to opt out. Elevation is needed to see
+> and control elevated processes, send input to elevated applications and register the silent logon
+> autostart task.
 
 > [!NOTE]
-> The daemon registers a Task Scheduler autostart entry on first launch (configurable in Settings).
+> The daemon registers a Task Scheduler autostart entry on first launch; it can be turned off in
+> Settings.
+
+## First rule
+
+1. Open **Synector.exe** and press **NEW RULE**.
+2. Pick what starts it — for example, `game.exe` starting, a hotkey, or a daily schedule.
+3. Add actions to the chain: wait, set high performance, mute an app, show an overlay.
+4. Add conditions only if the rule should be gated; they are optional.
+5. Save and close the window. The tray daemon keeps the rule running.
+
+No JSON is required for this path. The same rule can be exported, edited as JSON or applied from the
+CLI (see below).
 
 ## Development
 
-Requires a recent stable Rust toolchain on Windows; the `eframe`/`egui` 0.37 dependencies currently
-need Rust **1.95 or newer**. The project does not pin an MSRV.
+Requires a recent stable Rust toolchain on Windows; the `eframe`/`egui` 0.38 dependencies need
+Rust **1.95 or newer**. The project does not pin an MSRV.
 
 Contribution workflow, code style and documentation rules live in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -151,8 +178,8 @@ CI (`.github/workflows/ci.yml`) runs `cargo check`, `cargo test` and
 Synector/
 ├── src/        # application entry: runtime dispatch (main.rs), src/app/
 ├── crates/     # workspace libraries: core, platform, daemon, ui, cli (the console CLI)
-├── assets/     # Logo, screenshots and bundled fonts
-├── docs/       # Documentation set, indexed in docs/README.md
+├── assets/     # Logo and bundled fonts; licenses are in THIRD_PARTY_NOTICES.md
+├── docs/       # Documentation set, README screenshots, indexed in docs/README.md
 ├── installer/  # Inno Setup script (built in CI)
 └── .github/    # CI, release workflow, issue and PR templates
 ```
@@ -167,22 +194,24 @@ directory for portable or isolated runs.
 
 | File / folder | Contents |
 |---|---|
-| `settings.json` | Window geometry, tray visibility, daemon masking, disk logging, language, palette, accent, Windows colour-scheme sync and update preferences |
-| `rules.json` | Rule definitions (runtime counters are written zeroed) |
+| `settings.json` | Window geometry, tray visibility, custom tray icon, daemon masking, disk logging, language, palette, accent, Windows colour-scheme sync and update preferences |
+| `rules.json` | Rule definitions; runtime counters are written zeroed |
 | `library.json` | Overlay and macro presets |
 | `runtime.json` | Per-rule execution counters, last-run timestamps and custom quota-window anchors |
 | `logs\` | Daily diagnostic logs, one file per day, 7-day retention and an 8 MiB cap per file |
 | `bin\` | Masked daemon copy (`WindowsServiceHost.exe`) while process masking is enabled; created on demand and absent otherwise |
 
-Writes are atomic and versioned, and while the daemon is reachable it is the only writer — back up or
-edit these files with Synector stopped. The write path, versioning, the quarantine of a section that
-fails to parse and the read caches are documented in
+Writes are atomic and versioned. While the daemon is running it is the only writer, so back up or
+edit these files with Synector stopped. The write path, quarantine behavior and read caches are in
 [docs/ARCHITECTURE.md#configuration-storage](docs/ARCHITECTURE.md#configuration-storage).
+
+Network use is limited to the local webhook server, outbound webhooks you define in rules, and the
+GitHub update check. There is no telemetry.
 
 ## Rule authoring from the CLI
 
-Rules are plain JSON and can be validated, applied, replaced, exported, shared and reset without
-opening the GUI:
+Rules are plain JSON and can be validated, applied, exported, shared and reset without opening the
+GUI:
 
 ```powershell
 Synector-cli.exe --rules-schema > schema.json
@@ -196,24 +225,20 @@ Synector-cli.exe --library-export library.syn.json --presets hud,macro
 Synector-cli.exe --rules-import-share rules.syn.json --enable-imported
 ```
 
-`Synector-cli.exe` is the release's console-subsystem executable: a regular console program, so
-PowerShell waits for it and captures its output and `$LASTEXITCODE` without `cmd /c`. It contains
-the rule-authoring implementation; `Synector.exe` is the GUI/daemon application and does not accept
-these commands.
-
-The CLI is shipped in the same release as the application and is updated with it. It works while the
-application or daemon is not running (it edits `rules.json` directly); a running daemon receives the
-change over IPC instead, and rules execute only while Synector runs.
+`Synector-cli.exe` is a regular console program, so PowerShell waits for it and captures its output
+and `$LASTEXITCODE` without `cmd /c`. It contains the rule-authoring implementation; the GUI/daemon
+application does not accept these commands. The CLI works without the GUI or daemon (it edits
+`rules.json` directly) and uses a running daemon over IPC when one answers.
 
 See [docs/RULE_AUTHORING.md](docs/RULE_AUTHORING.md) for the full command reference, quota semantics,
-JSON report shapes, share codes and exchange-file formats, and [docs/EXAMPLES.md](docs/EXAMPLES.md) for
-complete recipes you can validate and apply.
+JSON report shapes, share codes and exchange-file formats, and [docs/EXAMPLES.md](docs/EXAMPLES.md)
+for complete recipes you can validate and apply.
 
 ## Documentation
 
 The full map — which document owns what and who it is for — lives in [docs/README.md](docs/README.md).
 Entry points: [FAQ](docs/FAQ.md) for troubleshooting, [RULE_AUTHORING](docs/RULE_AUTHORING.md) for the
-CLI and the JSON format, [SCRIPTING](docs/SCRIPTING.md) for Lua, [EXAMPLES](docs/EXAMPLES.md) for
+CLI and JSON format, [SCRIPTING](docs/SCRIPTING.md) for Lua, [EXAMPLES](docs/EXAMPLES.md) for
 ready-to-apply recipes, [ARCHITECTURE](docs/ARCHITECTURE.md) for internals,
 [CONTRIBUTING](CONTRIBUTING.md) for the build and review process, and
 [RELEASING](docs/RELEASING.md) for how versions are cut.
@@ -223,10 +248,10 @@ ready-to-apply recipes, [ARCHITECTURE](docs/ARCHITECTURE.md) for internals,
 This project is licensed under the [MIT License](LICENSE). Third-party components:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Support & Contributing
+## Support and contributing
 
 - **Bugs and feature requests:** open an issue on
-  [**GitHub Issues**](https://github.com/psyattack/Synector/issues/new/choose). Include the Synector
+  [GitHub Issues](https://github.com/psyattack/Synector/issues/new/choose). Include the Synector
   version, `winver`, whether the app was elevated, reproduction steps and relevant log lines with
   secrets removed.
 - **Questions and troubleshooting:** see [docs/FAQ.md](docs/FAQ.md).

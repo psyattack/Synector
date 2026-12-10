@@ -71,9 +71,9 @@ link the CLI crate, and a crate must not reach into a layer above it.
 | File and directory watching | `crates/daemon/src/file_watcher.rs` |
 | Hotkeys | `crates/daemon/src/hotkeys.rs` |
 | System events and state | `crates/daemon/src/system_events.rs` |
-| System telemetry, media and key visualizer | `crates/daemon/src/telemetry/` (facade `crates/daemon/src/telemetry.rs`) |
+| System telemetry, media and key visualizer | `crates/platform/src/telemetry/` (facade `crates/platform/src/telemetry.rs`) |
 | Tray icon, menu and notifications | `crates/daemon/src/tray/` (facade `crates/daemon/src/tray.rs`) |
-| Overlay process lifecycle and placement | `crates/daemon/src/overlay_manager/` (facade `crates/daemon/src/overlay_manager.rs`), `crates/ui/crates/ui/src/overlay_window.rs`; placement math in `crates/core/src/models/overlay/geometry.rs` |
+| Overlay process lifecycle and placement | `crates/daemon/src/overlay_manager/` (facade `crates/daemon/src/overlay_manager.rs`), `crates/ui/src/overlay_window.rs`; placement math in `crates/core/src/models/overlay/geometry.rs` |
 | Webhook trigger server | `crates/daemon/src/webhook_server.rs` |
 | Lua runtime and the `syn` API | `crates/daemon/src/lua_runner.rs` |
 | Discord Rich Presence | `crates/daemon/src/discord_rpc.rs` |
