@@ -1,5 +1,39 @@
 # Changelog
 
+## [3.6.0](https://github.com/psyattack/Synector/compare/v3.5.0...v3.6.0) - 2026-12-12
+
+### Added
+- About Dialog: a new info glyph in the header opens **About** with the version, the credits and links to the published documentation, the project site, the repository, releases and the issue tracker. Links open in your browser, and the dialog keeps working while the daemon is offline. The in-app **Guide** is gone; its editor shortcuts and `SYN_*` notes now live in the FAQ and the scripting documentation.
+- Bulk Rule Switch: the **Manage** dialog footer gained a **SWITCH** action that enables or disables every selected rule at once and counts the selection, next to the existing **DELETE**.
+
+### Changed
+- Manage Dialog: the global pause switch moved from the dialog header into the footer next to the bulk actions, so the page is selection cards only.
+- Share Export Feedback: export results now arrive as toasts instead of a status line inside the share dialog.
+- Rule Builder: the action row is pinned to the footer height, so the insets above and below it match.
+- Documentation Site: the published pages are generated from `docs/` during the Pages build, so the site always matches the repository. The home page and the README were rewritten around the watch, check, act and own loop.
+
+### Fixed
+- Script Actions: a PowerShell, Batch or Lua step no longer stops at a fixed 300-second ceiling. It runs until the script exits or the run is stopped, so a backup, a long encode or any other slow script can finish; stopping the rule, a hold-to-stop or a step test still terminates the whole process tree.
+- Administrator Rights: under Windows 11 **Administrator protection**, a start from the autostart entry is no longer left with a token that looks elevated but holds no administrator rights, which made kill actions fail after a logon start while a manual start worked. Elevation now follows the token's integrity level, the autostart entry asks for the ordinary run level on such a system, and an unelevated relaunch can never loop. A task written by an older version is repaired the first time Synector starts with administrator rights, so start it manually once after updating.
+
+<details><summary>Detailed Changelog</summary>
+
+### Added
+- **gui:** rework manage footer, share feedback and builder footer (by @psyattack in 66c43cc)
+- **gui:** replace the in-app guide with an about dialog (by @psyattack in 91ea4e4)
+
+### Changed
+- **deps:** update crates (by @psyattack in 7b7fb43)
+- **site:** generate the documentation pages from Markdown (by @psyattack in 06cb5ab)
+- reposition README around the supervisor loop (by @psyattack in e1ada8b)
+
+### Fixed
+- **elevation:** decide administrator rights by the integrity level (by @psyattack in 1ac4008)
+- **engine:** run scripts until they exit or are stopped (by @psyattack in 786ba3a)
+
+</details>
+
+
 ## [3.5.0](https://github.com/psyattack/Synector/compare/v3.4.0...v3.5.0) - 2026-12-10
 
 ### Added

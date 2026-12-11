@@ -2,7 +2,7 @@
 members = ["crates/core", "crates/platform", "crates/daemon", "crates/ui", "crates/cli"]
 
 [workspace.package]
-version = "3.5.0"
+version = "3.6.0"
 edition = "2021"
 authors = ["psyattack"]
 license = "MIT"
