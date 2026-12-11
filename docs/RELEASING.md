@@ -42,7 +42,9 @@ is pushed. Entry shape:
 - The `<details>` block keeps the commit-level history and author handles.
 - The workflow extracts everything between the first `## [` heading and the next one as the GitHub
   release body, so the section must be self-contained and `<previous-tag>` must match the tag of the
-  release before this one.
+  release before this one. The notes are UTF-8 in and out — PowerShell 7, which the Windows runner
+  image already carries, with no byte-order mark — and the step refuses a body that already carries
+  mojibake or a BOM instead of publishing broken symbols.
 
 ## Steps
 
@@ -75,8 +77,9 @@ too: the workflow aborts unless `GITHUB_REF_TYPE` is `tag` and the ref name equa
    `/DAppVersion=<version>` into `Synector-Setup-<version>-Windows-x64.exe`. The installer places
    `LICENSE` and `THIRD_PARTY_NOTICES.md` next to the executables.
 4. `SHA256SUMS.txt`: lowercase SHA-256 hashes, one per artifact, sorted by file name.
-5. Release notes extracted from the first `CHANGELOG.md` section, with a generic fallback if the
-   heading is missing.
+5. Release notes extracted from the first `CHANGELOG.md` section as UTF-8 without a byte-order
+   mark, with a generic fallback if the heading is missing. The step fails instead of publishing a
+   body that carries mojibake.
 6. A GitHub Release named `Synector vX.Y.Z` with every file from `dist_artifacts/`.
 
 The GitHub API digest of each asset is what the in-app updater verifies; `SHA256SUMS.txt` exists for
