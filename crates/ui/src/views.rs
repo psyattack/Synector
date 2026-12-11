@@ -1,8 +1,8 @@
+pub mod about_modal;
 pub mod analytics_modal;
 pub mod catalogs;
 pub mod changelog_modal;
 pub mod global_search;
-pub mod guide_modal;
 pub mod header_bar;
 pub mod inspector;
 pub mod macro_modal;

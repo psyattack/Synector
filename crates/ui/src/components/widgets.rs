@@ -70,8 +70,8 @@ pub fn eyebrow(ui: &mut Ui, index: &str, label: &str) {
     });
 }
 
-/// A section heading in the page-title voice of the in-app guide: display family, strong ink,
-/// a touch smaller than the guide's 17 px page title so it sits calmly inside the editor drawer.
+/// A section heading in the editor's display voice: display family, strong ink, a touch smaller
+/// than a page title so it sits calmly inside the editor drawer.
 pub fn section_heading(ui: &mut Ui, text: &str) -> Response {
     let t = Tokens::get(ui.ctx());
     ui.add(
@@ -621,7 +621,8 @@ pub enum Glyph {
     Edit,
     Shortcut,
     Trash,
-    Question,
+    /// The header About dialog trigger.
+    About,
     /// The header analytics dialog trigger.
     Analytics,
     /// The header settings dialog trigger.
@@ -640,7 +641,7 @@ impl Glyph {
             Self::Edit => Some(egui_phosphor::regular::PENCIL_SIMPLE),
             Self::Shortcut => Some(egui_phosphor::regular::ARROW_SQUARE_OUT),
             Self::Trash => Some(egui_phosphor::regular::TRASH),
-            Self::Question => Some(egui_phosphor::regular::QUESTION_MARK),
+            Self::About => Some(egui_phosphor::regular::INFO),
             Self::Analytics => Some(egui_phosphor::regular::CHART_DONUT),
             Self::Settings => Some(egui_phosphor::regular::GEAR_SIX),
             Self::Update => Some(egui_phosphor::regular::DOWNLOAD_SIMPLE),
@@ -1394,9 +1395,10 @@ mod tests {
             Glyph::Edit,
             Glyph::Shortcut,
             Glyph::Trash,
-            Glyph::Question,
+            Glyph::About,
             Glyph::Analytics,
             Glyph::Settings,
+            Glyph::Update,
         ] {
             assert!(glyph.phosphor().is_some(), "{glyph:?} should use the icon font");
         }

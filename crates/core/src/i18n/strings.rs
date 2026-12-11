@@ -2,6 +2,7 @@ pub struct Strings {
     // Header Navigation (header_bar.rs)
     pub header_analytics_tip: &'static str,
     pub header_settings_tip: &'static str,
+    pub header_about_tip: &'static str,
     pub header_update_available: &'static str,
     pub header_update_downloading: &'static str,
     pub header_search_placeholder: &'static str,
@@ -562,9 +563,6 @@ pub struct Strings {
     pub settings_btn_check_updates: &'static str,
     pub settings_btn_checking_updates: &'static str,
 
-    // Inspector Footer (inspector.rs)
-    pub footer_guide_tip: &'static str,
-
     // Changelog Modal (changelog_modal.rs)
     pub changelog_eyebrow: &'static str,
     pub changelog_btn_close: &'static str,
@@ -739,10 +737,6 @@ pub struct Strings {
     pub inspector_script_placeholder: &'static str,
     pub inspector_macro_studio_title: &'static str,
     pub inspector_macro_studio_open: &'static str,
-
-    // Guide Modal
-    pub guide_eyebrow_sub: &'static str,
-    pub guide_chapters_hud: &'static str,
 
     // Macro Studio
     pub macro_studio_title: &'static str,
@@ -1449,7 +1443,7 @@ pub struct Strings {
 
     // ------------------------------------------------------------------
     // Localization prep B: strings the remaining localization pass needs in
-    // rules_view, overlay_modal, guide_modal, settings_modal, macro_modal,
+    // rules_view, overlay_modal, about_modal, settings_modal, macro_modal,
     // GuiState and script_highlighter. Field-by-field mapping (call site and
     // placeholder order) is in .agents/3.0(rename to audit)/i18n-map-*.md.
     // ------------------------------------------------------------------
@@ -1645,15 +1639,24 @@ pub struct Strings {
     pub presets_save_failed: &'static str,
     pub presets_delete_failed: &'static str,
 
-    // Guide modal (U03-001 / U16-013)
-    pub guide_eyebrow: &'static str,
-    pub guide_topic_architecture: &'static str,
-    pub guide_topic_shortcuts: &'static str,
-    pub guide_topic_triggers: &'static str,
-    pub guide_topic_actions: &'static str,
-    pub guide_topic_tokens: &'static str,
-    pub guide_topic_output_piping: &'static str,
-    pub guide_topic_recipes: &'static str,
+    // About dialog (about_modal.rs)
+    pub about_title: &'static str,
+    pub about_tagline: &'static str,
+    pub about_version: &'static str,
+    pub about_links_section: &'static str,
+    pub about_docs_title: &'static str,
+    pub about_docs_desc: &'static str,
+    pub about_github_title: &'static str,
+    pub about_github_desc: &'static str,
+    pub about_releases_title: &'static str,
+    pub about_releases_desc: &'static str,
+    pub about_bug_title: &'static str,
+    pub about_bug_desc: &'static str,
+    pub about_credits_section: &'static str,
+    pub about_developer: &'static str,
+    pub about_contributors: &'static str,
+    pub about_license: &'static str,
+    pub about_third_party: &'static str,
 
     // Settings view (U03-004 + SETTINGS-UI needs)
     pub settings_updates_version: &'static str,

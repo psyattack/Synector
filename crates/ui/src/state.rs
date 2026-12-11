@@ -97,7 +97,8 @@ pub struct GuiState {
     pub(crate) gui_closed_during_update: bool,
     pub(crate) update_download_progress: f32,
     pub(crate) show_changelog_modal: bool,
-    pub(crate) show_guide_modal: bool,
+    /// The About dialog, opened from the header glyph.
+    pub(crate) show_about_modal: bool,
     /// The analytics dashboard dialog, opened from the header glyph.
     pub(crate) show_analytics_modal: bool,
     /// The settings dialog, opened from the header glyph.
@@ -117,9 +118,6 @@ pub struct GuiState {
     pub(crate) analytics: Option<synector_core::models::AnalyticsSnapshot>,
     /// Level filter of the analytics activity log; a global-search handoff resets it to `All`.
     pub(crate) analytics_log_level: self::analytics::AnalyticsLogFilter,
-    pub(crate) guide_selected_topic: usize,
-    /// Set when the guide switches chapter, so its content scroll area returns to the top.
-    pub(crate) guide_scroll_to_top: bool,
     pub(crate) analytics_log_filter: String,
     pub(crate) group_full_presses: bool,
     pub(crate) undo_stack: Vec<Rule>,
@@ -218,7 +216,7 @@ impl GuiState {
             gui_closed_during_update: false,
             update_download_progress: 0.0,
             show_changelog_modal: false,
-            show_guide_modal: false,
+            show_about_modal: false,
             show_analytics_modal: false,
             show_settings_modal: false,
             share_modal: None,
@@ -228,8 +226,6 @@ impl GuiState {
             search_overlay_open: false,
             analytics: None,
             analytics_log_level: Default::default(),
-            guide_selected_topic: 0,
-            guide_scroll_to_top: false,
             analytics_log_filter: String::new(),
             group_full_presses: false,
             undo_stack: Vec::new(),

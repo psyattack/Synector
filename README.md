@@ -87,6 +87,7 @@ Other parts of the same window:
 - **Share and Manage** — package rules and presets, import `SYN1:` codes, pause trigger-driven runs,
   delete selected entries.
 - **Global search** — rules, settings, triggers, actions, presets and logs in one field.
+- **About** — version, documentation, source, releases and the issue tracker in one dialog.
 
 ## Installation
 

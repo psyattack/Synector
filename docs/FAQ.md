@@ -25,7 +25,9 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
   - [How do I record and replay a macro?](#how-do-i-record-and-replay-a-macro)
 - [Interface](#interface)
   - [Where do I find a setting?](#where-do-i-find-a-setting)
+  - [Where do I find the documentation?](#where-do-i-find-the-documentation)
   - [How do I search?](#how-do-i-search)
+  - [What keyboard shortcuts does the editor have?](#what-keyboard-shortcuts-does-the-editor-have)
   - [What does the analytics dialog show?](#what-does-the-analytics-dialog-show)
   - [How do I change the appearance?](#how-do-i-change-the-appearance)
 - [Rules and triggers](#rules-and-triggers)
@@ -210,14 +212,32 @@ The field keeps only the rows whose title or description matches the query, and 
 block keeps that whole block. Every switch and picker saves as you change it: there is no Save button
 and no restart unless a row says otherwise.
 
+### Where do I find the documentation?
+
+The info glyph in the window header opens **About**, which links to the published documentation, the
+GitHub repository, releases and the issue tracker. **Documentation** is the canonical end-user entry
+point: <https://psyattack.github.io/Synector/docs/index.html>. The repository copy under `docs/` covers the
+same topics and is handy while browsing the code.
+
 ### How do I search?
 
-The rules list is the only page, and the header holds one search field. The chart and gear glyphs to
-its right open the analytics and settings dialogs. Typing opens a dimmed results panel grouped by
-surface — rules, settings, the activity log, actions, triggers, conditions, overlay presets and macro
+The rules list is the only page, and the header holds one search field. The chart, gear and info glyphs
+to its right open the analytics, settings and About dialogs. Typing opens a dimmed results panel grouped
+by surface — rules, settings, the activity log, actions, triggers, conditions, overlay presets and macro
 presets. Choosing the rules group keeps the filtered list and the query in the field; choosing any
 other group opens that surface with the query already typed into its own search field. Escape closes
 the panel first and clears the field on the next press.
+
+### What keyboard shortcuts does the editor have?
+
+- **Ctrl+Z** — undo the last rule edit; the draft keeps up to 50 snapshots.
+- **Ctrl+Y** or **Ctrl+Shift+Z** — redo.
+- **F9** — start or stop hardware macro recording while Macro Studio is open.
+- **F10** — test-run the recorded macro.
+- **Esc** — stop recording, cancel an active drag or close the dialog in front.
+
+The expanded Script Modal owns Ctrl+Z / Ctrl+Y while it is open: undo walks the script text, not the
+rule draft.
 
 ### What does the analytics dialog show?
 
@@ -409,8 +429,9 @@ is freed. Close the conflicting application, or stop the rule source until the p
 
 ### Where do I report a bug or a security issue?
 
-- Bugs and feature requests: [GitHub Issues](https://github.com/psyattack/Synector/issues/new/choose).
-  Include the Synector version, `winver`, whether the app was elevated, reproduction steps and the
-  relevant log lines with secrets removed.
+- Bugs and feature requests: use **About → Report a bug**, or open
+  [GitHub Issues](https://github.com/psyattack/Synector/issues/new/choose) directly. Include the
+  Synector version, `winver`, whether the app was elevated, reproduction steps and the relevant log
+  lines with secrets removed.
 - Security problems: follow [SECURITY.md](../SECURITY.md) and report privately. Do not open a public
   issue.

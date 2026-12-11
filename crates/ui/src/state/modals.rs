@@ -477,7 +477,7 @@ impl GuiState {
             || self.element_catalog.is_some()
             || self.picker_target.is_some()
             || (self.show_changelog_modal && self.available_update.is_some())
-            || self.show_guide_modal
+            || self.show_about_modal
             || self.show_analytics_modal
             || self.show_settings_modal
             || self.share_modal_open
@@ -487,9 +487,19 @@ impl GuiState {
             || self.overlay_studio.is_some()
     }
 
-    /// Opens the analytics dialog. The two header dialogs are mutually exclusive: the scrim
-    /// already blocks the header, and this keeps a programmatic open deterministic.
+    /// Opens the About dialog. It is static, so it also works while the daemon is offline; the
+    /// dialog owns the documentation, source and release links instead of an in-app manual.
+    pub fn open_about_modal(&mut self) {
+        self.show_analytics_modal = false;
+        self.show_settings_modal = false;
+        self.search_overlay_open = false;
+        self.show_about_modal = true;
+    }
+
+    /// Opens the analytics dialog. The header dialogs are mutually exclusive: the scrim already
+    /// blocks the header, and this keeps a programmatic open deterministic.
     pub fn open_analytics_modal(&mut self) {
+        self.show_about_modal = false;
         self.show_settings_modal = false;
         self.show_analytics_modal = true;
         self.search_overlay_open = false;
@@ -502,6 +512,7 @@ impl GuiState {
 
     /// Opens the settings dialog; see [`Self::open_analytics_modal`].
     pub fn open_settings_modal(&mut self) {
+        self.show_about_modal = false;
         self.show_analytics_modal = false;
         self.show_settings_modal = true;
         self.search_overlay_open = false;
@@ -578,10 +589,10 @@ mod tests {
         state.show_changelog_modal = false;
         assert!(!state.is_modal_open());
 
-        // Guide modal
-        state.show_guide_modal = true;
+        // About modal
+        state.show_about_modal = true;
         assert!(state.is_modal_open());
-        state.show_guide_modal = false;
+        state.show_about_modal = false;
         assert!(!state.is_modal_open());
 
         // Macro editor

@@ -77,13 +77,13 @@ fn scoped_slice<R>(ui: &mut Ui, rect: Rect, add_contents: impl FnOnce(&mut Ui) -
 /// Chrome and spacing of one [`render_modal_header`] call.
 ///
 /// The paddings stay per call site because the overlay main header uses 18/6/16, the
-/// overlay/macro presets dialogs 16/8/14 and the guide 20/8/16; the widget sequence itself is
-/// shared. The title and any extra actions are closures, so a two-line title (guide, changelog)
-/// or a header with controls (studio, script canvas) keeps its exact position.
+/// overlay/macro presets dialogs 16/8/14 and the about dialog 20/10/20; the widget sequence itself
+/// is shared. The title and any extra actions are closures, so a two-line title (changelog) or a
+/// header with controls (studio, script canvas) keeps its exact position.
 pub struct ModalHeader<'a> {
     /// Optional phosphor glyph shown before the title in the accent ink.
     pub glyph: Option<&'a str>,
-    /// Glyph size in points: 16 for the standard dialogs, 18 for the studio and guide headers.
+    /// Glyph size in points: 16 for the standard dialogs, 18 for the studio headers.
     pub glyph_size: f32,
     /// Tooltip of the header close glyph. An empty tip hides the glyph: the confirmation dialogs
     /// dismiss only through their own actions.

@@ -43,6 +43,10 @@ the run context — the same tokens other actions accept. The context always has
 Substitution works on the source text, so a `{...}` fragment inside a string literal is replaced as
 well. Quote values explicitly when they may contain spaces or quotes.
 
+PowerShell and Batch scripts also receive every context value as an environment variable named
+`SYN_<UPPERCASE_KEY>` — `$env:SYN_PROCESSNAME` / `%SYN_PROCESSNAME%`, `$env:SYN_PREVOUTPUT`, and so on.
+Lua scripts read the same values through `syn.get` instead.
+
 ## API
 
 The `syn` table is the only global Synector adds.

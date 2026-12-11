@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Synector is distributed under the MIT License (see [LICENSE](LICENSE)). This file lists the direct
+Synector is distributed under the MIT License (see [LICENSE](LICENSE)). This file lists the
 dependencies pinned by `Cargo.lock` that are compiled into the executable, and reproduces the license
 texts they use. Transitive dependencies carry their own license metadata and are resolved by Cargo.
 
@@ -15,7 +15,7 @@ Bundled assets are not Cargo packages and are not covered by the dependency tabl
 The fonts are bundled as binaries only. This file is shipped with the release and carries the
 OFL-1.1 and UFL-1.0 texts below.
 
-## Direct dependencies
+## Dependencies
 
 | Crate | Version | License | Upstream |
 | :--- | :--- | :--- | :--- |
@@ -39,11 +39,14 @@ OFL-1.1 and UFL-1.0 texts below.
 | **serde_json** | 1.0.157 | MIT OR Apache-2.0 | [github.com/serde-rs/json](https://github.com/serde-rs/json) |
 | **sha2** | 0.11.3 | MIT OR Apache-2.0 | [github.com/RustCrypto/hashes](https://github.com/RustCrypto/hashes) |
 | **tokio** | 1.54.1 | MIT | [github.com/tokio-rs/tokio](https://github.com/tokio-rs/tokio) |
+| **webbrowser** | 1.2.8 | MIT OR Apache-2.0 | [github.com/amodm/webbrowser-rs](https://github.com/amodm/webbrowser-rs) |
 | **windows** | 0.101.0 | MIT OR Apache-2.0 | [github.com/microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 | **winres** | 0.1.12 | MIT | [github.com/mxre/winres](https://github.com/mxre/winres) |
 | **zip** | 9.9.0 | MIT | [github.com/zip-rs/zip2](https://github.com/zip-rs/zip2) |
 
-`winres` is a build-time dependency; every other entry is compiled into the executable.
+`winres` is a build-time dependency; every other entry is compiled into the executable. `webbrowser`
+is enabled by eframe's `links` feature rather than declared directly; it launches the external
+documentation, release and issue links from the in-app About dialog.
 
 ## License texts
 

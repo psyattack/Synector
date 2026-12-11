@@ -4,6 +4,7 @@ pub static STRINGS: Strings = Strings {
     // Header Navigation (header_bar.rs)
     header_analytics_tip: "Analytics dashboard",
     header_settings_tip: "Settings",
+    header_about_tip: "About Synector",
     header_update_available: "Update v{} available — open release notes",
     header_update_downloading: "Downloading update {}%",
     header_search_placeholder: "SEARCH RULES, SETTINGS, ACTIONS...",
@@ -563,9 +564,6 @@ pub static STRINGS: Strings = Strings {
     settings_btn_check_updates: "CHECK FOR UPDATES",
     settings_btn_checking_updates: "CHECKING FOR UPDATES...",
 
-    // Inspector Footer (inspector.rs)
-    footer_guide_tip: "Editor Guide & Documentation",
-
     // Changelog Modal (changelog_modal.rs)
     changelog_eyebrow: "RELEASE CHANGELOG",
     changelog_btn_close: "CLOSE",
@@ -738,10 +736,6 @@ pub static STRINGS: Strings = Strings {
     inspector_script_placeholder: "# Enter script commands here...",
     inspector_macro_studio_title: "MACRO STUDIO",
     inspector_macro_studio_open: "OPEN →",
-
-    // Guide Modal
-    guide_eyebrow_sub: "EDITOR REFERENCE",
-    guide_chapters_hud: "GUIDE CHAPTERS",
 
     // Macro Studio
     macro_studio_title: "MACRO STUDIO",
@@ -1640,15 +1634,24 @@ pub static STRINGS: Strings = Strings {
     presets_save_failed: "Could not save the preset; see the log",
     presets_delete_failed: "Could not delete the preset; see the log",
 
-    // Guide modal (U03-001 / U16-013)
-    guide_eyebrow: "GUIDE",
-    guide_topic_architecture: "Concepts & Architecture",
-    guide_topic_shortcuts: "Shortcuts & Recording",
-    guide_topic_triggers: "Triggers Deep-Dive",
-    guide_topic_actions: "Actions Pipeline",
-    guide_topic_tokens: "Tokens & Context",
-    guide_topic_output_piping: "Output Piping & Data Flow",
-    guide_topic_recipes: "Practical Recipes",
+    // About dialog (about_modal.rs)
+    about_title: "ABOUT",
+    about_tagline: "Desktop automation and process supervision for Windows",
+    about_version: "Version {}",
+    about_links_section: "DOCUMENTATION",
+    about_docs_title: "Documentation",
+    about_docs_desc: "Guides, rule format, Lua scripting and FAQ",
+    about_github_title: "GitHub",
+    about_github_desc: "Source code, issues and discussions",
+    about_releases_title: "Releases",
+    about_releases_desc: "Release notes, downloads and version history",
+    about_bug_title: "Report a bug",
+    about_bug_desc: "Open an issue on GitHub",
+    about_credits_section: "CREDITS",
+    about_developer: "Developed by {}",
+    about_contributors: "Contributors",
+    about_license: "MIT License",
+    about_third_party: "Third-party notices",
 
     // Settings view (U03-004 + SETTINGS-UI needs)
     settings_updates_version: "Synector v{}",

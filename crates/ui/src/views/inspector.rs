@@ -425,13 +425,6 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                                 ui.add_space(2.0);
                             }
                             ui.horizontal(|ui| {
-                                // The footer mirrors the old grouping: the guide glyph leads at
-                                // the left edge and the action cluster trails, so the primary
-                                // action sits at the trailing edge (Cancel, Reset, Save).
-                                if widgets::glyph_button(ui, Glyph::Question, loc.footer_guide_tip).clicked() {
-                                    state.show_guide_modal = true;
-                                }
-
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 8.0;
 
@@ -939,8 +932,8 @@ mod tests {
         );
     }
 
-    /// The footer mirrors the studio grouping: the guide leads at the left edge and the action
-    /// cluster trails, so Cancel, Reset and the primary Save read left to right.
+    /// The footer keeps its action cluster at the trailing edge, so Cancel, Reset and the
+    /// primary Save read left to right.
     #[test]
     fn footer_mirrors_the_action_cluster() {
         let ctx = egui::Context::default();
@@ -969,13 +962,8 @@ mod tests {
         let cancel = x_of("CANCEL");
         let reset = x_of("RESET");
         let save = x_of("SAVE");
-        let guide = x_of(egui_phosphor::regular::QUESTION_MARK);
         assert!(cancel < reset, "Cancel must lead Reset: {cancel} vs {reset}");
         assert!(reset < save, "Reset must lead Save: {reset} vs {save}");
-        assert!(
-            guide < cancel,
-            "the guide leads the action cluster: {guide} vs {cancel}"
-        );
     }
 
     /// A rule with no action can never run, so the editor's primary action stays disabled until

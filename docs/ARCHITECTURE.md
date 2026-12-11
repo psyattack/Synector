@@ -21,7 +21,7 @@ Related documents: [documentation map](README.md) · [rule authoring](RULE_AUTHO
       <li>Hardware accelerated, high-DPI, dark and light palettes</li>
       <li>English and Russian locales (<code>crates/core/src/i18n</code>)</li>
       <li>Rule Builder, Macro Studio, Overlay Studio, Inspector</li>
-      <li>Global search, analytics and settings dialogs</li>
+      <li>Global search, analytics, settings and About dialogs</li>
     </ul>
   </div>
   <div class="docs-tier-link">
@@ -155,18 +155,17 @@ a `Frame` carries a literal corner radius instead of a metrics helper.
 
 The main window has no navigation tabs: the rules list is the only page, and the header owns the one
 rules search field, centered between the wordmark and the window caption buttons. Every other search
-field reuses the same outlined chrome, with widths and heights per call site. The analytics and
-settings surfaces are dialogs opened from two glyph buttons right of the field; the rules-list
+field reuses the same outlined chrome, with widths and heights per call site. The analytics, settings
+and About surfaces are dialogs opened from three glyph buttons right of the field; the rules-list
 toolbar opens the share and manage dialogs. The share dialog keeps its export/import page switch and
 the rules/library scope, and the manage dialog its global rules pause, in the modal header's leading
 cluster, so both bodies are content only. Every dialog joins `GuiState::is_modal_open()` on open,
 surrenders the search focus and uses the shared `Modal` open/close transition.
 
 There is no status bar: the content runs to the window bottom, and the update state lives in the
-header. A
-third glyph appears only while a release is waiting or downloading — an accent dot marks the former,
-the percentage and a thin progress bar the latter — and both states open the release-notes dialog,
-which owns the install and the GitHub links.
+header. A fourth glyph appears only while a release is waiting or downloading — an accent dot marks
+the former, the percentage and a thin progress bar the latter — and both states open the
+release-notes dialog, which owns the install and the GitHub links.
 
 Typing a query opens the global search overlay instead of a plain dropdown: a scrim `Area` covers
 everything below the header while a results panel groups matches by the surface that can consume
@@ -572,9 +571,10 @@ again when it applies the mutation.
 ## Logging and localization
 
 Every user-visible string lives in the `Strings` catalog (`crates/core/src/i18n/strings.rs`, `crates/core/src/i18n/en.rs`,
-`crates/core/src/i18n/ru.rs`). The in-app guide is the deliberate exception: its long prose is written as
-Russian/English branches inside `crates/ui/src/views/guide_modal.rs`, while its chrome labels come from
-`Strings`. Both language branches must be updated together.
+`crates/core/src/i18n/ru.rs`). The About dialog is fully catalog-backed and is the only in-app
+documentation entry: its outbound links point at the published documentation, GitHub, releases and the
+issue tracker, while the long-form manual stays in `docs/` and on the project site. Do not grow the
+dialog into a second in-app manual; a second copy drifts from the owning documents.
 
 Diagnostics go through `crate::logging` into daily files under `%LOCALAPPDATA%\Synector\logs\`; the
 level comes from `SYNECTOR_LOG` (`off|error|warn|info|debug|trace`, default `info`). File logging can

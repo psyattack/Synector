@@ -4,6 +4,7 @@ pub static STRINGS: Strings = Strings {
     // Header Navigation (header_bar.rs)
     header_analytics_tip: "Панель аналитики",
     header_settings_tip: "Настройки",
+    header_about_tip: "О программе",
     header_update_available: "Доступно обновление v{} — открыть примечания",
     header_update_downloading: "Загрузка обновления {}%",
     header_search_placeholder: "ПОИСК: ПРАВИЛА, НАСТРОЙКИ, ДЕЙСТВИЯ...",
@@ -563,9 +564,6 @@ pub static STRINGS: Strings = Strings {
     settings_btn_check_updates: "ПРОВЕРИТЬ ОБНОВЛЕНИЯ",
     settings_btn_checking_updates: "ПРОВЕРКА ОБНОВЛЕНИЙ...",
 
-    // Inspector Footer (inspector.rs)
-    footer_guide_tip: "Руководство по редактору и документация",
-
     // Changelog Modal (changelog_modal.rs)
     changelog_eyebrow: "СПИСОК ИЗМЕНЕНИЙ",
     changelog_btn_close: "ЗАКРЫТЬ",
@@ -738,10 +736,6 @@ pub static STRINGS: Strings = Strings {
     inspector_script_placeholder: "# Введите команды скрипта...",
     inspector_macro_studio_title: "МАКРО-СТУДИЯ",
     inspector_macro_studio_open: "ОТКРЫТЬ →",
-
-    // Guide Modal
-    guide_eyebrow_sub: "СПРАВОЧНИК РЕДАКТОРА",
-    guide_chapters_hud: "РАЗДЕЛЫ РУКОВОДСТВА",
 
     // Macro Studio
     macro_studio_title: "МАКРО-СТУДИЯ",
@@ -1640,15 +1634,24 @@ pub static STRINGS: Strings = Strings {
     presets_save_failed: "Не удалось сохранить пресет; подробности в журнале",
     presets_delete_failed: "Не удалось удалить пресет; подробности в журнале",
 
-    // Guide modal (U03-001 / U16-013)
-    guide_eyebrow: "СПРАВОЧНИК",
-    guide_topic_architecture: "Концепция и Архитектура",
-    guide_topic_shortcuts: "Горячие клавиши и Запись",
-    guide_topic_triggers: "Все виды Триггеров",
-    guide_topic_actions: "Пайплайн Действий",
-    guide_topic_tokens: "Токены и Контекст",
-    guide_topic_output_piping: "Output Piping (Вывод)",
-    guide_topic_recipes: "Практические Рецепты",
+    // About dialog (about_modal.rs)
+    about_title: "О ПРОГРАММЕ",
+    about_tagline: "Автоматизация рабочего стола и управление процессами в Windows",
+    about_version: "Версия {}",
+    about_links_section: "ДОКУМЕНТАЦИЯ",
+    about_docs_title: "Документация",
+    about_docs_desc: "Руководства, формат правил, Lua и FAQ",
+    about_github_title: "GitHub",
+    about_github_desc: "Исходный код, issues и обсуждения",
+    about_releases_title: "Релизы",
+    about_releases_desc: "Что нового, загрузки и история версий",
+    about_bug_title: "Сообщить об ошибке",
+    about_bug_desc: "Открыть issue на GitHub",
+    about_credits_section: "АВТОРЫ",
+    about_developer: "Разработчик: {}",
+    about_contributors: "Участники проекта",
+    about_license: "Лицензия MIT",
+    about_third_party: "Сторонние компоненты",
 
     // Settings view (U03-004 + SETTINGS-UI needs)
     settings_updates_version: "Synector v{}",

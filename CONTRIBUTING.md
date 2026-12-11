@@ -81,7 +81,7 @@ link the CLI crate, and a crate must not reach into a layer above it.
 | GUI state, drafts, undo, IPC calls | `crates/ui/src/state/` (facade `crates/ui/src/state.rs`) |
 | Preset library writes shared by the overlay and macro studios | `crates/ui/src/state/library_write.rs` |
 | Views and inspectors | `crates/ui/src/views/`; the inspector, rules view, overlay studio and macro studio are module trees: `crates/ui/src/views/inspector/` (facade `crates/ui/src/views/inspector.rs`), `crates/ui/src/views/rules_view/` (facade `crates/ui/src/views/rules_view.rs`), `crates/ui/src/views/overlay_modal/` (facade `crates/ui/src/views/overlay_modal.rs`), `crates/ui/src/views/macro_modal/` (facade `crates/ui/src/views/macro_modal.rs`) |
-| Window header, global search and header dialogs | `crates/ui/src/views/header_bar.rs` (the one rules search and the analytics/settings glyphs), `crates/ui/src/views/global_search.rs` (grouped results overlay and the query handoff), `crates/ui/src/views/analytics_modal.rs`, `crates/ui/src/views/settings_modal.rs` |
+| Window header, global search and header dialogs | `crates/ui/src/views/header_bar.rs` (the one rules search and the analytics/settings/about glyphs), `crates/ui/src/views/global_search.rs` (grouped results overlay and the query handoff), `crates/ui/src/views/analytics_modal.rs`, `crates/ui/src/views/settings_modal.rs`, `crates/ui/src/views/about_modal.rs` |
 | Analytics collector and chart primitives | `crates/daemon/src/analytics.rs` (rolling window, outcomes, live CPU/RAM), `crates/core/src/models/analytics.rs` (wire snapshot), `crates/ui/src/components/charts.rs` (line, donut, bars, sparkline) |
 | Shared widgets and renderers | `crates/ui/src/components/`; the rule-card and condition glyph tables shared by the rules list and the inspector live in `crates/ui/src/views/rule_summary.rs` |
 | Catalog modal shell (entry definition, chrome, filtering, lifecycle) | `crates/ui/src/components/catalog_modal.rs`; per-kind tables and commit adapters stay in `crates/ui/src/views/catalogs/` |
@@ -89,7 +89,7 @@ link the CLI crate, and a crate must not reach into a layer above it.
 | Studio preset picker shared by the overlay and macro studios | `crates/ui/src/views/presets.rs` (each studio keeps its own modal shell, data source and load/delete/save effects) |
 | Design tokens and palettes | `crates/ui/src/theme/` (facade `crates/ui/src/theme.rs`; `tokens`, `metrics`, `style`, `motion`, `paint`, `fonts`); the `AppTheme` type, its defaults and the Windows palette lookup live in `crates/core/src/config/sections/settings.rs` |
 | Localization | `crates/core/src/i18n.rs` (catalogs, `Language`, Windows UI-language detection), `crates/core/src/i18n/strings.rs`, `crates/core/src/i18n/en.rs`, `crates/core/src/i18n/ru.rs` |
-| In-app guide | `crates/ui/src/views/guide_modal.rs` |
+| About dialog and outbound documentation links | `crates/ui/src/views/about_modal.rs` |
 | CLI rule authoring | `crates/cli/src/lib.rs` (facade); command parsing in `args`, command bodies in `commands`, discovery/templates in `discovery`, exchange formats in `share`/`rules_io`, and the offline→daemon adapter in `target` |
 | Console CLI entry point | `crates/cli/src/main.rs` (console-subsystem `Synector-cli.exe`) |
 | Process entry, runtime dispatch and argv vocabulary | `src/app/` (facade `src/app.rs`); cross-process flag spellings in `crates/core/src/arg_spellings.rs` |
@@ -137,9 +137,8 @@ steps in the pull request.
 User-visible GUI strings belong to `Strings` in `crates/core/src/i18n/strings.rs`, with values in `crates/core/src/i18n/en.rs`
 and `crates/core/src/i18n/ru.rs`; views must not embed literals. The same `{...}` placeholders must appear in the
 English and Russian value of a field — `test_catalog_placeholder_parity` fails the test suite when
-they differ. The in-app guide is the documented exception: its long prose uses Russian/English
-branches in `crates/ui/src/views/guide_modal.rs`, and both branches must be updated together. Chrome labels
-in the guide still come from `Strings`.
+they differ. The About dialog follows the same rule: its labels and descriptions come from `Strings`,
+and the long-form documentation is not compiled into the binary.
 
 Documentation has one owner per topic, listed in [docs/README.md](docs/README.md): update the owning
 file and link to it instead of copying its content. When dependencies change, update

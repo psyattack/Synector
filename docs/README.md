@@ -42,6 +42,6 @@ The project landing page is published from the `gh-pages` branch:
   `FAQ.md`, release mechanics to `RELEASING.md`, and the module map to `CONTRIBUTING.md`.
 - **Link, do not copy.** When a detail is already documented in its owner file, reference it. This
   keeps `README.md` and the docs from drifting.
-- **Keep both languages in sync.** `README.md` and `README.ru.md` are mirrors; GUI strings live in
-  both i18n catalogs, and the in-app guide has Russian and English branches.
+- **Keep both languages in sync.** `README.md` and `README.ru.md` are mirrors, and GUI strings live in
+  both i18n catalogs.
 - **Update this index** when a document is added, renamed or removed.

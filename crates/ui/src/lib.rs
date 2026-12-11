@@ -10,6 +10,7 @@ use eframe::App;
 use components::widgets;
 use state::GuiState;
 use theme::{Tokens, apply_theme};
+use views::about_modal::render_about_modal;
 use views::analytics_modal::render_analytics_modal;
 use views::catalogs::action::render_action_catalog_modal;
 use views::catalogs::condition::render_condition_catalog_modal;
@@ -17,7 +18,6 @@ use views::catalogs::element::render_element_catalog_modal;
 use views::catalogs::trigger::render_trigger_catalog_modal;
 use views::changelog_modal::render_changelog_modal;
 use views::global_search::render_global_search;
-use views::guide_modal::render_guide_modal;
 use views::header_bar::render_header_bar;
 use views::inspector::render_inspector_drawer;
 use views::macro_modal::{render_macro_modal, render_macro_presets_modal};
@@ -272,11 +272,11 @@ impl App for SynectorApp {
         render_manage_modal(&ctx, &mut self.state);
         render_analytics_modal(&ctx, &mut self.state);
 
+        // 8.4. About dialog: identity, version and the outbound documentation links
+        render_about_modal(&ctx, &mut self.state);
+
         // 9. Centered Changelog & Release Notes Modal
         render_changelog_modal(&ctx, &mut self.state);
-
-        // 10. Centered Editor Guide & Documentation Modal
-        render_guide_modal(&ctx, &mut self.state);
 
         // 7. Borderless Window Edges (8-direction border resize & hairline stroke)
         widgets::window_edges(&ctx);

@@ -19,7 +19,7 @@
 - [ ] `cargo check`, `cargo test` and `cargo clippy -- -D warnings` pass locally.
 - [ ] New behavior is covered by a unit test next to the code, or the PR explains why it cannot be.
 - [ ] User-visible strings are in both `src/i18n/en.rs` and `src/i18n/ru.rs`.
-- [ ] The in-app guide was updated in both language branches if builder behavior changed.
+- [ ] The About dialog's links and labels were updated together with the documentation they point at.
 - [ ] Documentation was updated in the owning file (README/README.ru, ARCHITECTURE, RULE_AUTHORING,
       FAQ, EXAMPLES, RELEASING); new or renamed documents are registered in `docs/README.md`.
 - [ ] `README.md` and `README.ru.md` still match, if either changed.
