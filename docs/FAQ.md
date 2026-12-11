@@ -44,6 +44,7 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
   - [The daemon does not start or exits immediately](#the-daemon-does-not-start-or-exits-immediately)
   - [An overlay is not visible](#an-overlay-is-not-visible)
   - [A macro does not register in a game](#a-macro-does-not-register-in-a-game)
+  - [A kill action fails with "taskkill failed with exit code Some(1)"](#a-kill-action-fails-with-taskkill-failed-with-exit-code-some1)
   - [Audio actions fail](#audio-actions-fail)
   - [High CPU or constant disk writes](#high-cpu-or-constant-disk-writes)
   - [The webhook port is busy](#the-webhook-port-is-busy)
@@ -87,6 +88,15 @@ Synector starts elevated by default; `--no-elevate` opts out. Elevation is neede
 - silent autostart through Task Scheduler.
 
 Rules that do not touch an elevated target work without elevation.
+
+On Windows 11 with **Administrator protection** enabled, a Task Scheduler entry that runs "with
+highest privileges" starts Synector *without* administrator rights: the task hands over the user's
+full token at the normal integrity level, and Windows then blocks it from touching elevated windows
+and processes. Synector therefore registers its autostart entry with the ordinary run level on such
+a system (the highest level on classic UAC) and elevates itself through the Windows elevation prompt,
+exactly like a manual start. An autostart entry created by an older version is repaired the first time
+Synector starts with administrator rights — start it manually once after updating. If you decline the
+prompt, the app keeps running without elevation.
 
 ### Does Synector start with Windows?
 
@@ -365,6 +375,14 @@ DirectInput games, but some titles and anti-cheat systems ignore or flag synthet
 Synector elevated if the game is elevated, because Windows otherwise blocks input into a
 higher-privilege process. Camera turns should be recorded in the same coordinate mode the game
 expects. Use automation only where the application permits it.
+
+### A kill action fails with "taskkill failed with exit code Some(1)"
+
+The action runs `taskkill`. Exit code 1 means the process was found but Windows refused the request:
+either Synector lacks administrator rights over an elevated target (see
+[Do I need to run as administrator?](#do-i-need-to-run-as-administrator)), or the target has no
+window to close gracefully. Turn on **Force terminate** in the kill action to send `/F`, and make
+sure Synector itself runs elevated.
 
 ### Audio actions fail
 

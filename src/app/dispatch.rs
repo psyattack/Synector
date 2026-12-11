@@ -95,10 +95,32 @@ pub(crate) fn run() {
     }
 
     // 8. Auto-elevate to Administrator rights by default for system-wide ETW & UIPI input control.
+    //    The decision reads the token's integrity level: a Windows 11 "highest available" task can
+    //    start this build with a full token at Medium integrity, which has the UAC flag but no
+    //    administrator rights, so it must relaunch like any other unelevated start. The relaunch
+    //    carries ELEVATION_RETRY and never elevates again.
     #[cfg(windows)]
-    if !launch.no_elevate() && crate::app::elevation::try_self_elevate(&launch) {
-        synector_core::logging::info("APP", "Not elevated: relaunching Synector as administrator");
-        return;
+    if !launch.no_elevate() && !launch.elevation_retry() {
+        if crate::app::elevation::relaunch_elevated(&launch) {
+            synector_core::logging::info("APP", "Not elevated: relaunching Synector as administrator");
+            return;
+        }
+        if !synector_platform::process_info::is_elevated() {
+            synector_core::logging::warn(
+                "APP",
+                "Self-elevation did not produce administrator rights; continuing unelevated",
+            );
+        }
+    }
+    #[cfg(windows)]
+    if !launch.no_elevate()
+        && launch.elevation_retry()
+        && !synector_platform::process_info::is_elevated()
+    {
+        synector_core::logging::warn(
+            "APP",
+            "The elevated relaunch still runs without administrator rights; continuing",
+        );
     }
 
     if launch.is_daemon() {

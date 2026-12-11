@@ -98,9 +98,18 @@ or `Manual Run`.
 
 Synector runs elevated by default (`--no-elevate` opts out). Elevation enables kernel ETW process
 tracing, UIPI-safe input simulation into elevated applications, and silent highest-privilege logon
-autostart through Task Scheduler. The GUI forwards `--no-elevate` to the daemon it spawns and reports
-its own executable path as `--gui-exe <path>`, so a portable update can target the real executable
-after the window is closed (see [Installation forms and updates](#installation-forms-and-updates)).
+autostart through Task Scheduler. The process decides by its token's **integrity level**, not by the
+UAC elevation flag: Windows 11 with Administrator protection can hand a "highest available" scheduled
+task a full token at Medium integrity, which reports as elevated yet holds no administrator rights.
+The autostart task therefore asks for the **least-privilege** run level while that mode is on
+(`autorun::desired_task_run_level`, switch `TypeOfAdminApprovalMode`) and for the highest level on a
+classic UAC system, and an unelevated start relaunches itself through `runas` with the one-shot
+`--elevation-retry` marker; a launch carrying that marker never elevates again. A task left at the
+old level by an earlier version is repaired by the first start that holds administrator rights, and
+one that cannot be repaired yet logs a warning. The GUI forwards `--no-elevate` to the daemon it
+spawns and reports its own executable path as `--gui-exe <path>`, so a portable update can target the
+real executable after the window is closed (see
+[Installation forms and updates](#installation-forms-and-updates)).
 
 `src/app/` (entered from `src/main.rs`) dispatches in a fixed order: standalone overlay windows →
 runtime argument validation → `--help` → pending-update evaluation → update-file cleanup →

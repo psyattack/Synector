@@ -28,6 +28,14 @@ pub const STATUS: &str = "--status";
 /// Opts out of the default self-elevation (`--no-elevate`).
 pub const NO_ELEVATE: &str = "--no-elevate";
 
+/// Marks the relaunch this process made to obtain administrator rights (`--elevation-retry`).
+///
+/// The UAC flag is not proof of administrator rights: Windows 11 Administrator Protection can hand
+/// a "highest available" scheduled task a full token at Medium integrity, so the autostart daemon
+/// elevates itself through `runas`. The marker keeps a relaunch that still comes back without the
+/// High label from elevating again in a loop.
+pub const ELEVATION_RETRY: &str = "--elevation-retry";
+
 /// Marks a daemon spawned by the GUI (`--spawned-by-gui`).
 pub const SPAWNED_BY_GUI: &str = "--spawned-by-gui";
 

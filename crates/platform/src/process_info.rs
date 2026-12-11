@@ -101,32 +101,85 @@ pub fn find_exe_path_by_name(process_name: &str) -> Option<String> {
         None
     }
 
+/// The first administrator integrity level (`SECURITY_MANDATORY_HIGH_RID`).
+#[cfg(windows)]
+const SECURITY_MANDATORY_HIGH_RID: u32 = 0x3000;
+
+/// Whether this process holds administrator rights that actually apply.
+///
+/// The UAC elevation flag alone is not proof. Windows 11 with Administrator Protection lets a
+/// "highest available" scheduled task start an `asInvoker` executable with the user's full token
+/// at the **Medium** integrity level: `TokenElevation` reports elevated, while UIPI and every
+/// integrity check still treat the process as an ordinary user, so it cannot terminate, message or
+/// inject into an elevated window or game. Those checks read the token's integrity label, so the
+/// label — High or above — is the authority here.
 #[cfg(windows)]
 pub fn is_elevated() -> bool {
+    current_integrity_rid().is_some_and(|rid| rid >= SECURITY_MANDATORY_HIGH_RID)
+}
+
+/// Integrity level of the current process token (a `SECURITY_MANDATORY_*_RID`), when readable.
+#[cfg(windows)]
+fn current_integrity_rid() -> Option<u32> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows::Win32::Security::{
-        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
-    };
+    use windows::Win32::Security::TOKEN_QUERY;
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
-    unsafe {
-        let mut token = HANDLE::default();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_ok() {
-            let mut elevation = TOKEN_ELEVATION::default();
-            let mut ret_len = 0u32;
-            let success = GetTokenInformation(
-                token,
-                TokenElevation,
-                Some(&mut elevation as *mut _ as *mut _),
-                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-                &mut ret_len,
-            )
-            .is_ok();
-            let _ = CloseHandle(token);
-            if success {
-                return elevation.TokenIsElevated != 0;
-            }
-        }
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.ok()?;
+    let rid = unsafe { token_integrity_rid(token) };
+    let _ = unsafe { CloseHandle(token) };
+    rid
+}
+
+/// Reads the last SID sub-authority of `TokenIntegrityLevel` from an open process token.
+#[cfg(windows)]
+unsafe fn token_integrity_rid(token: windows::Win32::Foundation::HANDLE) -> Option<u32> {
+    use windows::Win32::Security::{
+        GetTokenInformation, TokenIntegrityLevel, TOKEN_MANDATORY_LABEL,
+    };
+
+    let mut needed = 0u32;
+    let _ = unsafe { GetTokenInformation(token, TokenIntegrityLevel, None, 0, &mut needed) };
+    if needed == 0 {
+        return None;
     }
-    false
+    // The label holds a SID pointer, so the buffer must stay pointer-aligned.
+    let mut buffer = vec![0u64; (needed as usize).div_ceil(std::mem::size_of::<u64>())];
+    unsafe {
+        GetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            Some(buffer.as_mut_ptr() as *mut _),
+            needed,
+            &mut needed,
+        )
+        .ok()?;
+    }
+    let label = buffer.as_ptr() as *const TOKEN_MANDATORY_LABEL;
+    let sid = unsafe { (*label).Label.Sid };
+    if sid.0.is_null() {
+        return None;
+    }
+    let sid = sid.0 as *const windows::Win32::Security::SID;
+    let count = unsafe { (*sid).SubAuthorityCount } as usize;
+    if count == 0 {
+        return None;
+    }
+    Some(unsafe { *(*sid).SubAuthority.as_ptr().add(count - 1) })
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// Elevation follows the integrity label, not the UAC flag: a full token at Medium integrity
+    /// (what a "highest available" task yields under Windows 11 Administrator Protection) is not
+    /// an administrator for UIPI or for any access check the daemon relies on.
+    #[test]
+    fn test_elevation_follows_the_integrity_label() {
+        let rid = current_integrity_rid().expect("the process token carries an integrity label");
+        assert!(rid >= 0x1000, "an integrity level is at least Low: {rid:#x}");
+        assert_eq!(is_elevated(), rid >= SECURITY_MANDATORY_HIGH_RID);
+    }
 }

@@ -90,6 +90,17 @@ fn log_startup() {
             synector_core::logging::current_log_path().display()
         ),
     );
+    // The integrity level decides whether elevated windows and processes are reachable at all; a
+    // logon task can hand over a token that reports as elevated yet carries no administrator
+    // rights, so the effective state is recorded once at start-up.
+    if synector_platform::process_info::is_elevated() {
+        synector_core::logging::info("DAEMON", "Daemon process holds administrator rights");
+    } else {
+        synector_core::logging::warn(
+            "DAEMON",
+            "Daemon process runs without administrator rights; elevated targets are unreachable",
+        );
+    }
     println!("[DAEMON] Initializing Synector background daemon...");
 }
 

@@ -37,6 +37,8 @@ pub(crate) enum Argument {
     Daemon,
     Status,
     NoElevate,
+    /// The relaunch this process made to obtain administrator rights (see `ELEVATION_RETRY`).
+    ElevationRetry,
     SpawnedByGui,
     RunRule,
     OverlayWindow,
@@ -102,6 +104,14 @@ pub(crate) const ARGS: &[ArgSpec] = &[
     ArgSpec {
         spelling: synector_core::arg_spellings::NO_ELEVATE,
         argument: Argument::NoElevate,
+        claims: &[Surface::Runtime],
+        arity: Arity::Switch,
+    },
+    // One-shot marker of the `runas` relaunch: a launch that still lacks the High integrity label
+    // must not elevate again and spawn an endless chain of processes. Hidden from the usage text.
+    ArgSpec {
+        spelling: synector_core::arg_spellings::ELEVATION_RETRY,
+        argument: Argument::ElevationRetry,
         claims: &[Surface::Runtime],
         arity: Arity::Switch,
     },
@@ -246,6 +256,15 @@ impl LaunchContext {
     /// The user's `--no-elevate` opt-out, computed once for the whole process tree.
     pub(crate) fn no_elevate(&self) -> bool {
         self.no_elevate
+    }
+
+    /// Whether this process is the relaunch a previous one made to obtain administrator rights.
+    ///
+    /// Such a launch never elevates again: if the `runas` relaunch still came back without the
+    /// High integrity label (a policy refusing to hand out a High token, for example), retrying
+    /// would only spawn an endless chain of processes.
+    pub(crate) fn elevation_retry(&self) -> bool {
+        has_argument(&self.argv, Argument::ElevationRetry)
     }
 
     /// The process id a freshly updated build must wait for, if the updater passed one.
@@ -409,8 +428,15 @@ pub(crate) fn quote_windows_argument(argument: &str) -> String {
     synector_platform::win_args::quote_windows_argument(argument)
 }
 
+/// Reconstructs the command line of the elevated relaunch.
+///
+/// The arguments of this launch are kept exactly (empty ones included) and the one-shot
+/// [`ELEVATION_RETRY`](synector_core::arg_spellings::ELEVATION_RETRY) marker is appended, so the
+/// relaunched process knows it must not elevate again.
 pub(crate) fn build_elevation_arguments(args: &[String]) -> String {
-    synector_platform::win_args::join_windows_arguments(args)
+    let mut arguments = args.to_vec();
+    arguments.push(synector_core::arg_spellings::ELEVATION_RETRY.to_string());
+    synector_platform::win_args::join_windows_arguments(&arguments)
 }
 
 #[cfg(test)]
@@ -705,6 +731,8 @@ mod tests {
         "--gui-exe",
         "--overlay-window",
         "--wait-for-pid",
+        // The marker of this process's own `runas` relaunch; the user never types it.
+        "--elevation-retry",
     ];
 
     /// The spellings `RUNTIME_USAGE` advertises, as whole tokens (`[--gui` → `--gui`).
@@ -844,8 +872,16 @@ mod tests {
     #[test]
     fn test_build_elevation_arguments_keeps_empty_arguments() {
         let command_line = build_elevation_arguments(&args(&["--gui", "", "a b"]));
-        assert_eq!(command_line, "--gui \"\" \"a b\"");
-        assert_eq!(parse_arguments(&command_line), args(&["--gui", "", "a b"]));
+        assert_eq!(command_line, "--gui \"\" \"a b\" --elevation-retry");
+        let expected = args(&["--gui", "", "a b", "--elevation-retry"]);
+        assert_eq!(parse_arguments(&command_line), expected);
+
+        // The relaunch is a normal runtime invocation, and it is recognised as the retry so it
+        // never elevates itself again.
+        assert_eq!(validate_runtime_arguments(&expected), Ok(()));
+        let launch = launch_context(&["Synector.exe", "--gui", "--elevation-retry"]);
+        assert!(launch.elevation_retry());
+        assert!(!launch.no_elevate());
     }
 
     /// Parses the arguments after the program name, which is how ShellExecuteExW and shortcut

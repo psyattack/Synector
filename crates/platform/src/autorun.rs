@@ -108,6 +108,29 @@ fn scheduled_task_command(task_name: &str) -> Option<PathBuf> {
     parse_task_command(&result.stdout).map(PathBuf::from)
 }
 
+/// Extracts the `<RunLevel>` value from a Task Scheduler XML definition.
+///
+/// Task Scheduler omits the element for the ordinary (least-privilege) level, which is the schema
+/// default; a missing element therefore reads as `LeastPrivilege`.
+fn parse_task_run_level(xml: &str) -> Option<String> {
+    let lower = xml.to_ascii_lowercase();
+    let Some(start) = lower.find("<runlevel>") else {
+        return Some(TaskRunLevel::Limited.xml_value().to_string());
+    };
+    let tail = &xml[start + "<runlevel>".len()..];
+    let end = tail.to_ascii_lowercase().find("</runlevel>")?;
+    let value = tail[..end].trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+fn scheduled_task_run_level(task_name: &str) -> Option<String> {
+    let result = run_schtasks(&["/query", "/tn", task_name, "/xml"]).ok()?;
+    if !result.success {
+        return None;
+    }
+    parse_task_run_level(&result.stdout)
+}
+
 fn task_exists(task_name: &str) -> bool {
     run_schtasks(&["/query", "/tn", task_name])
         .map(|result| result.success)
@@ -122,6 +145,76 @@ fn paths_equal(a: &Path, b: &Path) -> bool {
             .to_ascii_lowercase()
     }
     !a.as_os_str().is_empty() && !b.as_os_str().is_empty() && normalize(a) == normalize(b)
+}
+
+/// The run level an autostart task must request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TaskRunLevel {
+    /// Let Windows start the build with the highest token it hands out.
+    Highest,
+    /// Ask for the ordinary token and let the process elevate itself.
+    Limited,
+}
+
+impl TaskRunLevel {
+    /// The `<RunLevel>` value the task definition carries for this level.
+    fn xml_value(self) -> &'static str {
+        match self {
+            Self::Highest => "HighestAvailable",
+            Self::Limited => "LeastPrivilege",
+        }
+    }
+
+    /// The `schtasks /rl` value, when the level needs the flag (`limited` is the default).
+    fn schtasks_flag(self) -> Option<&'static str> {
+        match self {
+            Self::Highest => Some("highest"),
+            Self::Limited => None,
+        }
+    }
+}
+
+/// The run level the autostart task must request on this system.
+///
+/// Windows 11 Administrator Protection keeps administrator rights out of the logon session and
+/// grants them per elevation request. A "highest available" task then starts an `asInvoker` image
+/// with the full token at the **Medium** integrity level, which has no administrator rights; the
+/// task therefore asks for the ordinary level and the process elevates itself through `runas`
+/// exactly like a manual start. On a classic UAC system the highest level stays correct: it starts
+/// the build with a real administrator token and no elevation prompt.
+fn desired_task_run_level() -> TaskRunLevel {
+    if administrator_protection_enabled() {
+        TaskRunLevel::Limited
+    } else {
+        TaskRunLevel::Highest
+    }
+}
+
+/// Whether Windows 11 Administrator Protection is active.
+///
+/// The policy switch the feature leaves in `Policies\System` is `TypeOfAdminApprovalMode`; it is
+/// absent (or zero) on a classic UAC system.
+fn administrator_protection_enabled() -> bool {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
+
+    let subkey = HSTRING::from("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System");
+    let value = HSTRING::from("TypeOfAdminApprovalMode");
+    let mut mode = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR(subkey.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut mode as *mut _ as *mut std::ffi::c_void),
+            Some(&mut size),
+        )
+    };
+    status == ERROR_SUCCESS && mode != 0
 }
 
 fn masked_daemon_path() -> PathBuf {
@@ -208,10 +301,21 @@ pub fn ensure_autorun_target_current(mask_daemon_process: bool) {
     } else {
         APP_NAME
     };
-    if let Some(command) = scheduled_task_command(task_name) {
-        if paths_equal(&command, &expected) {
-            return;
-        }
+    let desired_level = desired_task_run_level();
+    let command_current = scheduled_task_command(task_name)
+        .is_some_and(|command| paths_equal(&command, &expected));
+    let level_current = scheduled_task_run_level(task_name)
+        .is_some_and(|level| level.eq_ignore_ascii_case(desired_level.xml_value()));
+    if command_current && level_current {
+        return;
+    }
+    if !level_current && !crate::process_info::is_elevated() {
+        // A task created with the highest level cannot be rewritten from the token it produces on
+        // such a system: only a start that already holds administrator rights may repair it.
+        synector_core::logging::warn(
+            "AUTORUN",
+            "The autostart task requests the wrong run level and cannot be repaired without administrator rights; start Synector once with administrator rights to repair it",
+        );
     }
     synector_core::logging::info(
         "AUTORUN",
@@ -284,7 +388,8 @@ fn enable_autostart(active_name: &str, mask_daemon_process: bool) -> Result<(), 
     }
 
     let cmd = format!("\"{}\" --daemon", exe_path.to_string_lossy());
-    let result = run_schtasks(&[
+    let run_level = desired_task_run_level();
+    let mut args = vec![
         "/create",
         "/tn",
         active_name,
@@ -292,10 +397,12 @@ fn enable_autostart(active_name: &str, mask_daemon_process: bool) -> Result<(), 
         &cmd,
         "/sc",
         "onlogon",
-        "/rl",
-        "highest",
-        "/f",
-    ])?;
+    ];
+    if let Some(flag) = run_level.schtasks_flag() {
+        args.extend(["/rl", flag]);
+    }
+    args.push("/f");
+    let result = run_schtasks(&args)?;
     if !result.success {
         return Err(schtasks_error(
             "Failed to create the Task Scheduler task",
@@ -392,8 +499,40 @@ mod tests {
     }
 
     #[test]
-    fn test_decode_schtasks_output_utf8_and_utf16() {
-        assert!(decode_schtasks_output(b"<?xml version=\"1.0\"?><Task/>").contains("<Task/>"));
+    fn test_parse_task_run_level() {
+        let xml = r#"<Task><Principals><Principal id="Author">
+            <RunLevel>HighestAvailable</RunLevel>
+            </Principal></Principals></Task>"#;
+        assert_eq!(parse_task_run_level(xml).as_deref(), Some("HighestAvailable"));
+
+        let limited = r#"<Task><Principals><Principal id="Author">
+            <RunLevel>LeastPrivilege</RunLevel>
+            </Principal></Principals></Task>"#;
+        assert_eq!(parse_task_run_level(limited).as_deref(), Some("LeastPrivilege"));
+        // Task Scheduler omits the element for its default level.
+        assert_eq!(
+            parse_task_run_level("<Task></Task>").as_deref(),
+            Some("LeastPrivilege")
+        );
+    }
+
+    /// The task asks for the ordinary run level exactly when the system would hand out a token
+    /// without administrator rights for the highest one, and the XML value it must then carry is
+    /// the "least privilege" one.
+    #[test]
+    fn test_task_run_level_values() {
+        assert_eq!(TaskRunLevel::Highest.xml_value(), "HighestAvailable");
+        assert_eq!(TaskRunLevel::Highest.schtasks_flag(), Some("highest"));
+        assert_eq!(TaskRunLevel::Limited.xml_value(), "LeastPrivilege");
+        assert_eq!(
+            TaskRunLevel::Limited.schtasks_flag(),
+            None,
+            "the ordinary level is schtasks' default and must not pass /rl"
+        );
+    }
+
+    #[test]
+    fn test_decode_schtasks_output_utf8_and_utf16() {        assert!(decode_schtasks_output(b"<?xml version=\"1.0\"?><Task/>").contains("<Task/>"));
 
         let mut utf16 = vec![0xFF, 0xFE];
         for unit in "<Task/>".encode_utf16() {
