@@ -8,6 +8,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::actions::{ActionRunner, SpawnedResource};
 use crate::rule_call;
 use synector_core::models::{Action, ProcessMatchMode, ResourceLifetime, Rule, ScheduleType, Trigger};
+use synector_platform::command::CommandCancellation;
 
 use super::executions::{next_execution_id, ActionCompletionEvent, ExecutionOrigin, OwnedOverlay, OwnedProcess, OwnedResource, PipelineOutcome, PrimaryProcess, RuleCallRuntime, RuleCallStart, RuleSkip};
 use super::DaemonEngine;
@@ -18,9 +19,10 @@ use super::DaemonEngine;
 type RunFinished = Arc<AtomicBool>;
 
 /// Drop guard shared by every pipeline spawn path. It reports the execution as finished even when
-/// the task is aborted, releases simulated inputs and resolves a `wait: true` rule call. A run with
-/// no reported outcome died before finishing, so the guard records the abort here: that is the one
-/// place that sees every stop path, including a task abort and a daemon shutdown.
+/// the task is aborted, releases simulated inputs, kills a script the run left behind and resolves
+/// a `wait: true` rule call. A run with no reported outcome died before finishing, so the guard
+/// records the abort here: that is the one place that sees every stop path, including a task abort
+/// and a daemon shutdown.
 struct ExecGuard {
     id: u64,
     rule_id: String,
@@ -29,11 +31,15 @@ struct ExecGuard {
     tx: mpsc::UnboundedSender<ActionCompletionEvent>,
     /// Resolves a `wait: true` rule call when the pipeline ends or is aborted.
     completion: Option<oneshot::Sender<()>>,
+    /// Kill switch for a script that is still running when the next pipeline ends. A script has no
+    /// deadline of its own, so the guard's drop is what makes a stop actually stop it.
+    cancel: Arc<CommandCancellation>,
 }
 
 impl Drop for ExecGuard {
     fn drop(&mut self) {
         synector_platform::input::release_all_simulated_inputs();
+        self.cancel.cancel();
         crate::rule_activity::mark_finished(&self.rule_id);
         if !self.finished.load(Ordering::Relaxed) {
             let _ = self.tx.send(ActionCompletionEvent::RunOutcome {
@@ -65,6 +71,9 @@ pub(super) struct PipelineRun<'a> {
     /// Cleared at the first step of a run and set when the run reports its outcome, so an
     /// `ExecGuard` can tell a finished run from an aborted one.
     pub(super) finished: Option<&'a AtomicBool>,
+    /// Stops a script that is still running when the run ends before the script exits. `None` for
+    /// the offline `--run-rule` runner, which has no stop path.
+    pub(super) cancel: Option<Arc<CommandCancellation>>,
 }
 
 /// Owned input of one spawned action pipeline. [`PipelineRun`] borrows these fields, so the task
@@ -77,6 +86,7 @@ struct OwnedPipelineRun {
     pid: u32,
     stop_on_error: bool,
     finished: RunFinished,
+    cancel: Arc<CommandCancellation>,
 }
 
 /// Progress sink for [`run_step_loop`]. The engine turns these callbacks into
@@ -103,6 +113,7 @@ pub(crate) async fn run_step_loop<O: PipelineObserver>(
     actions: &[Action],
     ctx: &mut HashMap<String, String>,
     stop_on_error: bool,
+    cancel: Option<Arc<CommandCancellation>>,
     observer: &mut O,
 ) -> bool {
     use crate::actions::ActionOutcome;
@@ -112,7 +123,7 @@ pub(crate) async fn run_step_loop<O: PipelineObserver>(
     for (step_idx, action) in actions.iter().enumerate() {
         observer.step_started(step_idx, total_steps);
 
-        match ActionRunner::execute_with_output(action, ctx).await {
+        match ActionRunner::execute_with_output_cancellable(action, ctx, cancel.clone()).await {
             Ok(ActionOutcome::Continue(out_opt)) => {
                 if let Some(out) = out_opt {
                     ctx.insert("PrevOutput".to_string(), out.clone());
@@ -294,7 +305,7 @@ pub(super) async fn run_action_pipeline(
         pid: run.pid,
         finished: run.finished,
     };
-    run_step_loop(run.actions, ctx, run.stop_on_error, &mut observer).await
+    run_step_loop(run.actions, ctx, run.stop_on_error, run.cancel, &mut observer).await
 }
 
 impl DaemonEngine {
@@ -437,6 +448,7 @@ impl DaemonEngine {
         is_manual: bool,
         tx: &mpsc::UnboundedSender<ActionCompletionEvent>,
         completion: Option<oneshot::Sender<()>>,
+        cancel: Arc<CommandCancellation>,
     ) -> (ExecGuard, RunFinished) {
         let finished: RunFinished = Arc::new(AtomicBool::new(false));
         let guard = ExecGuard {
@@ -446,6 +458,7 @@ impl DaemonEngine {
             finished: Arc::clone(&finished),
             tx: tx.clone(),
             completion,
+            cancel,
         };
         (guard, finished)
     }
@@ -473,6 +486,7 @@ impl DaemonEngine {
                 pid: body.pid,
                 stop_on_error: body.stop_on_error,
                 finished: Some(&body.finished),
+                cancel: Some(body.cancel),
             };
             run_action_pipeline(run, &mut ctx, &tx).await;
         });
@@ -606,10 +620,19 @@ impl DaemonEngine {
         ctx.insert(rule_call::EXECUTION_CTX_KEY.to_string(), execution_id.to_string());
 
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            // The guard and the step loop share one kill switch: stopping the run drops the guard,
+            // which terminates a script that is still running.
+            let cancel = Arc::new(CommandCancellation::new());
             // Built before the task is spawned and moved into it, so an abort before the first
             // poll drops the future together with the guard: the caller is always notified.
-            let (guard, finished) =
-                Self::exec_guard(execution_id, &rule_id, is_manual, &tx, completion);
+            let (guard, finished) = Self::exec_guard(
+                execution_id,
+                &rule_id,
+                is_manual,
+                &tx,
+                completion,
+                Arc::clone(&cancel),
+            );
             let body = OwnedPipelineRun {
                 actions,
                 rule_id,
@@ -618,6 +641,7 @@ impl DaemonEngine {
                 pid,
                 stop_on_error,
                 finished,
+                cancel,
             };
             Ok(Some(self.spawn_pipeline(handle, execution_id, tx, guard, body, ctx)))
         } else {
@@ -871,8 +895,11 @@ impl DaemonEngine {
 
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             let task_rule_id = rule_id.clone();
+            // One kill switch for the whole loop: stopping it also terminates a script the current
+            // cycle is still waiting for.
+            let cancel = Arc::new(CommandCancellation::new());
             let (guard, finished) =
-                Self::exec_guard(execution_id, &rule_id, false, &tx, None);
+                Self::exec_guard(execution_id, &rule_id, false, &tx, None, Arc::clone(&cancel));
             // No cycle has started yet, so stopping the loop before the first one has nothing to
             // count as aborted.
             finished.store(true, Ordering::Relaxed);
@@ -925,6 +952,7 @@ impl DaemonEngine {
                             pid: 0,
                             stop_on_error: current.stop_on_error,
                             finished: Some(&finished),
+                            cancel: Some(Arc::clone(&cancel)),
                         };
                         if run_action_pipeline(run, &mut ctx, &tx).await {
                             break;

@@ -342,15 +342,19 @@ on the next tick), while the exact mode only runs inside a two-second window aft
 otherwise skips the occurrence — a missed OneShot is disabled and logged, a Daily waits for its next
 day and a Monthly for its next month, and nothing is stamped or counted for the skipped run.
 
-Action handlers are asynchronous, one module per family under `crates/daemon/src/actions/`, dispatched by an
-exhaustive match so a new `Action` variant cannot silently no-op. Helper subprocesses run through the
-one bounded runner in `crates/platform/src/command.rs` on a blocking thread that enforces a timeout and caps captured
-output at 64 KiB per stream. PowerShell/Batch scripts and the Lua `syn.run_cmd` bridge run through
-the runner's tracked variant: each execution owns a Windows Job Object, so the action's deadline and
-a stopped manual test terminate every descendant whatever its name or executable. A process that
-leaves the tree by design (UAC elevation through AppInfo, Task Scheduler) is outside the job, a
-failed job assignment falls back to `taskkill /T`, and the job is not kill-on-close, so a script that
-starts a background program and exits leaves that program running. The budgets are 300 s for scripts,
+Action handlers are asynchronous, one module per family under `crates/daemon/src/actions/`, dispatched
+by an exhaustive match so a new `Action` variant cannot silently no-op. Helper subprocesses run
+through the one bounded runner in `crates/platform/src/command.rs` on a blocking thread that caps
+captured output at 64 KiB per stream. PowerShell/Batch scripts and the Lua `syn.run_cmd` bridge run
+through the runner's tracked variant: each execution owns a Windows Job Object, so stopping the
+execution terminates every descendant whatever its name or executable. A script action has no
+wall-clock deadline of its own (`run_command_unbounded_tracked`): it ends when the script exits or
+when the execution is stopped, because only the author knows how long a backup takes. Every pipeline
+injects its execution's `CommandCancellation`, and the run's `ExecGuard` cancels it on drop, so a rule
+stop, a HoldStop, a `StopTestStep` and the abort a new user run performs all kill a running script's
+tree. A process that leaves the tree by design (UAC elevation through AppInfo, Task Scheduler) is
+outside the job, a failed job assignment falls back to `taskkill /T`, and the job is not kill-on-close,
+so a script that starts a background program and exits leaves that program running. The budgets are
 600 s for archive helpers and 120 s for an elevation prompt. Outbound `http_webhook` actions use the
 process-wide `reqwest` client and send configured headers as request headers, never through a shell;
 a non-2xx response fails the step.

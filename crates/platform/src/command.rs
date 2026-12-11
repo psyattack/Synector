@@ -1,8 +1,10 @@
 //! One bounded subprocess runner and one outcome type for short-lived helper processes.
 //!
 //! Action helpers and the Lua `syn.run_cmd` bridge spawn a helper program with the same
-//! requirements: a wall-clock deadline, captured output that cannot grow the daemon's heap
-//! without bound, and a result the caller can turn into its own message.
+//! requirements: captured output that cannot grow the daemon's heap without bound, a process tree
+//! the caller can kill, and a result it can turn into its own message. The wall-clock deadline is
+//! the one requirement a caller may drop: a user script runs until it exits or its
+//! [`CommandCancellation`] stops the tree, because only the author knows how long a backup takes.
 //! The runner keeps draining a pipe after the capture cap so the child never blocks on a full
 //! buffer, kills the child (and optionally its process tree) at the deadline, and reports
 //! spawn/wait failures separately so each caller keeps its exact error text.
@@ -32,7 +34,8 @@ pub const UTILITY_TIMEOUT: Duration = Duration::from_secs(20);
 /// joins that job — a grandchild keeps its own name and executable and is still a member — so one
 /// [`Self::cancel`] terminates the entire tree. [`ProcessJob`] deliberately does not use
 /// kill-on-close: a script that starts a background program and exits keeps the previous
-/// behaviour, and only an explicit stop or the action's own deadline terminates the tree.
+/// behaviour, and only an explicit stop (or a deadline, for a run that has one) terminates the
+/// tree.
 pub struct CommandCancellation {
     state: Mutex<CancellationState>,
 }
@@ -287,7 +290,7 @@ pub fn run_command_bounded(
     cmd: Command,
     timeout: Duration,
 ) -> Result<CommandOutcome, CommandError> {
-    run_command_bounded_with(cmd, timeout, false, false, None)
+    run_command_bounded_with(cmd, Some(timeout), false, false, None)
 }
 
 /// Runs a user script with its process tree tracked by a Windows Job Object.
@@ -301,12 +304,24 @@ pub fn run_command_bounded_tracked(
     cancel: Option<&CommandCancellation>,
 ) -> Result<CommandOutcome, CommandError> {
     // A failed job creation falls back to `taskkill /T`, so the tree is still the unit that dies.
-    run_command_bounded_with(cmd, timeout, true, true, cancel)
+    run_command_bounded_with(cmd, Some(timeout), true, true, cancel)
+}
+
+/// Runs a user script with no wall-clock deadline and its process tree tracked by a Job Object.
+///
+/// The script ends when it exits or when `cancel` stops the tree; nothing else bounds it, so a
+/// backup that takes an hour is a normal run. Everything else — the captured output cap, the tree
+/// kill and the spawn/wait error text — matches [`run_command_bounded_tracked`].
+pub fn run_command_unbounded_tracked(
+    cmd: Command,
+    cancel: Option<&CommandCancellation>,
+) -> Result<CommandOutcome, CommandError> {
+    run_command_bounded_with(cmd, None, true, true, cancel)
 }
 
 fn run_command_bounded_with(
     mut cmd: Command,
-    timeout: Duration,
+    timeout: Option<Duration>,
     kill_tree: bool,
     track_tree: bool,
     cancel: Option<&CommandCancellation>,
@@ -372,7 +387,7 @@ fn run_command_bounded_with(
         });
     }
 
-    let deadline = Instant::now() + timeout;
+    let deadline = timeout.map(|timeout| Instant::now() + timeout);
     let mut timed_out = false;
     let status = loop {
         if !cancelled && cancel.is_some_and(CommandCancellation::is_cancelled) {
@@ -385,7 +400,7 @@ fn run_command_bounded_with(
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
             Ok(None) => {
-                if Instant::now() >= deadline {
+                if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                     timed_out = true;
                     terminate_run(&mut child, job.as_deref(), kill_tree);
                     break child.wait().ok();
@@ -459,6 +474,17 @@ pub async fn run_command_bounded_tracked_async(
     .await
     .map_err(|e| format!("Command task failed: {e}"))?
     .map_err(Into::into)
+}
+
+/// Async form of [`run_command_unbounded_tracked`] for the script action handlers.
+pub async fn run_command_unbounded_tracked_async(
+    cmd: Command,
+    cancel: Option<Arc<CommandCancellation>>,
+) -> Result<CommandOutcome, String> {
+    tokio::task::spawn_blocking(move || run_command_unbounded_tracked(cmd, cancel.as_deref()))
+        .await
+        .map_err(|e| format!("Command task failed: {e}"))?
+        .map_err(Into::into)
 }
 
 /// Runs a short system utility and maps a non-zero exit or timeout to an action error.
@@ -549,6 +575,41 @@ mod tests {
         .expect("a pre-cancelled run returns an outcome");
         assert!(outcome.cancelled);
         assert!(outcome.status.is_none(), "nothing could have been spawned");
+    }
+
+    /// A script action no longer has a deadline: the run returns its outcome as soon as the
+    /// script exits, however long it took.
+    #[test]
+    fn test_an_unbounded_tracked_run_returns_when_the_script_exits() {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", "exit 0"]);
+        apply_no_window(&mut cmd);
+        let outcome = run_command_unbounded_tracked(cmd, None).expect("the script should run");
+        assert!(outcome.succeeded(), "exit 0 must succeed");
+        assert!(!outcome.timed_out, "an unbounded run has no deadline to exceed");
+    }
+
+    /// Without a deadline, the stop handle is the only thing that ends a long script: it must
+    /// terminate the tracked tree instead of letting the daemon wait for the script.
+    #[test]
+    fn test_an_unbounded_tracked_run_ends_when_it_is_stopped() {
+        let cancel = Arc::new(CommandCancellation::new());
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", "ping -n 6 127.0.0.1 > nul"]);
+        apply_no_window(&mut cmd);
+        let runner_cancel = Arc::clone(&cancel);
+        let runner =
+            std::thread::spawn(move || run_command_unbounded_tracked(cmd, Some(&runner_cancel)));
+        std::thread::sleep(Duration::from_millis(300));
+        cancel.cancel();
+        let outcome = runner
+            .join()
+            .expect("runner thread")
+            .expect("tracked run");
+        assert!(
+            outcome.cancelled,
+            "the stop handle must end the run, not the script's own exit"
+        );
     }
 
     /// A script that starts a grandchild with a different executable must lose the whole tree when

@@ -86,8 +86,9 @@ impl ActionRunner {
     }
 
     /// Executes one step with an optional process-tree kill switch. A manual step test passes a
-    /// [`CommandCancellation`] so `StopTestStep` can terminate a script's whole tree; pipeline
-    /// runs pass `None` and keep their existing deadline behaviour.
+    /// [`CommandCancellation`] so `StopTestStep` can terminate a script's whole tree; a pipeline
+    /// run passes the token its `ExecGuard` cancels when the run is stopped or the daemon shuts
+    /// down, which is the only thing that ends a script without a deadline.
     pub async fn execute_with_output_cancellable(
         action: &Action,
         context: &HashMap<String, String>,

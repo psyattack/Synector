@@ -602,8 +602,8 @@ mod tests {
     }
 
     /// A step test of a script used to time out after a fixed 60 s while the script was still
-    /// running, which the GUI reported as a failed test and a lost daemon. The bound must follow
-    /// the action's own ceiling instead.
+    /// running, which the GUI reported as a failed test and a lost daemon. A script now has no
+    /// deadline of its own, so the bound is the client's unbounded-action safety net.
     #[test]
     fn test_step_test_bound_follows_the_action_ceiling() {
         use crate::models::{Action, ScriptType, WaitCondition, WaitMode, WaitTimeoutPolicy};
@@ -620,8 +620,8 @@ mod tests {
         };
         let script_bound = timeout_for(&request);
         assert!(
-            script_bound >= Duration::from_secs(300),
-            "a script test must outlive the script ceiling: {script_bound:?}"
+            script_bound >= crate::models::budget::UNBOUNDED_ACTION_CEILING,
+            "a script test must keep the unbounded safety net: {script_bound:?}"
         );
 
         // A script nested in an If/Else branch gets the same room.
@@ -636,7 +636,7 @@ mod tests {
             action: nested,
             context: std::collections::HashMap::new(),
         };
-        assert!(timeout_for(&request) >= Duration::from_secs(300));
+        assert!(timeout_for(&request) >= crate::models::budget::UNBOUNDED_ACTION_CEILING);
 
         // A timer wait is bounded by its own duration, not by the fixed client timeout.
         let request = IpcRequest::TestStep {

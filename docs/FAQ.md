@@ -264,8 +264,9 @@ keeps the enable switch locked on — there is no trigger to pause — and the s
 ### Why does a manual step test run for a long time?
 
 Testing a step executes only that action, but it executes it for real: a script that copies files runs
-until it finishes, a wait step waits for its configured time. The test is bounded by the action's own
-ceiling plus a short slack, so a long script is never reported as a lost daemon. While it runs, the
+until it finishes, a wait step waits for its configured time. A script step has no deadline of its
+own, so its test keeps only the client's day-long safety net, and the round-trip adds a short slack
+on top of the action's ceiling — a long script is never reported as a lost daemon. While it runs, the
 step card keeps the executing focus, the rest of the window stays connected, and the Play button
 becomes Stop; stopping aborts the action like a Test Run and terminates the whole process tree the
 script started. The editor paints no result badge — the outcome is in the daemon log.

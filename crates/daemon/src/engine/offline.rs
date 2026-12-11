@@ -175,7 +175,15 @@ pub async fn run_rule_offline(rule: &Rule, policy: RuleRunPolicy) -> OfflineRunR
     let mut context = DaemonEngine::pipeline_context("Manual Run", 0, extra_ctx);
 
     let mut observer = OfflineRunObserver::default();
-    let halted = run_step_loop(&rule.actions, &mut context, rule.stop_on_error, &mut observer).await;
+    // No stop path exists offline, so no script kill switch is installed.
+    let halted = run_step_loop(
+        &rule.actions,
+        &mut context,
+        rule.stop_on_error,
+        None,
+        &mut observer,
+    )
+    .await;
     observer.release_owned_resources().await;
 
     OfflineRunResult {

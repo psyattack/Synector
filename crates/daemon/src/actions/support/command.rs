@@ -5,10 +5,10 @@
 //! `max_execution_duration` in the core crate. This module keeps both reachable under the
 //! action-family import paths.
 
-pub(in crate::actions) use synector_core::models::budget::{ARCHIVE_TIMEOUT, SCRIPT_TIMEOUT};
+pub(in crate::actions) use synector_core::models::budget::ARCHIVE_TIMEOUT;
 pub(in crate::actions) use synector_platform::command::{
     apply_no_window, powershell_command, powershell_helper_command, run_command_bounded_async,
-    run_command_bounded_tracked_async, run_system_tool, CommandCancellation,
+    run_command_unbounded_tracked_async, run_system_tool, CommandCancellation,
     UTILITY_TIMEOUT,
 };
 

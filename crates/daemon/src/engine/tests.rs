@@ -2464,6 +2464,74 @@ async fn test_emulate_rule_trigger_aborts_without_disabling() {
     engine.abort_rule_executions("emulated_rule");
 }
 
+/// A script action carries no deadline, so the only thing that ends a long backup is the stop
+/// path: stopping the run must terminate the script's process tree instead of leaving it running.
+#[tokio::test]
+async fn test_stopping_a_rule_run_kills_its_running_script() {
+    // The script reports its own pid and then sleeps far longer than the test waits: a stop that
+    // did not terminate the tree would leave the pid alive at the assertion.
+    let pid_file = std::env::temp_dir().join(format!(
+        "synector_script_stop_{}_{}.txt",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or_default()
+    ));
+    let script = format!(
+        "$PID | Set-Content -Path '{}'\r\nStart-Sleep -Seconds 20",
+        pid_file.display().to_string().replace('\'', "''")
+    );
+    let mut config = AppConfig::default();
+    config.rules.push(Rule {
+        actions: vec![Action::ExecuteScript {
+            interpreter: synector_core::models::ScriptType::PowerShell,
+            script,
+            run_in_window: false,
+        }],
+        ..notify_rule("stop_script_rule", "Stop Script Rule")
+    });
+    let mut engine = DaemonEngine::new(config);
+    let rule = engine.config.rules[0].clone();
+
+    let handle = engine
+        .trigger(&rule, None, ExecutionOrigin::Test, "MANUAL_TEST", 0, HashMap::new())
+        .await
+        .expect("the script rule must start");
+    engine.drain_action_events();
+
+    let script_pid = wait_for_reported_pid(&pid_file).await;
+    engine.abort_rule_executions("stop_script_rule");
+    let _ = handle.await;
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while synector_platform::process::is_process_alive(script_pid) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "stopping the run must terminate the script's process tree"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let _ = std::fs::remove_file(&pid_file);
+}
+
+/// Waits for a script to write its pid, then returns it.
+async fn wait_for_reported_pid(path: &std::path::Path) -> u32 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if let Ok(pid) = text.trim().parse() {
+                return pid;
+            }
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the test script never reported its pid"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 /// U08-002: every spawn path draws execution ids from one process-wide counter, so concurrent
 /// executions can never share an id. Separate counters would collide (each starts low) and a
 /// later allocation would not be greater than every issued id.
@@ -2956,6 +3024,7 @@ async fn test_offline_runner_produces_the_same_step_tokens_as_the_engine_pipelin
         pid: 0,
         stop_on_error: true,
         finished: None,
+        cancel: None,
     };
     let halted = run_action_pipeline(run, &mut engine_ctx, &tx).await;
     assert!(!halted);

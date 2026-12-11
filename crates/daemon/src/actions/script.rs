@@ -3,8 +3,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use super::support::command::{
-    apply_no_window, powershell_command, run_command_bounded_tracked_async, CommandCancellation,
-    SCRIPT_TIMEOUT,
+    apply_no_window, powershell_command, run_command_unbounded_tracked_async, CommandCancellation,
 };
 use super::ActionRunner;
 use synector_core::models::Action;
@@ -63,15 +62,11 @@ pub(super) async fn run_script_internal(
                 for (k, v) in script_env(context) {
                     cmd.env(format!("SYN_{}", k.to_uppercase()), v);
                 }
-                let out = run_command_bounded_tracked_async(cmd, SCRIPT_TIMEOUT, cancel).await?;
+                // A script has no deadline of its own: it runs until it exits or the caller stops
+                // the run, which is why a backup script is never cut short.
+                let out = run_command_unbounded_tracked_async(cmd, cancel).await?;
                 if out.cancelled {
                     return Err("PowerShell script was stopped".to_string());
-                }
-                if out.timed_out {
-                    return Err(format!(
-                        "PowerShell script timed out after {}s",
-                        SCRIPT_TIMEOUT.as_secs()
-                    ));
                 }
                 if !out.succeeded() {
                     let message = if out.stderr.is_empty() { &out.stdout } else { &out.stderr };
@@ -91,15 +86,9 @@ pub(super) async fn run_script_internal(
                 let mut cmd = Command::new("cmd");
                 cmd.args(["/C", &cmd_text]);
                 apply_no_window(&mut cmd);
-                let out = run_command_bounded_tracked_async(cmd, SCRIPT_TIMEOUT, cancel).await?;
+                let out = run_command_unbounded_tracked_async(cmd, cancel).await?;
                 if out.cancelled {
                     return Err("Cmd script was stopped".to_string());
-                }
-                if out.timed_out {
-                    return Err(format!(
-                        "Cmd script timed out after {}s",
-                        SCRIPT_TIMEOUT.as_secs()
-                    ));
                 }
                 if !out.succeeded() {
                     let message = if out.stderr.is_empty() { &out.stdout } else { &out.stderr };
