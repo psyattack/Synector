@@ -22,7 +22,7 @@ OFL-1.1 and UFL-1.0 texts below.
 | **arboard** | 3.7.0 | MIT OR Apache-2.0 | [github.com/1Password/arboard](https://github.com/1Password/arboard) |
 | **base64** | 0.23.1 | MIT OR Apache-2.0 | [github.com/marshallpierce/rust-base64](https://github.com/marshallpierce/rust-base64) |
 | **brotli** | 9.1.5 | BSD-3-Clause AND MIT | [github.com/dropbox/rust-brotli](https://github.com/dropbox/rust-brotli) |
-| **chrono** | 0.4.45 | MIT OR Apache-2.0 | [github.com/chronotope/chrono](https://github.com/chronotope/chrono) |
+| **chrono** | 0.4.46 | MIT OR Apache-2.0 | [github.com/chronotope/chrono](https://github.com/chronotope/chrono) |
 | **eframe** | 0.38.0 | MIT OR Apache-2.0 | [github.com/emilk/egui](https://github.com/emilk/egui) |
 | **egui** | 0.38.0 | MIT OR Apache-2.0 | [github.com/emilk/egui](https://github.com/emilk/egui) |
 | **egui-phosphor** | 0.15.0 | MIT OR Apache-2.0 | [github.com/amPerl/egui-phosphor](https://github.com/amPerl/egui-phosphor) |
@@ -33,7 +33,7 @@ OFL-1.1 and UFL-1.0 texts below.
 | **regex** | 1.13.2 | MIT OR Apache-2.0 | [github.com/rust-lang/regex](https://github.com/rust-lang/regex) |
 | **reqwest** | 0.13.5 | MIT OR Apache-2.0 | [github.com/seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) |
 | **rfd** | 0.18.0 | MIT | [github.com/PolyMeilex/rfd](https://github.com/PolyMeilex/rfd) |
-| **rustls** | 0.23.48 | Apache-2.0 OR ISC OR MIT | [github.com/rustls/rustls](https://github.com/rustls/rustls) |
+| **rustls** | 0.23.49 | Apache-2.0 OR ISC OR MIT | [github.com/rustls/rustls](https://github.com/rustls/rustls) |
 | **schemars** | 1.2.3 | MIT | [github.com/GREsau/schemars](https://github.com/GREsau/schemars) |
 | **serde** | 1.0.230 | MIT OR Apache-2.0 | [github.com/serde-rs/serde](https://github.com/serde-rs/serde) |
 | **serde_json** | 1.0.157 | MIT OR Apache-2.0 | [github.com/serde-rs/json](https://github.com/serde-rs/json) |
