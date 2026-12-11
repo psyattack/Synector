@@ -32,7 +32,6 @@ pub enum UpdateEvent {
     CheckStarted,
     CheckComplete {
         result: Box<Result<Option<ReleaseInfo>, String>>,
-        is_manual: bool,
     },
     DownloadProgress(f32),
     DownloadComplete(Result<(), String>),

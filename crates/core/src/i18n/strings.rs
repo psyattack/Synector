@@ -154,9 +154,6 @@ pub struct Strings {
     pub settings_mask_daemon_desc: &'static str,
     pub settings_logging_title: &'static str,
     pub settings_logging_desc: &'static str,
-    pub settings_config_folder_title: &'static str,
-    pub settings_config_folder_desc: &'static str,
-    pub settings_btn_open_folder: &'static str,
     pub settings_language_title: &'static str,
     pub settings_language_desc: &'static str,
     pub settings_theme_title: &'static str,
@@ -165,7 +162,6 @@ pub struct Strings {
     pub settings_updates_startup_desc: &'static str,
     pub settings_updates_auto_install_title: &'static str,
     pub settings_updates_auto_install_desc: &'static str,
-    pub settings_updates_check_title: &'static str,
     pub settings_btn_browse: &'static str,
     pub settings_btn_reset: &'static str,
     pub settings_tray_icon_placeholder: &'static str,
@@ -561,10 +557,6 @@ pub struct Strings {
     /// Accessibility label of a toast: a click anywhere on the card dismisses it.
     pub toast_dismiss: &'static str,
 
-    // Settings Updates (settings_modal.rs)
-    pub settings_btn_check_updates: &'static str,
-    pub settings_btn_checking_updates: &'static str,
-
     // Changelog Modal (changelog_modal.rs)
     pub changelog_eyebrow: &'static str,
     pub changelog_btn_close: &'static str,
@@ -573,9 +565,6 @@ pub struct Strings {
     pub changelog_no_notes: &'static str,
 
     // Update Toasts
-    pub toast_update_available: &'static str,
-    pub toast_latest_version: &'static str,
-    pub toast_update_check_failed: &'static str,
     pub toast_update_downloading: &'static str,
     pub toast_update_failed: &'static str,
     /// The last update never came up and the previous build was restored.
@@ -1645,6 +1634,9 @@ pub struct Strings {
     pub about_title: &'static str,
     pub about_tagline: &'static str,
     pub about_version: &'static str,
+    /// The clickable span after the version line while the client knows about a newer release;
+    /// it opens the release-notes dialog and carries the offered version.
+    pub about_update_available: &'static str,
     pub about_links_section: &'static str,
     pub about_docs_title: &'static str,
     pub about_docs_desc: &'static str,
@@ -1654,6 +1646,9 @@ pub struct Strings {
     pub about_releases_desc: &'static str,
     pub about_bug_title: &'static str,
     pub about_bug_desc: &'static str,
+    /// The local data and configuration folder, opened from the About dialog.
+    pub about_data_folder_title: &'static str,
+    pub about_data_folder_desc: &'static str,
     pub about_credits_section: &'static str,
     pub about_developer: &'static str,
     pub about_contributors: &'static str,
@@ -1661,7 +1656,6 @@ pub struct Strings {
     pub about_third_party: &'static str,
 
     // Settings view (U03-004 + SETTINGS-UI needs)
-    pub settings_updates_version: &'static str,
     pub settings_language_en_desc: &'static str,
     pub settings_language_ru_desc: &'static str,
     pub settings_mask_restart_required: &'static str,

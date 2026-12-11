@@ -24,7 +24,7 @@ exploit code, credentials, personal data or unrelated user information in a publ
 
 Please include:
 
-- Synector version (shown in Settings → Updates);
+- Synector version (shown in **About**, together with any release it reports);
 - Windows version and build (`winver`);
 - whether Synector was running elevated;
 - the configuration needed to reproduce the problem (redact scripts, webhook payloads and paths

@@ -155,18 +155,14 @@ pub static STRINGS: Strings = Strings {
     settings_mask_daemon_desc: "Запуск фоновой службы под видом системного процесса со стандартной иконкой Windows",
     settings_logging_title: "Записывать логи на диск",
     settings_logging_desc: "Остановить запись новых событий в папку logs; существующие файлы журнала сохраняются",
-    settings_config_folder_title: "Папка конфигурации и данных",
-    settings_config_folder_desc: "Хранилище правил, логов и настроек приложения",
-    settings_btn_open_folder: "ОТКРЫТЬ В ПРОВОДНИКЕ",
     settings_language_title: "Язык интерфейса",
     settings_language_desc: "Язык для меню, интерфейса и подсказок",
     settings_theme_title: "Тема оформления",
     settings_theme_desc: "Цветовая палитра рабочего пространства",
-    settings_updates_startup_title: "Проверка при запуске",
-    settings_updates_startup_desc: "Автоматически проверять наличие новых релизов при старте",
+    settings_updates_startup_title: "Автоматическая проверка обновлений",
+    settings_updates_startup_desc: "Проверять новые релизы при запуске, в фоне и при открытии окна «О программе»",
     settings_updates_auto_install_title: "Автоматическое обновление",
     settings_updates_auto_install_desc: "Автоматически и незаметно скачивать и устанавливать обновления при обнаружении",
-    settings_updates_check_title: "Установленная версия",
     settings_btn_browse: "ОБЗОР...",
     settings_btn_reset: "СБРОС",
     settings_tray_icon_placeholder: "C:\\Путь\\К\\иконке.ico или файлу с иконкой",
@@ -562,10 +558,6 @@ pub static STRINGS: Strings = Strings {
     toast_import_clipboard_err: "Не удалось прочитать буфер обмена",
     toast_dismiss: "Закрыть",
 
-    // Settings Updates (settings_modal.rs)
-    settings_btn_check_updates: "ПРОВЕРИТЬ ОБНОВЛЕНИЯ",
-    settings_btn_checking_updates: "ПРОВЕРКА ОБНОВЛЕНИЙ...",
-
     // Changelog Modal (changelog_modal.rs)
     changelog_eyebrow: "СПИСОК ИЗМЕНЕНИЙ",
     changelog_btn_close: "ЗАКРЫТЬ",
@@ -574,9 +566,6 @@ pub static STRINGS: Strings = Strings {
     changelog_no_notes: "Для этой версии описание изменений отсутствует.",
 
     // Update Toasts
-    toast_update_available: "Доступно обновление: v{}",
-    toast_latest_version: "У вас установлена последняя версия (v{})",
-    toast_update_check_failed: "Ошибка проверки обновлений: {}",
     toast_update_downloading: "Загрузка обновления v{}...",
     toast_update_failed: "Сбой при установке обновления: {}",
     toast_update_rolled_back: "Новая версия не запустилась; предыдущая восстановлена.",
@@ -1640,7 +1629,8 @@ pub static STRINGS: Strings = Strings {
     about_title: "О ПРОГРАММЕ",
     about_tagline: "Автоматизация рабочего стола и управление процессами в Windows",
     about_version: "Версия {}",
-    about_links_section: "ДОКУМЕНТАЦИЯ",
+    about_update_available: "· доступно обновление {}",
+    about_links_section: "РЕСУРСЫ",
     about_docs_title: "Документация",
     about_docs_desc: "Руководства, формат правил, Lua и FAQ",
     about_github_title: "GitHub",
@@ -1649,6 +1639,8 @@ pub static STRINGS: Strings = Strings {
     about_releases_desc: "Что нового, загрузки и история версий",
     about_bug_title: "Сообщить об ошибке",
     about_bug_desc: "Открыть issue на GitHub",
+    about_data_folder_title: "Папка конфигурации и данных",
+    about_data_folder_desc: "Хранилище правил, логов и настроек приложения",
     about_credits_section: "АВТОРЫ",
     about_developer: "Разработчик: {}",
     about_contributors: "Участники проекта",
@@ -1656,7 +1648,6 @@ pub static STRINGS: Strings = Strings {
     about_third_party: "Сторонние компоненты",
 
     // Settings view (U03-004 + SETTINGS-UI needs)
-    settings_updates_version: "Synector v{}",
     settings_language_en_desc: "Английский интерфейс",
     settings_language_ru_desc: "Русский интерфейс",
     settings_mask_restart_required: "Маскировка демона изменена. Перезапустите Synector, чтобы применить.",

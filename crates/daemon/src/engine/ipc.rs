@@ -305,8 +305,15 @@ impl DaemonEngine {
             }
 
             IpcRequest::SetAvailableUpdate(info) => {
+                // The GUI can find a release before the daemon's background cycle; with automatic
+                // installation enabled the offer is acted on immediately instead of waiting for
+                // the next check. The tray check guards against a download already in flight.
+                let auto_install = info.is_some() && self.config.auto_install_updates;
                 self.update.set_available(info.clone());
                 crate::tray::set_available_update(info);
+                if auto_install {
+                    crate::tray::trigger_update_flow(true);
+                }
                 IpcResponse::Ok
             }
 

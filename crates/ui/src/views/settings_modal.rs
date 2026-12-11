@@ -20,37 +20,32 @@ enum SettingsRow {
     HideTrayIcon,
     MaskDaemon,
     DiskLogging,
-    ConfigFolder,
     Language,
     FollowSystemTheme,
     Theme,
     Accent,
     UpdatesOnStartup,
     AutoInstallUpdates,
-    InstalledVersion,
 }
 
 impl SettingsRow {
     /// Every row exactly once, for the page-order and catalog-text guards in the tests.
     #[cfg(test)]
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 11] = [
         Self::Autorun,
         Self::TrayIcon,
         Self::HideTrayIcon,
         Self::MaskDaemon,
         Self::DiskLogging,
-        Self::ConfigFolder,
         Self::Language,
         Self::FollowSystemTheme,
         Self::Theme,
         Self::Accent,
         Self::UpdatesOnStartup,
         Self::AutoInstallUpdates,
-        Self::InstalledVersion,
     ];
 
-    /// Title and description the row shows, both from the catalog. The installed-version row
-    /// formats its own description, so the running version is searchable too.
+    /// Title and description the row shows, both from the catalog.
     fn text(self, loc: &Strings) -> (&'static str, String) {
         match self {
             Self::Autorun => (loc.settings_autorun_title, loc.settings_autorun_desc.to_string()),
@@ -70,10 +65,6 @@ impl SettingsRow {
                 loc.settings_logging_title,
                 loc.settings_logging_desc.to_string(),
             ),
-            Self::ConfigFolder => (
-                loc.settings_config_folder_title,
-                loc.settings_config_folder_desc.to_string(),
-            ),
             Self::Language => (loc.settings_language_title, loc.settings_language_desc.to_string()),
             Self::FollowSystemTheme => (
                 loc.settings_theme_follow_title,
@@ -88,10 +79,6 @@ impl SettingsRow {
             Self::AutoInstallUpdates => (
                 loc.settings_updates_auto_install_title,
                 loc.settings_updates_auto_install_desc.to_string(),
-            ),
-            Self::InstalledVersion => (
-                loc.settings_updates_check_title,
-                updates_version_subtitle(loc),
             ),
         }
     }
@@ -136,7 +123,6 @@ impl SettingsSection {
                 SettingsRow::HideTrayIcon,
                 SettingsRow::MaskDaemon,
                 SettingsRow::DiskLogging,
-                SettingsRow::ConfigFolder,
             ],
             Self::Appearance => &[
                 SettingsRow::Language,
@@ -147,7 +133,6 @@ impl SettingsSection {
             Self::Updates => &[
                 SettingsRow::UpdatesOnStartup,
                 SettingsRow::AutoInstallUpdates,
-                SettingsRow::InstalledVersion,
             ],
         }
     }
@@ -470,6 +455,18 @@ fn render_setting_row<F: FnOnce(&mut Ui)>(
     });
 }
 
+/// Applies a change of the automatic-check preference to the settings draft. Turning the checks
+/// off clears automatic installation with them: without a check there is nothing to install, and
+/// leaving the switch set would keep a contradictory preference in `settings.json`.
+fn apply_automatic_update_checks(settings: &mut synector_core::config::Settings, enabled: bool) {
+    if settings.check_updates_on_startup != enabled {
+        settings.check_updates_on_startup = enabled;
+        if !enabled {
+            settings.auto_install_updates = false;
+        }
+    }
+}
+
 /// The control a row puts on the right of its line.
 fn render_row_control(ui: &mut Ui, row: SettingsRow, ctx: &mut RowContext<'_>) {
     match row {
@@ -506,16 +503,6 @@ fn render_row_control(ui: &mut Ui, row: SettingsRow, ctx: &mut RowContext<'_>) {
                 synector_core::logging::set_disk_logging_enabled(ctx.cfg.log_to_disk);
             }
         }
-        SettingsRow::ConfigFolder => {
-            let open = widgets::button(ui, ctx.loc.settings_btn_open_folder, Kind::Secondary, 0.0);
-            if open.clicked() {
-                let dir = synector_core::config::AppConfig::config_dir();
-                #[cfg(windows)]
-                {
-                    let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-                }
-            }
-        }
         SettingsRow::Language => {
             render_language_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.loc)
         }
@@ -538,16 +525,22 @@ fn render_row_control(ui: &mut Ui, row: SettingsRow, ctx: &mut RowContext<'_>) {
             render_accent_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.t, ctx.loc)
         }
         SettingsRow::UpdatesOnStartup => {
-            if widgets::toggle_switch(ui, &mut ctx.cfg.check_updates_on_startup).changed() {
+            let mut checks_enabled = ctx.cfg.check_updates_on_startup;
+            if widgets::toggle_switch(ui, &mut checks_enabled).changed() {
+                apply_automatic_update_checks(ctx.cfg, checks_enabled);
                 ctx.changes.config = true;
             }
         }
         SettingsRow::AutoInstallUpdates => {
-            if widgets::toggle_switch(ui, &mut ctx.cfg.auto_install_updates).changed() {
-                ctx.changes.config = true;
-            }
+            // Automatic installation has nothing to install while automatic checks are off, so
+            // the switch follows the check setting instead of pretending to work.
+            let checks_enabled = ctx.cfg.check_updates_on_startup;
+            ui.add_enabled_ui(checks_enabled, |ui| {
+                if widgets::toggle_switch(ui, &mut ctx.cfg.auto_install_updates).changed() {
+                    ctx.changes.config = true;
+                }
+            });
         }
-        SettingsRow::InstalledVersion => render_update_check_control(ui, ctx.state, ctx.loc),
     }
 }
 
@@ -948,22 +941,6 @@ fn render_accent_editor(
     ui.add_space(6.0);
 }
 
-/// Installed-version row: the manual check button; the description carries the running version.
-fn render_update_check_control(ui: &mut Ui, state: &mut GuiState, loc: &Strings) {
-    let btn_label = if state.is_checking_update {
-        loc.settings_btn_checking_updates
-    } else {
-        loc.settings_btn_check_updates
-    };
-
-    let can_click = !state.is_checking_update && !state.is_downloading_update;
-    ui.add_enabled_ui(can_click, |ui| {
-        if widgets::button(ui, btn_label, Kind::Secondary, 0.0).clicked() {
-            state.check_for_updates(true);
-        }
-    });
-}
-
 /// Paints the chrome every appearance preview tile shares: the selection border, the page
 /// colour, the accent strip and the content well. Returns the well rect, where the caller draws
 /// its miniature body.
@@ -1015,13 +992,6 @@ fn paint_preview_tile(
         egui::StrokeKind::Inside,
     );
     well
-}
-
-/// Installed-version subtitle of the updates row. The catalog supplies the product name and
-/// `{}`; the build version comes from `CARGO_PKG_VERSION`.
-fn updates_version_subtitle(loc: &Strings) -> String {
-    loc.settings_updates_version
-        .replace("{}", env!("CARGO_PKG_VERSION"))
 }
 
 #[cfg(test)]
@@ -1315,22 +1285,37 @@ mod tests {
         }
     }
 
-    /// U03-004: the updates-row subtitle is the catalog template with the real product name
-    /// ("Synector", not "Process Handler"), and the language-picker descriptions come from
-    /// `Strings` so they follow the UI language.
+    /// Disabling automatic checks clears automatic installation with it; turning the checks back
+    /// on does not resurrect the cleared preference.
     #[test]
-    fn test_updates_version_subtitle_uses_catalog_product_name() {
+    fn test_disabling_automatic_checks_clears_automatic_install() {
+        let mut settings = synector_core::config::Settings {
+            check_updates_on_startup: true,
+            auto_install_updates: true,
+            ..Default::default()
+        };
+
+        apply_automatic_update_checks(&mut settings, false);
+        assert!(!settings.check_updates_on_startup);
+        assert!(
+            !settings.auto_install_updates,
+            "automatic installation cannot outlive the checks that feed it"
+        );
+
+        apply_automatic_update_checks(&mut settings, true);
+        assert!(settings.check_updates_on_startup);
+        assert!(
+            !settings.auto_install_updates,
+            "re-enabling the checks must not silently restore automatic installation"
+        );
+    }
+
+    /// U03-004: the language-picker descriptions come from `Strings` so they follow the UI
+    /// language.
+    #[test]
+    fn test_language_picker_descriptions_are_localized() {
         let en = synector_core::i18n::get(synector_core::i18n::Language::English);
         let ru = synector_core::i18n::get(synector_core::i18n::Language::Russian);
-        let version = env!("CARGO_PKG_VERSION");
-
-        for loc in [en, ru] {
-            let subtitle = updates_version_subtitle(loc);
-            assert!(subtitle.starts_with("Synector v"), "was {subtitle:?}");
-            assert!(subtitle.ends_with(version), "was {subtitle:?}");
-            assert!(!subtitle.contains("Process Handler"), "was {subtitle:?}");
-            assert!(!subtitle.contains("{}"), "the placeholder must be replaced");
-        }
 
         assert_eq!(en.settings_language_en_desc, "English interface");
         assert_eq!(ru.settings_language_en_desc, "Английский интерфейс");

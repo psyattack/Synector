@@ -169,6 +169,14 @@ header. A fourth glyph appears only while a release is waiting or downloading �
 the former, the percentage and a thin progress bar the latter — and both states open the
 release-notes dialog, which owns the install and the GitHub links.
 
+The About dialog runs the same release check when it opens: the GUI starts the request at most once
+every fifteen minutes, only while automatic update checks are enabled, and skips it while a check or
+a download runs or a release is already known. The check needs no daemon, so the dialog keeps
+working offline; a release it finds is named on the version line, where the name is a link that hands
+over to the release-notes dialog, and is advertised to the daemon, so the header indicator follows
+from the same state. The dialog's resources block ends with the local **Data & Configuration** row,
+which opens the data directory in File Explorer and is the block's only non-link row.
+
 Typing a query opens the global search overlay instead of a plain dropdown: a scrim `Area` covers
 everything below the header while a results panel groups matches by the surface that can consume
 them — rules, settings, the activity log, actions, triggers, conditions, overlay presets and macro
@@ -509,9 +517,17 @@ integration and registers an uninstaller. The CLI is optional to extract: a port
 only `Synector.exe` runs the application and simply has no command-line rule authoring, because the
 application itself does not accept the CLI spellings.
 
-The daemon owns update work: it checks GitHub releases, streams the download and verifies it against
-the SHA-256 digest published by the GitHub API. An asset without a published digest is refused and
-the download deleted, so an update is never applied unverified. Every release also publishes
+The daemon owns update work: it checks GitHub releases at startup and then every six hours while
+automatic update checks are enabled, streams the download and verifies it against the SHA-256 digest
+published by the GitHub API. The loop re-reads the preference on every pass, so turning automatic
+checks off stops the requests and turning them on resumes them without a daemon restart; the release
+already announced in a session is remembered, so a repeated check does not repeat the notification or
+restart an automatic installation. The GUI repeats the check when About opens (throttled as
+described under [Window shell](#window-shell-dialogs-and-global-search)) and advertises a release it
+finds back to the daemon, so the two tiers agree on the offered version; the daemon starts the silent
+installation at once when automatic installation is enabled, instead of waiting for its next cycle.
+An asset without a published digest is refused and the download deleted, so an update is never
+applied unverified. Every release also publishes
 `SHA256SUMS.txt` for manual verification. A portable copy replaces its own executable in place: the
 daemon renames the running image to `<exe>.old` and moves the staged build into its place, then
 starts the new build with `--wait-for-pid <pid>` and exits. The handshake keeps the fresh process
@@ -574,9 +590,10 @@ again when it applies the mutation.
 
 Every user-visible string lives in the `Strings` catalog (`crates/core/src/i18n/strings.rs`, `crates/core/src/i18n/en.rs`,
 `crates/core/src/i18n/ru.rs`). The About dialog is fully catalog-backed and is the only in-app
-documentation entry: its outbound links point at the published documentation, GitHub, releases and the
-issue tracker, while the long-form manual stays in `docs/` and on the project site. Do not grow the
-dialog into a second in-app manual; a second copy drifts from the owning documents.
+documentation entry: its version line names a known newer release, and its resources block links to
+the published documentation, GitHub, releases and the issue tracker and opens the data and
+configuration folder, while the long-form manual stays in `docs/` and on the project site. Do not
+grow the dialog into a second in-app manual; a second copy drifts from the owning documents.
 
 Diagnostics go through `crate::logging` into daily files under `%LOCALAPPDATA%\Synector\logs\`; the
 level comes from `SYNECTOR_LOG` (`off|error|warn|info|debug|trace`, default `info`). File logging can

@@ -155,18 +155,14 @@ pub static STRINGS: Strings = Strings {
     settings_mask_daemon_desc: "Disguise background process as system service with generic Windows icon",
     settings_logging_title: "Write Logs to Disk",
     settings_logging_desc: "Stop writing new events to the logs folder; existing log files are kept",
-    settings_config_folder_title: "Data & Configuration",
-    settings_config_folder_desc: "Rules, logs, and application preferences storage",
-    settings_btn_open_folder: "OPEN IN EXPLORER",
     settings_language_title: "Interface Language",
     settings_language_desc: "Select language for navigation, menus and tooltips",
     settings_theme_title: "Color Theme",
     settings_theme_desc: "Select color scheme for the workspace",
-    settings_updates_startup_title: "Check on Startup",
-    settings_updates_startup_desc: "Automatically check for new releases when Synector starts",
+    settings_updates_startup_title: "Automatic Update Checks",
+    settings_updates_startup_desc: "Check for new releases at startup, in the background and when About opens",
     settings_updates_auto_install_title: "Automatic Updates",
     settings_updates_auto_install_desc: "Automatically download and install updates silently when available",
-    settings_updates_check_title: "Installed Version",
     settings_btn_browse: "BROWSE...",
     settings_btn_reset: "RESET",
     settings_tray_icon_placeholder: "C:\\Path\\To\\icon.ico or executable with icon",
@@ -562,10 +558,6 @@ pub static STRINGS: Strings = Strings {
     toast_import_clipboard_err: "Could not read clipboard",
     toast_dismiss: "Dismiss",
 
-    // Settings Updates (settings_modal.rs)
-    settings_btn_check_updates: "CHECK FOR UPDATES",
-    settings_btn_checking_updates: "CHECKING FOR UPDATES...",
-
     // Changelog Modal (changelog_modal.rs)
     changelog_eyebrow: "RELEASE CHANGELOG",
     changelog_btn_close: "CLOSE",
@@ -574,9 +566,6 @@ pub static STRINGS: Strings = Strings {
     changelog_no_notes: "No release notes provided for this version.",
 
     // Update Toasts
-    toast_update_available: "New update available: v{}",
-    toast_latest_version: "You are running the latest version (v{})",
-    toast_update_check_failed: "Failed to check for updates: {}",
     toast_update_downloading: "Downloading update v{}...",
     toast_update_failed: "Update failed: {}",
     toast_update_rolled_back: "The new version did not start; the previous version was restored.",
@@ -1640,7 +1629,8 @@ pub static STRINGS: Strings = Strings {
     about_title: "ABOUT",
     about_tagline: "Desktop automation and process supervision for Windows",
     about_version: "Version {}",
-    about_links_section: "DOCUMENTATION",
+    about_update_available: "· update {} available",
+    about_links_section: "RESOURCES",
     about_docs_title: "Documentation",
     about_docs_desc: "Guides, rule format, Lua scripting and FAQ",
     about_github_title: "GitHub",
@@ -1649,6 +1639,8 @@ pub static STRINGS: Strings = Strings {
     about_releases_desc: "Release notes, downloads and version history",
     about_bug_title: "Report a bug",
     about_bug_desc: "Open an issue on GitHub",
+    about_data_folder_title: "Data & Configuration",
+    about_data_folder_desc: "Rules, logs and application preferences storage",
     about_credits_section: "CREDITS",
     about_developer: "Developed by {}",
     about_contributors: "Contributors",
@@ -1656,7 +1648,6 @@ pub static STRINGS: Strings = Strings {
     about_third_party: "Third-party notices",
 
     // Settings view (U03-004 + SETTINGS-UI needs)
-    settings_updates_version: "Synector v{}",
     settings_language_en_desc: "English interface",
     settings_language_ru_desc: "Russian interface",
     settings_mask_restart_required: "Daemon masking updated. Restart Synector to apply it.",

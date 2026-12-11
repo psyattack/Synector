@@ -438,14 +438,55 @@ pub(super) async fn spawn_file_loop(engine_file: Arc<Mutex<DaemonEngine>>) {
     }
 }
 
+/// How often a running daemon re-checks GitHub while automatic update checks are enabled. The
+/// first check still happens shortly after start-up, and a release published later in a
+/// long-running session is then found without a restart.
+const UPDATE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+
+/// While automatic checks are disabled the loop only re-reads the preference, so turning the
+/// switch back on takes effect promptly instead of after a full check interval.
+const UPDATE_CHECK_DISABLED_POLL: std::time::Duration = std::time::Duration::from_secs(60);
+
 pub(super) async fn spawn_update_check(
     engine_update: Arc<Mutex<DaemonEngine>>,
     is_daemon_cli: bool,
-    auto_install: bool,
 ) {
     tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
+    // The release already announced in this daemon session: a later check must not repeat the
+    // notification or restart an automatic installation for the same version.
+    let mut advertised: Option<String> = None;
+    loop {
+        let settings = synector_core::config::Settings::read();
+        if !settings.check_updates_on_startup {
+            tokio::time::sleep(UPDATE_CHECK_DISABLED_POLL).await;
+            continue;
+        }
+        advertised = run_update_check(
+            &engine_update,
+            is_daemon_cli,
+            settings.auto_install_updates,
+            advertised,
+        )
+        .await;
+        tokio::time::sleep(UPDATE_CHECK_INTERVAL).await;
+    }
+}
+
+/// One background check: advertises a release through the engine and the tray, and runs the
+/// auto-install or the tray-only notification once per version.
+async fn run_update_check(
+    engine_update: &Arc<Mutex<DaemonEngine>>,
+    is_daemon_cli: bool,
+    auto_install: bool,
+    advertised: Option<String>,
+) -> Option<String> {
     let current_ver = env!("CARGO_PKG_VERSION").to_string();
-    match synector_platform::updater::check_github_release(synector_platform::updater::GITHUB_REPO, &current_ver).await {
+    match synector_platform::updater::check_github_release(
+        synector_platform::updater::GITHUB_REPO,
+        &current_ver,
+    )
+    .await
+    {
         Ok(Some(info)) => {
             synector_core::logging::debug(
                 "DAEMON",
@@ -460,22 +501,30 @@ pub(super) async fn spawn_update_check(
             }
             crate::tray::set_available_update(Some(info.clone()));
 
-            if auto_install {
-                // Silent automatic update: no notification overlay, no progress overlay
-                crate::tray::trigger_update_flow(true);
-            } else if is_daemon_cli && !synector_platform::single_instance::is_gui_running() {
-                crate::overlay_manager::show_update_notification(&info.version);
+            let is_new = advertised.as_deref() != Some(info.version.as_str());
+            if is_new {
+                if auto_install {
+                    // Silent automatic update: no notification overlay, no progress overlay.
+                    crate::tray::trigger_update_flow(true);
+                } else if is_daemon_cli
+                    && !synector_platform::single_instance::is_gui_running()
+                {
+                    crate::overlay_manager::show_update_notification(&info.version);
+                }
             }
+            Some(info.version)
         }
         Ok(None) => {
             synector_core::logging::debug(
                 "DAEMON",
                 &format!("Synector is up to date (v{current_ver})"),
             );
+            advertised
         }
         Err(err) => {
             synector_core::logging::warn("DAEMON", &format!("Update check failed: {err}"));
             eprintln!("[DAEMON] Update check failed: {err}");
+            advertised
         }
     }
 }

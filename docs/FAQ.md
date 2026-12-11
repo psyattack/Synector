@@ -110,12 +110,19 @@ re-detected — change it in **Settings → Appearance**.
 
 ### How do updates work?
 
-The daemon checks GitHub Releases, downloads the right asset and verifies the SHA-256 digest published
-by the GitHub API; an asset without a published digest is refused and its download deleted. An
-installed copy runs the new setup silently, a portable copy replaces its own executable, and progress
-shows in the tray. When a release is available, a download indicator appears in the header: it opens
-the release notes, and the percentage replaces its icon while a download runs. Auto-install is
-optional and can be turned off in Settings.
+The daemon checks GitHub Releases at startup and then every six hours while **Settings → Updates →
+Automatic Update Checks** is enabled, and opening **About** runs the same check — at most once every
+fifteen minutes, and never while a check or a download is already running or a release is already
+known — so a long session can find a release without restarting. A newer release is named on the About
+version line and is also clickable there: it opens the release notes. The header shows a download
+indicator as well: it opens the release notes, and the percentage replaces its icon while a download
+runs. The daemon downloads the right asset and verifies the SHA-256 digest published by the GitHub
+API; an asset without a published digest is refused and its download deleted. An installed copy runs
+the new setup silently, a portable copy replaces its own executable, and progress shows in the tray.
+Auto-install is optional and can be turned off in Settings; turning **Automatic Update Checks** off
+also clears it. When it is on, a check that finds a release — from the daemon or from About — starts
+the silent install immediately: the header shows the download percentage, and the window is closed
+and reopened by the restart once the new build is in place.
 
 If an update fails, check the log in `%LOCALAPPDATA%\Synector\logs\`, make sure the app is not
 running from a read-only or protected folder, and install the latest release manually. The
@@ -210,14 +217,17 @@ Settings is a dialog opened from the gear glyph in the window header: one scroll
 untitled blocks — general, appearance and update settings — with its own search field across the top.
 The field keeps only the rows whose title or description matches the query, and a query that names a
 block keeps that whole block. Every switch and picker saves as you change it: there is no Save button
-and no restart unless a row says otherwise.
+and no restart unless a row says otherwise. The installed version and the **Data & Configuration**
+shortcut live in **About**, which also runs the automatic update check.
 
 ### Where do I find the documentation?
 
-The info glyph in the window header opens **About**, which links to the published documentation, the
-GitHub repository, releases and the issue tracker. **Documentation** is the canonical end-user entry
-point: <https://psyattack.github.io/Synector/docs/index.html>. The repository copy under `docs/` covers the
-same topics and is handy while browsing the code.
+The info glyph in the window header opens **About**: the version line (which names a newer release
+when a check finds one), the **Data & Configuration** row that opens the local data directory, and
+links to the published documentation, the GitHub repository, releases and the issue tracker. Opening
+the dialog also starts the automatic update check when it is enabled. **Documentation** is the
+canonical end-user entry point: <https://psyattack.github.io/Synector/docs/index.html>. The repository
+copy under `docs/` covers the same topics and is handy while browsing the code.
 
 ### How do I search?
 

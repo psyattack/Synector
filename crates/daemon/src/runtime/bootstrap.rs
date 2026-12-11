@@ -55,7 +55,7 @@ pub(crate) fn run() {
 
     spawn_ipc_server(&rt, Arc::clone(&engine));
 
-    spawn_loops(&rt, Arc::clone(&engine), &config);
+    spawn_loops(&rt, Arc::clone(&engine));
 
     rt.spawn(loops::spawn_update_confirmation());
 
@@ -241,7 +241,6 @@ fn spawn_ipc_server(rt: &tokio::runtime::Runtime, engine: Arc<Mutex<DaemonEngine
 fn spawn_loops(
     rt: &tokio::runtime::Runtime,
     engine: Arc<Mutex<DaemonEngine>>,
-    config: &AppConfig,
 ) {
     // Flush coalesced runtime counters (execution counts, last-run timestamps) and
     // overlay drag positions so hot paths write at a bounded rate instead of per event.
@@ -273,20 +272,13 @@ fn spawn_loops(
     let engine_file = Arc::clone(&engine);
     rt.spawn(loops::spawn_file_loop(engine_file));
 
-    // Background update check on daemon startup
-    if config.check_updates_on_startup {
-        let engine_update = Arc::clone(&engine);
-        let is_daemon_cli = std::env::args()
-            .any(|a| synector_core::arg_spellings::DAEMON_MODE.contains(&a.as_str()))
-            && !std::env::args().any(|a| a == synector_core::arg_spellings::SPAWNED_BY_GUI);
-        let auto_install = config.auto_install_updates;
-
-        rt.spawn(loops::spawn_update_check(
-            engine_update,
-            is_daemon_cli,
-            auto_install,
-        ));
-    }
+    // Background update checks. The loop re-reads the automatic-check preference on every pass,
+    // so the setting takes effect without restarting the daemon.
+    let engine_update = Arc::clone(&engine);
+    let is_daemon_cli = std::env::args()
+        .any(|a| synector_core::arg_spellings::DAEMON_MODE.contains(&a.as_str()))
+        && !std::env::args().any(|a| a == synector_core::arg_spellings::SPAWNED_BY_GUI);
+    rt.spawn(loops::spawn_update_check(engine_update, is_daemon_cli));
 }
 
 fn log_service_started() {

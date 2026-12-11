@@ -158,8 +158,8 @@ impl GuiState {
                     self.available_update = Some(update.clone());
                 }
             }
-            // The daemon is the authority: a manual check that found nothing and a fresh daemon
-            // must not leave the client offering a stale release. A snapshot that was in flight
+            // The daemon is the authority: a check that found nothing and a fresh daemon must
+            // not leave the client offering a stale release. A snapshot that was in flight
             // while the client changed the advertisement cannot be distinguished from a fresh
             // one, so it is ignored for the grace period.
             None => {

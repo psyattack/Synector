@@ -1,7 +1,9 @@
-//! About dialog: the application identity, version and the one in-app place that links out to
-//! the published documentation, source, releases and issue tracker. It is deliberately static
-//! (no daemon state), so it keeps working while the daemon is offline; the long-form manual lives
-//! in `docs/` and on the project site instead of a second in-app copy.
+//! About dialog: the application identity, version and the one in-app place that links out to the
+//! published documentation, source, releases and issue tracker and opens the configuration
+//! folder. It renders no daemon state, so it keeps working while the daemon is offline; the
+//! long-form manual lives in `docs/` and on the project site instead of a second in-app copy.
+//! Opening the dialog starts the automatic update check, and a release the client already knows
+//! about is named on the version line.
 
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense, Ui};
 
@@ -25,12 +27,24 @@ const THIRD_PARTY_URL: &str = concat!(
     "/blob/main/THIRD_PARTY_NOTICES.md"
 );
 
-/// One outbound link row in the About dialog.
-struct AboutLink<'a> {
+/// Where an About row sends the user when it is activated.
+#[derive(Clone, Copy)]
+enum AboutTarget<'a> {
+    /// An outbound link, opened in the default browser.
+    Url(&'a str),
+    /// The local data and configuration directory.
+    ConfigFolder,
+}
+
+/// One row in the About dialog's resources block.
+struct AboutRow<'a> {
     glyph: &'a str,
     title: &'a str,
     description: &'a str,
-    url: &'a str,
+    /// Trailing glyph: the external-link arrow for a URL and the action's own glyph for a local
+    /// action, so the row never claims that a folder leaves the application.
+    trailing_glyph: &'a str,
+    target: AboutTarget<'a>,
 }
 
 pub fn render_about_modal(ctx: &egui::Context, state: &mut GuiState) {
@@ -39,10 +53,10 @@ pub fn render_about_modal(ctx: &egui::Context, state: &mut GuiState) {
     let is_open = state.show_about_modal;
 
     let modal_res = Modal::new("about-modal", is_open)
-        .width_fraction(0.47)
-        .height_fraction(0.64)
-        .min_size(vec2(560.0, 500.0))
-        .max_size(vec2(620.0, 508.0))
+        .width_fraction(0.52)
+        .height_fraction(0.78)
+        .min_size(vec2(600.0, 520.0))
+        .max_size(vec2(700.0, 660.0))
         .header_height(56.0)
         .header_sunken(true)
         .show(ctx, &t, |frame| {
@@ -87,38 +101,57 @@ pub fn render_about_modal(ctx: &egui::Context, state: &mut GuiState) {
                             widgets::hud(ui, loc.about_links_section, t.muted);
                             ui.add_space(6.0);
 
-                            let links = [
-                                AboutLink {
+                            let rows = [
+                                AboutRow {
                                     glyph: egui_phosphor::regular::BOOK_OPEN,
                                     title: loc.about_docs_title,
                                     description: loc.about_docs_desc,
-                                    url: DOCS_URL,
+                                    trailing_glyph: egui_phosphor::regular::ARROW_SQUARE_OUT,
+                                    target: AboutTarget::Url(DOCS_URL),
                                 },
-                                AboutLink {
+                                AboutRow {
                                     glyph: egui_phosphor::regular::GITHUB_LOGO,
                                     title: loc.about_github_title,
                                     description: loc.about_github_desc,
-                                    url: GITHUB_URL,
+                                    trailing_glyph: egui_phosphor::regular::ARROW_SQUARE_OUT,
+                                    target: AboutTarget::Url(GITHUB_URL),
                                 },
-                                AboutLink {
+                                AboutRow {
                                     glyph: egui_phosphor::regular::ROCKET,
                                     title: loc.about_releases_title,
                                     description: loc.about_releases_desc,
-                                    url: RELEASES_URL,
+                                    trailing_glyph: egui_phosphor::regular::ARROW_SQUARE_OUT,
+                                    target: AboutTarget::Url(RELEASES_URL),
                                 },
-                                AboutLink {
+                                AboutRow {
                                     glyph: egui_phosphor::regular::BUG,
                                     title: loc.about_bug_title,
                                     description: loc.about_bug_desc,
-                                    url: ISSUES_URL,
+                                    trailing_glyph: egui_phosphor::regular::ARROW_SQUARE_OUT,
+                                    target: AboutTarget::Url(ISSUES_URL),
+                                },
+                                // The only local action in the block: it opens the data directory
+                                // and therefore carries an enter arrow instead of the external-link
+                                // glyph the URL rows use.
+                                AboutRow {
+                                    glyph: egui_phosphor::regular::FOLDER_OPEN,
+                                    title: loc.about_data_folder_title,
+                                    description: loc.about_data_folder_desc,
+                                    trailing_glyph: egui_phosphor::regular::ARROW_RIGHT,
+                                    target: AboutTarget::ConfigFolder,
                                 },
                             ];
-                            let last = links.len().saturating_sub(1);
-                            for (index, link) in links.iter().enumerate() {
+                            let last = rows.len().saturating_sub(1);
+                            for (index, row) in rows.iter().enumerate() {
                                 ui.spacing_mut().item_spacing.y =
                                     if index == 0 { 0.0 } else { 2.0 };
-                                if link_row(ui, link, &t, index != last) {
-                                    ui.ctx().open_url(egui::OpenUrl::same_tab(link.url));
+                                if link_row(ui, row, &t, index != last) {
+                                    match row.target {
+                                        AboutTarget::Url(url) => {
+                                            ui.ctx().open_url(egui::OpenUrl::same_tab(url))
+                                        }
+                                        AboutTarget::ConfigFolder => open_config_folder(),
+                                    }
                                 }
                             }
 
@@ -177,15 +210,26 @@ fn render_hero(ui: &mut Ui, state: &mut GuiState, t: &Tokens, loc: &Strings) {
             26.0,
             None,
         );
-        let version_text = loc.about_version.replace("{}", env!("CARGO_PKG_VERSION"));
         let version = compact_text(
             ui,
-            &version_text,
+            &loc.about_version.replace("{}", env!("CARGO_PKG_VERSION")),
             FontId::new(11.5, theme::mono()),
             t.muted,
             14.0,
             None,
         );
+        // The release the client already knows about is a second, clickable span after the
+        // running version; the click hands over to the release-notes dialog.
+        let update = state.available_update.as_ref().map(|info| {
+            compact_text(
+                ui,
+                &loc.about_update_available.replace("{}", &info.version),
+                FontId::new(11.5, theme::mono()),
+                t.accent_ink,
+                14.0,
+                None,
+            )
+        });
         let tagline = compact_text(
             ui,
             loc.about_tagline,
@@ -197,18 +241,52 @@ fn render_hero(ui: &mut Ui, state: &mut GuiState, t: &Tokens, loc: &Strings) {
 
         let text_height = (47.0 + tagline.size().y).max(logo_size);
         let (text_rect, _) = ui.allocate_exact_size(vec2(text_width, text_height), Sense::hover());
+        let version_pos = pos2(text_rect.left(), text_rect.top() + 30.0);
         let painter = ui.painter();
         painter.galley(text_rect.min, name, t.ink_strong);
-        painter.galley(
-            pos2(text_rect.left(), text_rect.top() + 30.0),
-            version,
-            t.muted,
-        );
+        painter.galley(version_pos, version.clone(), t.muted);
+        if let Some(update) = &update {
+            painter.galley(
+                pos2(version_pos.x + version.size().x, version_pos.y),
+                update.clone(),
+                t.accent_ink,
+            );
+        }
         painter.galley(
             pos2(text_rect.left(), text_rect.top() + 47.0),
             tagline,
             t.ink,
         );
+
+        if let Some(update) = &update {
+            let update_rect = Rect::from_min_size(
+                pos2(version_pos.x + version.size().x, version_pos.y),
+                update.size(),
+            );
+            let response = ui
+                .interact(
+                    update_rect.expand2(vec2(2.0, 1.0)),
+                    ui.scope_id().with("about-update-link"),
+                    Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Link, true, update.text())
+            });
+            if response.hovered() {
+                ui.painter().hline(
+                    update_rect.x_range(),
+                    update_rect.bottom(),
+                    egui::Stroke::new(1.0, t.accent_ink),
+                );
+            }
+            if response.clicked() {
+                // The release-notes dialog owns the install and the GitHub link; leaving About
+                // open would stack two modals, so the click hands over to it.
+                state.show_about_modal = false;
+                state.show_changelog_modal = true;
+            }
+        }
     });
 }
 
@@ -240,11 +318,12 @@ fn compact_text(
     ui.painter().layout_job(job)
 }
 
-/// One full-width link card: icon, title, description and the external-link arrow.
-fn link_row(ui: &mut Ui, link: &AboutLink<'_>, t: &Tokens, separator: bool) -> bool {
+/// One full-width row: icon, title, description and the glyph that names its action — the
+/// external-link arrow for a URL and the action's own glyph for the configuration folder.
+fn link_row(ui: &mut Ui, row: &AboutRow<'_>, t: &Tokens, separator: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, link.title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, row.title));
 
     let hovered = resp.hovered();
     if hovered {
@@ -258,33 +337,45 @@ fn link_row(ui: &mut Ui, link: &AboutLink<'_>, t: &Tokens, separator: bool) -> b
     ui.painter().text(
         pos2(rect.left() + 18.0, rect.center().y),
         Align2::CENTER_CENTER,
-        link.glyph,
+        row.glyph,
         FontId::new(18.0, theme::phosphor()),
         if hovered { t.accent_ink } else { t.muted },
     );
     ui.painter().text(
         pos2(rect.left() + 40.0, rect.center().y - 8.0),
         Align2::LEFT_CENTER,
-        link.title,
+        row.title,
         FontId::new(13.0, theme::semibold()),
         t.ink_strong,
     );
     ui.painter().text(
         pos2(rect.left() + 40.0, rect.center().y + 9.0),
         Align2::LEFT_CENTER,
-        link.description,
+        row.description,
         FontId::new(11.5, egui::FontFamily::Proportional),
         t.muted,
     );
     ui.painter().text(
         pos2(rect.right() - 16.0, rect.center().y),
         Align2::RIGHT_CENTER,
-        egui_phosphor::regular::ARROW_SQUARE_OUT,
+        row.trailing_glyph,
         FontId::new(13.0, theme::phosphor()),
         if hovered { t.accent_ink } else { t.faint },
     );
 
     resp.clicked()
+}
+
+/// Opens the configuration directory in File Explorer. The dialog stays open; Explorer comes to
+/// the front on its own.
+fn open_config_folder() {
+    let dir = synector_core::config::AppConfig::config_dir();
+    if let Err(err) = std::process::Command::new("explorer").arg(&dir).spawn() {
+        synector_core::logging::warn(
+            "GUI",
+            &format!("Failed to open the configuration folder: {err}"),
+        );
+    }
 }
 
 /// Author, contributors, license and third-party notices, drawn as compact text links so the
@@ -353,6 +444,19 @@ mod tests {
     use crate::theme;
     use egui::{pos2, vec2, Rect};
     use synector_core::i18n::{self, Language};
+
+    /// A release the client already knows about, for the version-line tests.
+    fn release_info() -> synector_core::ipc::ReleaseInfo {
+        synector_core::ipc::ReleaseInfo {
+            version: "9.9.9".into(),
+            tag_name: "v9.9.9".into(),
+            name: "v9.9.9".into(),
+            body: String::new(),
+            html_url: "http://example.com".into(),
+            portable: None,
+            installer: None,
+        }
+    }
 
     fn collect_text(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
@@ -441,9 +545,10 @@ mod tests {
     }
 
     /// The About dialog must render without the daemon state: it is the one help surface that
-    /// keeps working when the daemon is offline, and every link and credit label must be painted.
+    /// keeps working when the daemon is offline, and every link, the configuration-folder row and
+    /// every credit label must be painted.
     #[test]
-    fn renders_static_links_without_daemon_state() {
+    fn renders_about_rows_without_daemon_state() {
         let ctx = egui::Context::default();
         theme::install_fonts(&ctx);
         let mut state = GuiState::new();
@@ -474,6 +579,7 @@ mod tests {
             loc.about_github_title,
             loc.about_releases_title,
             loc.about_bug_title,
+            loc.about_data_folder_title,
             loc.about_credits_section,
             loc.about_license,
             loc.about_third_party,
@@ -492,6 +598,118 @@ mod tests {
         assert!(
             state.show_about_modal,
             "the dialog stays open while rendering"
+        );
+    }
+
+    /// A known release is named after the running version as its own span; the wording and the
+    /// separator come from the catalog, so both languages format it themselves.
+    #[test]
+    fn the_version_line_names_an_available_release() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        let mut state = GuiState::new();
+        state.show_about_modal = true;
+        state.available_update = Some(release_info());
+        let loc = i18n::get(Language::English);
+        let version = loc.about_version.replace("{}", env!("CARGO_PKG_VERSION"));
+        let update = loc.about_update_available.replace("{}", "9.9.9");
+
+        let mut output = None;
+        for time in [0.0, 0.1] {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 760.0))),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| render_about_modal(ctx, &mut state),
+            );
+            frame.textures_delta.clear();
+            output = Some(frame);
+        }
+
+        let mut texts = Vec::new();
+        for clipped in &output.expect("two frames were rendered").shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        for expected in [&version, &update] {
+            assert!(
+                texts.iter().any(|text| text == expected),
+                "the version line must paint `{expected}`: {texts:?}"
+            );
+        }
+    }
+
+    /// Clicking the offered release hands over to the release-notes dialog instead of stacking
+    /// two modals.
+    #[test]
+    fn clicking_the_available_release_opens_the_release_notes() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        let mut state = GuiState::new();
+        state.show_about_modal = true;
+        state.available_update = Some(release_info());
+        let loc = i18n::get(Language::English);
+
+        let mut output = None;
+        for time in [0.0, 0.1, 0.2] {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 760.0))),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| render_about_modal(ctx, &mut state),
+            );
+            frame.textures_delta.clear();
+            output = Some(frame);
+        }
+
+        let mut texts = Vec::new();
+        for clipped in &output.expect("the dialog settles").shapes {
+            collect_text_positions(&clipped.shape, &mut texts);
+        }
+        let suffix = loc.about_update_available.replace("{}", "9.9.9");
+        let suffix_pos = texts
+            .iter()
+            .find(|(text, _)| text == &suffix)
+            .map(|(_, pos)| *pos)
+            .expect("the available-release span is painted");
+        let click = pos2(suffix_pos.x + 5.0, suffix_pos.y + 5.0);
+
+        let pointer = |pressed| egui::Event::PointerButton {
+            pos: click,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+
+        for (time, events) in [
+            (
+                0.3,
+                vec![egui::Event::PointerMoved(click), pointer(true)],
+            ),
+            (0.4, vec![pointer(false)]),
+        ] {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 760.0))),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| render_about_modal(ctx, &mut state),
+            );
+            frame.textures_delta.clear();
+        }
+
+        assert!(
+            !state.show_about_modal,
+            "the About dialog must close when its release link is taken"
+        );
+        assert!(
+            state.show_changelog_modal,
+            "the release-notes dialog must open from the About version line"
         );
     }
 
