@@ -1,15 +1,14 @@
 //! The manage dialog: the global rules pause and bulk deletion of rules and library presets.
 //!
-//! The pause switch and its state badge live in the dialog header; the page itself is three
-//! selection cards — rules, then the two library lists — that share the composition of the share
-//! dialog. The modal footer owns the bulk deletion and its second, confirming click.
+//! The page is three selection cards — rules, then the two library lists — that share the
+//! composition of the share dialog. The modal footer owns the global pause switch, the SWITCH
+//! action for the selected rules and the bulk deletion with its second, confirming click.
 
 use egui::{vec2, RichText, Ui};
 
 use crate::components::icons::ProcessIconCache;
 use crate::components::modal::{render_modal_header, Modal, ModalHeader};
 use crate::components::selection::{card_height, selection_card, SelectRow, SelectionCard};
-use crate::components::text::fill;
 use crate::components::widgets::{self, Kind};
 use crate::state::{GuiState, ManageModalState};
 use crate::theme::Tokens;
@@ -24,7 +23,15 @@ const FOOTER_H: f32 = 64.0;
 #[derive(Default)]
 struct ManageIntent {
     paused: Option<bool>,
+    enable_selected: Option<bool>,
     delete: bool,
+}
+
+/// The daemon-side pause the footer switch mirrors.
+#[derive(Clone, Copy)]
+struct PauseState {
+    paused: bool,
+    daemon_online: bool,
 }
 
 pub fn render_manage_modal(ctx: &egui::Context, state: &mut GuiState) {
@@ -71,46 +78,6 @@ pub fn render_manage_modal(ctx: &egui::Context, state: &mut GuiState) {
                         },
                         |ui| {
                             widgets::hud(ui, loc.manage_modal_title, t.ink_strong);
-                            ui.add_space(18.0);
-                            // The pause control is one outlined group so it reads as a separate
-                            // unit next to the title: the label and the switch share the frame,
-                            // and a paused or offline state tints the outline.
-                            let stroke = if !daemon_online {
-                                egui::Stroke::new(
-                                    t.metrics().hairline_w,
-                                    t.bad.gamma_multiply(0.7),
-                                )
-                            } else if paused {
-                                egui::Stroke::new(
-                                    t.metrics().hairline_w,
-                                    t.warn.gamma_multiply(0.7),
-                                )
-                            } else {
-                                t.hairline()
-                            };
-                            egui::Frame::new()
-                                .stroke(stroke)
-                                .corner_radius(t.control_corner())
-                                .inner_margin(egui::Margin::symmetric(10, 4))
-                                .show(ui, |ui| {
-                                    ui.spacing_mut().interact_size.y = 22.0;
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 10.0;
-                                        widgets::hud(ui, loc.manage_paused_title, t.muted)
-                                            .on_hover_text(loc.manage_paused_desc);
-                                        if daemon_online {
-                                            let mut on = paused;
-                                            let resp = widgets::toggle_switch(ui, &mut on);
-                                            if resp.changed() {
-                                                intent.paused = Some(on);
-                                            }
-                                            resp.on_hover_text(loc.manage_paused_desc);
-                                        } else {
-                                            widgets::hud(ui, loc.manage_state_offline, t.bad)
-                                                .on_hover_text(loc.manage_paused_desc);
-                                        }
-                                    });
-                                });
                         },
                         |_ui| {},
                     );
@@ -134,7 +101,18 @@ pub fn render_manage_modal(ctx: &egui::Context, state: &mut GuiState) {
                     });
                 });
                 frame.footer(|ui, _close_req| {
-                    render_footer(ui, modal, &t, loc, is_open, &mut intent);
+                    render_footer(
+                        ui,
+                        modal,
+                        &t,
+                        loc,
+                        is_open,
+                        PauseState {
+                            paused,
+                            daemon_online,
+                        },
+                        &mut intent,
+                    );
                 });
             })
     };
@@ -149,6 +127,9 @@ pub fn render_manage_modal(ctx: &egui::Context, state: &mut GuiState) {
     }
     if let Some(paused) = intent.paused {
         state.set_rules_paused(paused);
+    }
+    if let Some(enabled) = intent.enable_selected {
+        state.set_selected_manage_rules_enabled(enabled);
     }
     if intent.delete {
         state.delete_selected_manage_items();
@@ -232,6 +213,7 @@ fn render_footer(
     t: &Tokens,
     loc: &'static Strings,
     is_open: bool,
+    pause: PauseState,
     intent: &mut ManageIntent,
 ) {
     let count = modal.selected_count();
@@ -270,21 +252,70 @@ fn render_footer(
             });
             return;
         }
-        if count == 0 {
-            widgets::hud(ui, loc.manage_nothing_selected, t.faint);
+
+        // The global pause is a plain footer switch, and the switch leads the label: the outlined
+        // group it wore in the header would read as chrome around a control that belongs to the
+        // dialog's action strip.
+        if pause.daemon_online {
+            let mut on = pause.paused;
+            let resp = widgets::toggle_switch(ui, &mut on);
+            if resp.changed() {
+                intent.paused = Some(on);
+            }
+            resp.on_hover_text(loc.manage_paused_desc);
+            widgets::hud(ui, loc.manage_paused_title, t.muted)
+                .on_hover_text(loc.manage_paused_desc);
         } else {
-            widgets::hud(
-                ui,
-                &fill(loc.selection_selected_count, &[&count.to_string()]),
-                t.muted,
-            );
+            widgets::hud(ui, loc.manage_paused_title, t.muted)
+                .on_hover_text(loc.manage_paused_desc);
+            widgets::hud(ui, loc.manage_state_offline, t.bad)
+                .on_hover_text(loc.manage_paused_desc);
         }
+
+        // The selected rules share one enable/disable action, placed right beside the delete
+        // button that removes them. It offers the state the selection is not already in: a mixed
+        // selection reads as not enabled and one click turns the whole selection on. Manual rules
+        // have no trigger to pause and stay out of it, exactly like the row switch they mirror.
+        let rule_states: Vec<bool> = modal
+            .rules
+            .iter()
+            .filter(|rule| modal.selected_rules.contains(&rule.id) && !rule.triggers.is_empty())
+            .map(|rule| rule.is_enabled)
+            .collect();
+        let selected_rule_count = rule_states.len();
+        let rules_enabled = selected_rule_count > 0 && rule_states.iter().all(|enabled| *enabled);
+        let rules_target = !rules_enabled;
+        // Each bulk action counts what it will act on; a selection of zero drops the "(0)" and
+        // leaves the plain action name, so an empty dialog does not advertise a meaningless count.
+        let switch_label = if selected_rule_count == 0 {
+            loc.manage_switch_rules_empty.to_string()
+        } else {
+            loc.manage_switch_rules
+                .replace("{}", &selected_rule_count.to_string())
+        };
+        let delete_label = if count == 0 {
+            loc.manage_delete_selected_empty.to_string()
+        } else {
+            loc.manage_delete_selected.replace("{}", &count.to_string())
+        };
+
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(20.0);
             ui.add_enabled_ui(count > 0, |ui| {
-                let label = loc.manage_delete_selected.replace("{}", &count.to_string());
-                if is_open && widgets::button(ui, &label, Kind::Danger, 0.0).clicked() {
+                if is_open && widgets::button(ui, &delete_label, Kind::Danger, 0.0).clicked() {
                     modal.confirm_delete = true;
+                }
+            });
+            ui.add_space(8.0);
+            ui.add_enabled_ui(selected_rule_count > 0, |ui| {
+                let resp = widgets::button(ui, &switch_label, Kind::Secondary, 0.0);
+                if is_open && resp.clicked() {
+                    intent.enable_selected = Some(rules_target);
+                }
+                if selected_rule_count > 0 {
+                    resp.on_hover_text(loc.manage_selected_rules_desc);
+                } else {
+                    resp.on_disabled_hover_text(loc.manage_selected_rules_desc);
                 }
             });
         });
@@ -294,6 +325,7 @@ fn render_footer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::components::text::fill;
     use crate::theme::{apply_theme, install_fonts};
     use synector_core::config::AppTheme;
     use synector_core::models::{MacroPreset, OverlayDefinition, Rule, Trigger};
@@ -400,14 +432,47 @@ mod tests {
             "the rule list is rendered: {texts:?}"
         );
         assert!(
-            texts
-                .iter()
-                .any(|text| text == &loc.manage_nothing_selected.to_uppercase()),
-            "the footer summarizes an empty selection: {texts:?}"
+            texts.iter().any(|text| text == loc.manage_switch_rules_empty),
+            "the footer offers the switch action while nothing is selected: {texts:?}"
         );
         assert!(
-            texts.iter().any(|text| text.contains(&loc.manage_delete_selected.replace("{}", "0"))),
-            "the bulk-delete action is rendered: {texts:?}"
+            !texts
+                .iter()
+                .any(|text| text == &loc.manage_switch_rules.replace("{}", "0")),
+            "an empty selection must not carry a zero counter: {texts:?}"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|text| text == loc.manage_delete_selected_empty),
+            "the delete action drops its zero counter: {texts:?}"
+        );
+        assert!(
+            !texts
+                .iter()
+                .any(|text| text == &loc.manage_delete_selected.replace("{}", "0")),
+            "the empty delete action must not read (0): {texts:?}"
+        );
+
+        // A real selection carries both counters.
+        state
+            .manage_modal
+            .as_mut()
+            .expect("the dialog is open")
+            .selected_rules
+            .insert("manage_rule".into());
+        let texts = rendered_texts(&mut state);
+        assert!(
+            texts
+                .iter()
+                .any(|text| text == &loc.manage_switch_rules.replace("{}", "1")),
+            "the switch action counts the selected rules: {texts:?}"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|text| text == &loc.manage_delete_selected.replace("{}", "1")),
+            "the delete action counts the selected items: {texts:?}"
         );
     }
 
@@ -432,8 +497,8 @@ mod tests {
         );
     }
 
-    /// The paused state is carried by the switch and the tinted outline; it adds no extra label
-    /// inside the pause group.
+    /// The paused state is carried by the switch alone; it adds no extra label next to the pause
+    /// control.
     #[test]
     fn the_paused_state_adds_no_extra_label() {
         let mut state = state_with_manage_items();

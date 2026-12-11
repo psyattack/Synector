@@ -44,6 +44,10 @@ pub(crate) use tags::*;
 pub(crate) use trigger::*;
 
 
+/// Height of the fixed editor action strip. The footer row pins [`theme::FOOTER_ROW_H`] and the
+/// strip adds the same inset above and below it.
+const FOOTER_STRIP_H: f32 = 52.0;
+
 /// Snapshot captured at the start of an edit gesture (a drag, a typing burst or a series of
 /// clicks) and committed once the gesture stops changing the draft.
 #[derive(Clone, Default)]
@@ -301,7 +305,7 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                 .unwrap_or_default();
             // One footer height: the 52 px strip is centred around a 34 px footer row, so its
             // contents stay the same height as the status bar's.
-            let strip_h = 52.0;
+            let strip_h = FOOTER_STRIP_H;
             let footer_control_h = theme::FOOTER_ROW_H;
             let footer_margin = ((strip_h - footer_control_h) / 2.0).max(0.0).round() as i8;
             let footer_h = if is_editing_rule {
@@ -424,6 +428,10 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                                 }
                                 ui.add_space(2.0);
                             }
+                            // The strip is 52 px and the action row is 34, so the row has to
+                            // follow the footer height: the global 38 px interact size made
+                            // the row taller than the strip and clipped its bottom inset.
+                            ui.spacing_mut().interact_size.y = footer_control_h;
                             ui.horizontal(|ui| {
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -929,6 +937,42 @@ mod tests {
         assert!(
             ctx.data(|data| data.get_temp::<(bool, String, std::time::Instant)>(result_id).is_none()),
             "the editor must not store a PASS/FAIL badge payload"
+        );
+    }
+
+    #[test]
+    fn footer_pads_the_action_row_evenly() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let mut state = preset_drawer_state(Action::Notification {
+            title: "Tick".into(),
+            message: "Body".into(),
+        });
+        let (frame, panel) = settled_drawer_frame(&ctx, &mut state);
+        let t = Tokens::get(&ctx);
+        let save = frame
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill == t.ink_strong
+                        && rect.rect.bottom() > panel.bottom() - 90.0
+                        && rect.rect.height() > 30.0
+                        && rect.rect.height() < 40.0 =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .max_by(|left, right| left.bottom().total_cmp(&right.bottom()))
+            .expect("the primary footer action is painted");
+        let footer_top = panel.bottom() - FOOTER_STRIP_H;
+        let top = save.top() - footer_top;
+        let bottom = panel.bottom() - save.bottom();
+        assert!(
+            (top - bottom).abs() < 0.5,
+            "the footer action row must sit centred in its strip: {top} px above, {bottom} px below"
         );
     }
 

@@ -351,12 +351,13 @@ format rules, icon handling and exchange-file details live in
 
 ### How do I pause everything or delete several rules at once?
 
-Open the rules list and press **MANAGE** next to **SHARE**. The switch in the dialog header pauses
+Open the rules list and press **MANAGE** next to **SHARE**. The switch in the dialog footer pauses
 trigger-driven runs — schedules, hotkeys, process and window events, webhooks; while paused, the
-switch stays on and the control's outline is tinted. The rules keep their own enabled flags, a
-manual **TEST RUN** still works, and the pause is runtime-only, so restarting the daemon resumes
-execution. In the list below, check any rules, macro presets and overlay presets and press
-**DELETE SELECTED**; the action asks for a second, confirming click. Deleting a preset that a rule
+switch stays on. The rules keep their own enabled flags, a manual **TEST RUN** still works, and the
+pause is runtime-only, so restarting the daemon resumes execution. In the list below, check any
+rules, macro presets and overlay presets and press **DELETE**; the action asks for a second,
+confirming click. The **SWITCH** button next to it turns every checked rule with a trigger on or off
+at once and counts them on its label; manual rules are always on. Deleting a preset that a rule
 references leaves that rule pointing at a missing preset, so review the library lists before you
 confirm.
 

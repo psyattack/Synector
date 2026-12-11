@@ -127,7 +127,6 @@ impl GuiState {
                                 .replace("{}", &warnings.len().to_string());
                             message = format!("{message} · {notices}");
                         }
-                        self.set_share_notice(message.clone());
                         self.set_toast(message);
                         synector_core::logging::info(
                             "SHARE",
@@ -146,7 +145,6 @@ impl GuiState {
                                     .loc()
                                     .toast_share_saved
                                     .replace("{}", &path.display().to_string());
-                                self.set_share_notice(message.clone());
                                 self.set_toast(message);
                                 synector_core::logging::info(
                                     "SHARE",
@@ -161,7 +159,6 @@ impl GuiState {
                                     .loc()
                                     .toast_share_save_failed
                                     .replace("{}", &error.to_string());
-                                self.set_share_error(message.clone());
                                 self.set_toast(message);
                                 synector_core::logging::warn(
                                     "SHARE",
@@ -305,27 +302,6 @@ impl GuiState {
         self.share_modal_open = false;
     }
 
-    fn set_share_notice(&mut self, message: impl Into<String>) {
-        if let Some(modal) = self.share_modal.as_mut() {
-            modal.notice = Some(message.into());
-            modal.error = None;
-        }
-    }
-
-    fn set_share_error(&mut self, message: impl Into<String>) {
-        if let Some(modal) = self.share_modal.as_mut() {
-            modal.error = Some(message.into());
-            modal.notice = None;
-        }
-    }
-
-    fn clear_share_messages(&mut self) {
-        if let Some(modal) = self.share_modal.as_mut() {
-            modal.error = None;
-            modal.notice = None;
-        }
-    }
-
     /// The rules and library the dialogs (share and manage) resolve against: the daemon snapshot
     /// when it is reachable, the on-disk sections otherwise.
     pub(super) fn rules_and_library_snapshot(
@@ -409,11 +385,10 @@ impl GuiState {
         else {
             return;
         };
-        self.clear_share_messages();
         let (payload, warnings) = match self.share_export_payload(scope, format) {
             Ok(value) => value,
             Err(error) => {
-                self.set_share_error(error);
+                self.set_toast(error);
                 return;
             }
         };
@@ -428,13 +403,9 @@ impl GuiState {
                     } else {
                         self.loc().toast_share_library_copied.to_string()
                     };
-                    self.set_share_notice(message.clone());
                     self.set_toast(message);
                 }
-                Err(error) => {
-                    let message = self.share_error_text(&error);
-                    self.set_share_error(message);
-                }
+                Err(error) => self.set_toast(self.share_error_text(&error)),
             },
         }
     }
@@ -445,11 +416,10 @@ impl GuiState {
         else {
             return;
         };
-        self.clear_share_messages();
         let (payload, warnings) = match self.share_export_payload(scope, format) {
             Ok(value) => value,
             Err(error) => {
-                self.set_share_error(error);
+                self.set_toast(error);
                 return;
             }
         };
@@ -464,7 +434,6 @@ impl GuiState {
                         .loc()
                         .toast_share_saved
                         .replace("{}", &path.display().to_string());
-                    self.set_share_notice(message.clone());
                     self.set_toast(message);
                 }
                 Err(error) => {
@@ -472,15 +441,11 @@ impl GuiState {
                         .loc()
                         .toast_share_save_failed
                         .replace("{}", &error.to_string());
-                    self.set_share_error(message.clone());
                     self.set_toast(message);
                     synector_core::logging::warn("SHARE", &format!("Share file write failed: {error}"));
                 }
             },
-            Err(error) => {
-                let message = self.share_error_text(&error);
-                self.set_share_error(message);
-            }
+            Err(error) => self.set_toast(self.share_error_text(&error)),
         }
     }
 
@@ -636,8 +601,6 @@ pub(crate) struct ShareModalState {
     pub(crate) enable_imported: bool,
     /// Carry each exported rule's inline icon. Off by default: icons multiply the code size.
     pub(crate) include_icons: bool,
-    pub(crate) error: Option<String>,
-    pub(crate) notice: Option<String>,
 }
 
 impl ShareModalState {
@@ -660,8 +623,6 @@ impl ShareModalState {
             import_error: None,
             enable_imported: false,
             include_icons: false,
-            error: None,
-            notice: None,
         }
     }
 

@@ -279,7 +279,8 @@ fn render_selection(
     }
 }
 
-/// Output rail: format, target and the rule-icon switch, followed by the last export result.
+/// Output rail: format, target and the rule-icon switch. Export results are toasts, not a status
+/// line in the rail, so the options keep the whole pane.
 fn render_output_rail(
     ui: &mut Ui,
     modal: &mut ShareModalState,
@@ -350,14 +351,6 @@ fn render_output_rail(
                         .size(9.5)
                         .color(t.faint),
                 );
-            }
-
-            if let Some(error) = &modal.error {
-                ui.add_space(12.0);
-                status_line(ui, egui_phosphor::regular::X_CIRCLE, error, t.bad);
-            } else if let Some(notice) = &modal.notice {
-                ui.add_space(12.0);
-                status_line(ui, egui_phosphor::regular::CHECK_CIRCLE, notice, t.good);
             }
         });
 }

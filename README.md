@@ -85,7 +85,7 @@ Other parts of the same window:
 - **Rule Builder** — ordered actions, waits, conditions, branching and rule-to-rule control.
 - **Analytics** — per-rule counters, success rate, activity, CPU/RAM load and the live log stream.
 - **Share and Manage** — package rules and presets, import `SYN1:` codes, pause trigger-driven runs,
-  delete selected entries.
+  enable, disable or delete selected entries.
 - **Global search** — rules, settings, triggers, actions, presets and logs in one field.
 - **About** — version, documentation, source, releases and the issue tracker in one dialog.
 

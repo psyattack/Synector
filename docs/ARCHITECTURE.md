@@ -158,9 +158,11 @@ rules search field, centered between the wordmark and the window caption buttons
 field reuses the same outlined chrome, with widths and heights per call site. The analytics, settings
 and About surfaces are dialogs opened from three glyph buttons right of the field; the rules-list
 toolbar opens the share and manage dialogs. The share dialog keeps its export/import page switch and
-the rules/library scope, and the manage dialog its global rules pause, in the modal header's leading
-cluster, so both bodies are content only. Every dialog joins `GuiState::is_modal_open()` on open,
-surrenders the search focus and uses the shared `Modal` open/close transition.
+the rules/library scope in the modal header's leading cluster, so its body is content only. The manage
+dialog keeps just its title in the header and owns its controls in the footer: the global rules pause,
+the switch action for the selected rules and the bulk deletion. Every dialog joins
+`GuiState::is_modal_open()` on open, surrenders the search focus and uses the shared `Modal`
+open/close transition.
 
 There is no status bar: the content runs to the window bottom, and the update state lives in the
 header. A fourth glyph appears only while a release is waiting or downloading — an accent dot marks

@@ -1,4 +1,5 @@
-//! The manage dialog: the global rules pause and bulk deletion of rules and library presets.
+//! The manage dialog: the global rules pause, the bulk rule switch and bulk deletion of rules and
+//! library presets.
 
 use std::collections::BTreeSet;
 
@@ -58,6 +59,41 @@ impl GuiState {
     pub fn finish_manage_modal(&mut self) {
         self.manage_modal = None;
         self.manage_modal_open = false;
+    }
+
+    /// Enables or disables every selected rule through the same per-rule request as the row
+    /// switch. Manual rules have no trigger to pause and keep their flag. The snapshot the dialog
+    /// renders is updated in place, so the footer switch and the row badges follow the new state
+    /// before the daemon's next poll.
+    pub fn set_selected_manage_rules_enabled(&mut self, enabled: bool) {
+        let ids: Vec<String> = {
+            let Some(modal) = self.manage_modal.as_ref() else {
+                return;
+            };
+            modal
+                .rules
+                .iter()
+                .filter(|rule| {
+                    modal.selected_rules.contains(&rule.id)
+                        && !rule.triggers.is_empty()
+                        && rule.is_enabled != enabled
+                })
+                .map(|rule| rule.id.clone())
+                .collect()
+        };
+        if ids.is_empty() {
+            return;
+        }
+        for id in &ids {
+            self.toggle_rule(id, enabled);
+        }
+        if let Some(modal) = self.manage_modal.as_mut() {
+            for rule in &mut modal.rules {
+                if ids.contains(&rule.id) {
+                    rule.is_enabled = enabled;
+                }
+            }
+        }
     }
 
     /// Applies the confirmed bulk deletion. Every item goes through the same path as the single
@@ -156,6 +192,55 @@ mod tests {
         });
         state.daemon_state = Some(serde_json::from_value(json).expect("daemon state"));
         state
+    }
+
+    #[test]
+    fn test_manage_dialog_toggles_only_the_selected_rules() {
+        let mut state = state_with_manage_items();
+        state.open_manage_modal();
+        if let Some(modal) = state.manage_modal.as_mut() {
+            modal.rules[0].triggers = vec![synector_core::models::Trigger::GlobalHotkey {
+                key_combination: "CTRL+ALT+M".into(),
+                hold_mode: false,
+                repeat_while_held: false,
+            }];
+            modal.rules[0].is_enabled = false;
+            let mut other = modal.rules[0].clone();
+            other.id = "other_rule".into();
+            other.name = "Other rule".into();
+            other.is_enabled = false;
+            modal.rules.push(other);
+            let mut manual = modal.rules[0].clone();
+            manual.id = "manual_rule".into();
+            manual.name = "Manual rule".into();
+            manual.triggers.clear();
+            manual.is_enabled = false;
+            modal.rules.push(manual);
+            modal.selected_rules.insert("manage_rule".into());
+            modal.selected_rules.insert("manual_rule".into());
+        }
+
+        state.set_selected_manage_rules_enabled(true);
+        let modal = state.manage_modal.as_ref().expect("the dialog is open");
+        assert!(
+            modal.rules.iter().find(|rule| rule.id == "manage_rule").is_some_and(|rule| rule.is_enabled),
+            "the selected rule is enabled in the dialog snapshot"
+        );
+        assert!(
+            !modal.rules.iter().find(|rule| rule.id == "other_rule").is_some_and(|rule| rule.is_enabled),
+            "an unselected rule keeps its state"
+        );
+        assert!(
+            !modal.rules.iter().find(|rule| rule.id == "manual_rule").is_some_and(|rule| rule.is_enabled),
+            "a manual rule has no trigger to pause and keeps its flag"
+        );
+
+        state.set_selected_manage_rules_enabled(false);
+        let modal = state.manage_modal.as_ref().expect("the dialog is open");
+        assert!(
+            !modal.rules.iter().find(|rule| rule.id == "manage_rule").is_some_and(|rule| rule.is_enabled),
+            "the same bulk switch disables the selection"
+        );
     }
 
     #[test]
