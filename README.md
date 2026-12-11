@@ -181,6 +181,7 @@ Synector/
 ├── crates/     # workspace libraries: core, platform, daemon, ui, cli (the console CLI)
 ├── assets/     # Logo and bundled fonts; licenses are in THIRD_PARTY_NOTICES.md
 ├── docs/       # Documentation set, README screenshots, indexed in docs/README.md
+├── site/       # Project site: build script, page template and hand-written pages
 ├── installer/  # Inno Setup script (built in CI)
 └── .github/    # CI, release workflow, issue and PR templates
 ```
@@ -242,7 +243,8 @@ Entry points: [FAQ](docs/FAQ.md) for troubleshooting, [RULE_AUTHORING](docs/RULE
 CLI and JSON format, [SCRIPTING](docs/SCRIPTING.md) for Lua, [EXAMPLES](docs/EXAMPLES.md) for
 ready-to-apply recipes, [ARCHITECTURE](docs/ARCHITECTURE.md) for internals,
 [CONTRIBUTING](CONTRIBUTING.md) for the build and review process, and
-[RELEASING](docs/RELEASING.md) for how versions are cut.
+[RELEASING](docs/RELEASING.md) for how versions are cut. The published site is generated from these
+Markdown files and `site/`.
 
 ## License
 

@@ -105,6 +105,7 @@ link the CLI crate, and a crate must not reach into a layer above it.
 | Updates and self-replacement | `crates/platform/src/updater/` (facade `crates/platform/src/updater.rs`) |
 | Logging | `crates/core/src/logging.rs` |
 | Single-instance guards | `crates/platform/src/single_instance.rs` |
+| Project site | `site/build.mjs` renders `docs/*.md` and `site/public/` into `site/dist/`, `site/templates/docs-page.html` is the documentation shell, `site/README.md` explains the build; `.github/workflows/pages.yml` publishes the artifact |
 
 Adding or changing a trigger, action or condition touches `crates/core/src/models/`, the engine
 (`crates/daemon/src/engine/`) and the action handlers (`crates/daemon/src/actions/`), the catalog/inspector GUI

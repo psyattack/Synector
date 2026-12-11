@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting started - Synector documentation</title>
+  <meta name="description" content="Install Synector on Windows, launch it, build the first rule and find the configuration files.">
+  <meta name="theme-color" content="#121316">
+  <link rel="canonical" href="https://psyattack.github.io/Synector/docs/getting-started.html">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Synector">
+  <meta property="og:title" content="Getting started - Synector documentation">
+  <meta property="og:description" content="Install Synector on Windows, launch it, build the first rule and find the configuration files.">
+  <meta property="og:url" content="https://psyattack.github.io/Synector/docs/getting-started.html">
+  <meta property="og:image" content="https://psyattack.github.io/Synector/assets/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Synector - Windows automation suite">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Getting started - Synector documentation">
+  <meta name="twitter:description" content="Install Synector on Windows, launch it, build the first rule and find the configuration files.">
+  <meta name="twitter:image" content="https://psyattack.github.io/Synector/assets/social-preview.png">
+
+  <link rel="icon" type="image/png" href="../assets/icon-256.png">
+  <link rel="preload" href="../fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/Inter-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="docs.css">
+  <script type="application/ld+json">{{ld_json}}</script>
+</head>
+<body class="docs-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="docs-header">
+    <div class="shell docs-header-inner">
+      <a class="brand" href="../index.html" aria-label="Synector">
+        <img class="brand-mark" src="../assets/logo.svg" width="30" height="30" alt="">
+        <span class="wordmark">SYN<span>ECTOR</span></span>
+      </a>
+      <span class="docs-divider" aria-hidden="true"></span>
+      <span class="docs-label">Documentation</span>
+      {{topnav}}
+      <div class="docs-header-actions">
+        <a href="../index.html">Product</a>
+        <a href="https://github.com/psyattack/Synector">GitHub <span class="ext" aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell docs-shell">
+    <aside class="docs-sidebar" aria-label="Documentation">
+{{sidebar}}
+</aside>
+    <main class="docs-main" id="main">
+      <div class="docs-breadcrumb"><a href="index.html">Docs</a> / <span>Getting started</span></div>
+      {{toolbar}}
+      <article class="docs-article">
+<h1 id="getting-started">Getting started</h1>
+<p class="docs-hub-lede">Synector is a Windows application with two tiers: a tray daemon that owns rules and state, and a GUI that edits them. The release also ships <code>Synector-cli.exe</code>, a separate console program for rule authoring. Install it, leave the daemon running, and close the window whenever you like.</p>
+
+<h2 id="requirements">Requirements</h2>
+<p>Windows 10 or Windows 11 on x64. The setup and portable builds include everything the application needs at runtime. <strong>Rust 1.95 or newer is only required to build from source.</strong></p>
+
+<h2 id="install">Install</h2>
+<ul>
+  <li><strong>Setup</strong>: <code>Synector-Setup-&lt;version&gt;-Windows-x64.exe</code> from the <a href="https://github.com/psyattack/Synector/releases/latest">latest release</a>. It installs into <code>Program Files</code>, adds a Start Menu shortcut, registers App Paths and includes an uninstaller. Both executables are installed together.</li>
+  <li><strong>Portable</strong>: <code>Synector-v&lt;version&gt;-Windows-x64.zip</code>. Extract everything and run <code>Synector.exe</code>. The archive also contains <code>Synector-cli.exe</code>; the application works without it, and the two are always updated as one build.</li>
+</ul>
+<p>Every release also publishes <code>SHA256SUMS.txt</code>. Compare it with <code>Get-FileHash -Algorithm SHA256</code> when you verify a download by hand.</p>
+
+<h2 id="first-launch">First launch</h2>
+<p>Synector starts elevated by default, because kernel ETW process tracing, input into elevated windows and Task Scheduler autostart need administrator rights. Pass <code>--no-elevate</code> when you do not want that.</p>
+<p>The daemon starts first and shows a tray icon. The window is a separate controlling client: closing it does not stop rules, counters or monitoring. On a first run the app adopts the Windows interface language, Russian for Russian Windows and English for everything else, and keeps that choice. The palette can follow the Windows light or dark setting, or stay on an explicit choice; there is no separate interface skin.</p>
+
+<h2 id="your-first-rule">Your first rule</h2>
+<ol class="docs-steps">
+  <li><span class="step-index">01</span><div><h3 id="open-the-rule-builder">Open the rule builder</h3><p>Press <strong>NEW RULE</strong> above the rules list. The rules list is the only page in the app; the builder opens beside it.</p></div></li>
+  <li><span class="step-index">02</span><div><h3 id="add-a-trigger">Add a trigger</h3><p>Press <strong>+ ADD TRIGGER</strong>, choose <strong>Global Hotkey</strong>, press <strong>RECORD</strong> and press a combination such as <code>CTRL+ALT+H</code>. Add more trigger cards if the same rule should also answer a process, a schedule or a webhook.</p></div></li>
+  <li><span class="step-index">03</span><div><h3 id="add-an-action">Add an action</h3><p>In the action pipeline, add a <strong>Notification</strong> action, give it a title and a message, then save the rule.</p></div></li>
+  <li><span class="step-index">04</span><div><h3 id="test-it">Test it</h3><p>The rule runs from the next matching trigger, whether the window is open, minimized or closed. Use <strong>TEST RUN</strong> to check the action pipeline once without waiting for a trigger.</p></div></li>
+</ol>
+
+<div class="docs-callout">
+  <strong>Prefer JSON?</strong> The same rule is a plain file. Create <code>rule.json</code>, then run <code>Synector-cli.exe --rules-apply rule.json</code> from PowerShell or Windows Terminal. The CLI is a regular console program, so the shell waits for it and captures <code>$LASTEXITCODE</code>. The full format, quotas and validation rules are in <a href="rules.html">Rules and CLI</a>.
+</div>
+
+<pre><code>{
+  "id": "rule_hello",
+  "name": "Hello from Synector",
+  "triggers": [
+    { "$trigger_type": "hotkey", "key_combination": "CTRL+ALT+H" }
+  ],
+  "actions": [
+    { "$action_type": "notification", "title": "Synector", "message": "The rule works." }
+  ]
+}</code></pre>
+
+<h2 id="find-anything">Find anything</h2>
+<p>The header holds one search field. Start typing to search rules, settings, the activity log, actions, triggers, conditions and overlay or macro presets. Results are grouped with counts; choosing a group opens that surface with the query already in place.</p>
+<p>The chart glyph to the right of the field opens the analytics dialog and the gear glyph opens settings. <strong>SHARE</strong> and <strong>MANAGE</strong> sit above the rules list. Settings is one scrolling column of blocks with its own search field, and every switch or picker saves as you change it.</p>
+
+<h2 id="change-the-appearance">Change the appearance</h2>
+<p><strong>Settings &gt; Appearance</strong> holds two independent controls: the palette (dark, light or follow Windows) and the accent colour. Picking a swatch by hand turns <em>Follow Windows Theme</em> off and keeps that palette; the accent is used for selection, focus rings and active controls. All choices apply immediately, and neither one changes the layout.</p>
+
+<h2 id="files-and-backups">Files and backups</h2>
+<p>All user files live in <code>%LOCALAPPDATA%\Synector\</code>. Set <code>SYNECTOR_CONFIG_DIR</code> to relocate the whole directory for a portable or isolated run.</p>
+<div class="table-wrap">
+  <table class="config-table">
+    <thead><tr><th>File or folder</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td><code>settings.json</code></td><td>Window geometry, tray visibility, masking, disk logging, language, palette, accent, Windows theme sync and update preferences</td></tr>
+      <tr><td><code>rules.json</code></td><td>Rule definitions, with runtime counters written zeroed</td></tr>
+      <tr><td><code>library.json</code></td><td>Overlay and macro presets</td></tr>
+      <tr><td><code>runtime.json</code></td><td>Per-rule execution counters, last-run timestamps and quota-window anchors</td></tr>
+      <tr><td><code>logs\</code></td><td>Daily diagnostic logs with seven-day retention</td></tr>
+      <tr><td><code>bin\</code></td><td>Masked daemon copy while process masking is enabled; created on demand and absent otherwise</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="docs-callout">While the daemon is running it is the only writer. Stop Synector before copying or editing the files by hand. A section that fails to parse is preserved as <code>&lt;name&gt;.corrupt-&lt;timestamp&gt;</code> instead of being overwritten.</div>
+
+<h2 id="next-steps">Next steps</h2>
+<div class="docs-split">
+  <div class="docs-callout"><strong>Build a rule.</strong> Trigger entries, actions, conditions, quotas, webhooks, share codes and the CLI live in <a href="rules.html">Rules and CLI</a>.</div>
+  <div class="docs-callout"><strong>Automate with a script.</strong> The <code>syn</code> API and the Lua runtime are in <a href="scripting.html">Lua scripting</a>.</div>
+  <div class="docs-callout"><strong>Start from a recipe.</strong> Complete rules for common setups are in <a href="examples.html">Rule examples</a>.</div>
+  <div class="docs-callout"><strong>Fix a problem.</strong> Elevation, updates, logs, overlays and recovery are covered in the <a href="faq.html">FAQ</a>.</div>
+</div>
+
+      </article>
+      <nav class="docs-pager" aria-label="Documentation pages">
+<a class="prev" href="index.html"><span>Previous</span><strong>Overview</strong></a>
+<a class="next" href="rules.html"><span>Next</span><strong>Rules and CLI</strong></a>
+</nav>
+    </main>
+{{toc}}
+  </div>
+
+  <footer class="docs-footer">
+    <div class="shell docs-footer-inner">
+      <span>Synector documentation. Reference pages are in English, the application interface is localized.</span>
+      <div class="docs-footer-links">
+        <a href="../index.html">Product</a>
+        <a href="getting-started.html">Install</a>
+        <a href="https://github.com/psyattack/Synector">GitHub</a>
+        <a href="https://github.com/psyattack/Synector/blob/main/LICENSE">MIT license</a>
+        <a href="https://github.com/psyattack/Synector/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="docs.js" defer></script>
+</body>
+</html>

@@ -155,3 +155,7 @@ lcov.info
 # Local run of the release steps (release.yml does this in CI only)
 dist_artifacts/
 release_notes.md
+
+# Project site (site/ is built in CI and served from GitHub Pages)
+site/node_modules/
+site/dist/

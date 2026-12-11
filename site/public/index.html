@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synector - Windows supervisor and automation</title>
+  <meta name="description" content="A native Windows supervisor. Catch a trigger, check the conditions, run a chain of actions in the tray, and clean up what it started. Pure Rust, no web engine, no telemetry.">
+  <meta name="theme-color" content="#050506">
+  <link rel="canonical" href="https://psyattack.github.io/Synector/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Synector">
+  <meta property="og:title" content="Synector - Windows supervisor and automation">
+  <meta property="og:description" content="Catch a trigger, check the conditions, run a chain of actions in the tray, and clean up what it started. Open-source, native Rust.">
+  <meta property="og:url" content="https://psyattack.github.io/Synector/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Synector - Windows supervisor and automation">
+  <meta name="twitter:description" content="Catch a trigger, check the conditions, run a chain of actions in the tray, and clean up what it started.">
+  <link rel="icon" type="image/png" href="assets/icon-256.png">
+  <link rel="preload" href="fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/Inter-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="site.css">
+  <script>
+    (function () {
+      try {
+        var query = new URLSearchParams(location.search).get('lang');
+        var stored = localStorage.getItem('synector-lang');
+        var auto = (navigator.language || 'en').toLowerCase().indexOf('ru') === 0 ? 'ru' : 'en';
+        var lang = query === 'ru' || query === 'en' ? query : (stored === 'ru' || stored === 'en' ? stored : auto);
+        document.documentElement.dataset.lang = lang;
+        document.documentElement.lang = lang;
+      } catch (error) {}
+    })();
+  </script>
+</head>
+<body class="lp-page">
+  <header class="lp-header" data-header>
+    <div class="lp-shell lp-header-inner">
+      <a class="brand" href="#top" aria-label="Synector">
+        <img class="brand-mark" src="assets/logo.svg" width="30" height="30" alt="">
+        <span class="wordmark">SYN<span>ECTOR</span></span>
+      </a>
+
+      <nav class="lp-nav" aria-label="Primary">
+        <a href="#how"><span class="en">How it works</span><span class="ru" lang="ru">Как работает</span></a>
+        <a href="#editor"><span class="en">Editor</span><span class="ru" lang="ru">Редактор</span></a>
+        <a href="#power"><span class="en">Power tools</span><span class="ru" lang="ru">Для скриптов</span></a>
+        <a href="#docs"><span class="en">Docs</span><span class="ru" lang="ru">Документация</span></a>
+        <a href="#install"><span class="en">Install</span><span class="ru" lang="ru">Установка</span></a>
+      </nav>
+
+      <div class="lp-header-actions">
+        <a class="lp-docs-link" href="docs/index.html"><span class="en">Docs</span><span class="ru" lang="ru">Документация</span><span aria-hidden="true">↗</span></a>
+        <a class="lp-github" href="https://github.com/psyattack/Synector"><span class="en">GitHub</span><span class="ru" lang="ru">GitHub</span><span aria-hidden="true">↗</span></a>
+        <div class="lang" role="group" aria-label="Language">
+          <button type="button" data-set-lang="en" aria-label="English" aria-pressed="true">EN</button>
+          <span aria-hidden="true">/</span>
+          <button type="button" data-set-lang="ru" aria-label="Русский" aria-pressed="false">RU</button>
+        </div>
+        <button class="lp-menu-btn nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav" data-nav-toggle>
+          <span class="lp-menu-lines" aria-hidden="true"><span></span><span></span></span>
+          <span class="sr-only">Menu</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="lp-mobile" id="mobile-nav" hidden>
+      <nav class="lp-shell" aria-label="Mobile">
+        <a href="#how"><span class="en">How it works</span><span class="ru" lang="ru">Как работает</span></a>
+        <a href="#editor"><span class="en">Editor</span><span class="ru" lang="ru">Редактор</span></a>
+        <a href="#power"><span class="en">Power tools</span><span class="ru" lang="ru">Для скриптов</span></a>
+        <a href="#docs"><span class="en">Docs</span><span class="ru" lang="ru">Документация</span></a>
+        <a href="#install"><span class="en">Install</span><span class="ru" lang="ru">Установка</span></a>
+        <a href="https://github.com/psyattack/Synector">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="b-hero" id="top">
+      <div class="b-hero-aura" aria-hidden="true"></div>
+      <div class="lp-shell">
+        <h1>
+          <span class="en">It watches<span class="accent">.</span><br>It acts<span class="accent">.</span><br>It cleans up<span class="accent">.</span></span>
+          <span class="ru" lang="ru">Следит<span class="accent">.</span><br>Делает<span class="accent">.</span><br>Убирает<span class="accent">.</span></span>
+        </h1>
+        <p class="b-hero-lede">
+          <span class="en">Synector is an open-source Windows supervisor. When something happens, it checks the conditions, runs a chain of actions in the tray, and cleans up what it started. Native UI, no web engine, pure Rust — almost nothing at idle.</span>
+          <span class="ru" lang="ru">Synector — супервизор для Windows с открытым исходным кодом. Когда что-то происходит, он проверяет условия, выполняет цепочку действий в трее и убирает за собой. Нативный UI без веб-движка, чистый Rust — почти ничего не потребляет в простое.</span>
+        </p>
+        <div class="lp-cta b-hero-cta">
+          <a class="lp-btn lp-btn-white" href="#install">
+            <span class="en">Install for Windows</span><span class="ru" lang="ru">Установить для Windows</span>
+            <span aria-hidden="true">↓</span>
+          </a>
+          <a class="lp-btn lp-btn-ghost" href="#docs">
+            <span class="en">Documentation</span><span class="ru" lang="ru">Документация</span>
+            <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+
+        <div class="b-board">
+          <div class="b-board-grid">
+            <article class="b-stage is-watch">
+              <span class="b-stage-index">01</span>
+              <h3><span class="en">Watch</span><span class="ru" lang="ru">Следит</span></h3>
+              <strong>game.exe</strong>
+              <p><span class="en">Starts when the game starts.</span><span class="ru" lang="ru">Срабатывает при запуске игры.</span></p>
+            </article>
+            <article class="b-stage is-check">
+              <span class="b-stage-index">02</span>
+              <h3><span class="en">Check</span><span class="ru" lang="ru">Проверяет</span></h3>
+              <strong><span class="en">Game is running</span><span class="ru" lang="ru">Игра запущена</span></strong>
+              <p><span class="en">Not paused. No HUD yet.</span><span class="ru" lang="ru">Паузы нет. HUD ещё не показан.</span></p>
+            </article>
+            <article class="b-stage is-act">
+              <span class="b-stage-index">03</span>
+              <h3><span class="en">Act</span><span class="ru" lang="ru">Делает</span></h3>
+              <ul>
+                <li><span class="en">Wait 2 s</span><span class="ru" lang="ru">Пауза 2 с</span></li>
+                <li><span class="en">High performance</span><span class="ru" lang="ru">Высокая производительность</span></li>
+                <li><span class="en">Mute Discord</span><span class="ru" lang="ru">Выключить Discord</span></li>
+                <li><span class="en">Show HUD</span><span class="ru" lang="ru">Показать HUD</span></li>
+              </ul>
+            </article>
+            <article class="b-stage is-own">
+              <span class="b-stage-index">04</span>
+              <h3><span class="en">Clean up</span><span class="ru" lang="ru">Убирает</span></h3>
+              <strong><span class="en">Game exits</span><span class="ru" lang="ru">Игра закрылась</span></strong>
+              <p><span class="en">Restore power and audio. Hide HUD. Stop what it started.</span><span class="ru" lang="ru">Вернуть питание и звук. Скрыть HUD. Остановить запущенное.</span></p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="b-section" id="how">
+      <div class="lp-shell">
+        <div class="b-section-head">
+          <h2><span class="en">Watch almost anything. Do almost anything.</span><span class="ru" lang="ru">Следит почти за всем. Делает почти всё.</span></h2>
+          <p><span class="en">A rule can start from a hotkey, an app, a schedule, a file, a webhook, a window or a system state. Its chain can launch and tune apps, move windows, change audio and power, run a script, send a webhook, show a HUD or replay a macro. Optional conditions decide whether the chain should run at all. The cards below are real rules built from those pieces.</span><span class="ru" lang="ru">Правило может стартовать от горячей клавиши, приложения, расписания, файла, вебхука, окна или состояния системы. Цепочка может запускать и настраивать программы, двигать окна, менять звук и питание, выполнять скрипт, отправлять вебхук, показывать HUD или проигрывать макрос. Необязательные условия решают, запускать ли цепочку. Карточки ниже — реальные правила из этих кусочков.</span></p>
+        </div>
+        <div class="b-abilities">
+          <div class="b-ability">
+            <h3><span class="en">Watch</span><span class="ru" lang="ru">Следит</span></h3>
+            <div class="b-chips">
+              <span><span class="en">Hotkey</span><span class="ru" lang="ru">Горячая клавиша</span></span>
+              <span><span class="en">App starts</span><span class="ru" lang="ru">Запуск приложения</span></span>
+              <span><span class="en">App exits</span><span class="ru" lang="ru">Выход приложения</span></span>
+              <span><span class="en">Schedule</span><span class="ru" lang="ru">Расписание</span></span>
+              <span><span class="en">File change</span><span class="ru" lang="ru">Файл изменён</span></span>
+              <span><span class="en">Webhook</span><span class="ru" lang="ru">Вебхук</span></span>
+              <span><span class="en">Window focus</span><span class="ru" lang="ru">Фокус окна</span></span>
+              <span><span class="en">Idle</span><span class="ru" lang="ru">Простой</span></span>
+              <span><span class="en">CPU / RAM</span><span class="ru" lang="ru">CPU / RAM</span></span>
+            </div>
+          </div>
+          <div class="b-ability b-conditions">
+            <h3><span class="en">Conditions</span><span class="ru" lang="ru">Условия</span></h3>
+            <div class="b-chips">
+              <span><span class="en">App is running</span><span class="ru" lang="ru">Приложение запущено</span></span>
+              <span><span class="en">Window focused</span><span class="ru" lang="ru">Окно в фокусе</span></span>
+              <span><span class="en">On AC power</span><span class="ru" lang="ru">Питание от сети</span></span>
+              <span><span class="en">Within a time window</span><span class="ru" lang="ru">Временное окно</span></span>
+              <span><span class="en">Idle state</span><span class="ru" lang="ru">Состояние простоя</span></span>
+              <span><span class="en">Variable matches</span><span class="ru" lang="ru">Переменная совпадает</span></span>
+            </div>
+          </div>
+          <div class="b-ability">
+            <h3><span class="en">Do</span><span class="ru" lang="ru">Делает</span></h3>
+            <div class="b-chips">
+              <span><span class="en">Start / stop app</span><span class="ru" lang="ru">Запуск и остановка</span></span>
+              <span><span class="en">Priority &amp; affinity</span><span class="ru" lang="ru">Приоритет и сродство</span></span>
+              <span><span class="en">Windows</span><span class="ru" lang="ru">Окна</span></span>
+              <span><span class="en">Audio</span><span class="ru" lang="ru">Звук</span></span>
+              <span><span class="en">Power</span><span class="ru" lang="ru">Питание</span></span>
+              <span><span class="en">Notify</span><span class="ru" lang="ru">Уведомление</span></span>
+              <span><span class="en">Webhook</span><span class="ru" lang="ru">Вебхук</span></span>
+              <span><span class="en">Script</span><span class="ru" lang="ru">Скрипт</span></span>
+              <span><span class="en">Overlay HUD</span><span class="ru" lang="ru">HUD-оверлей</span></span>
+              <span><span class="en">Macro replay</span><span class="ru" lang="ru">Проигрывание макроса</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="b-stories">
+          <article class="b-story">
+            <h3><span class="en">Make the PC behave while the game runs.</span><span class="ru" lang="ru">Заставьте ПК вести себя правильно во время игры.</span></h3>
+            <div class="b-story-row"><span><span class="en">When</span><span class="ru" lang="ru">Когда</span></span><p><span class="en">game.exe starts</span><span class="ru" lang="ru">запускается game.exe</span></p></div>
+            <div class="b-story-row"><span><span class="en">Then</span><span class="ru" lang="ru">Затем</span></span><p><span class="en">Wait for the window, set high performance, mute Discord, show the HUD.</span><span class="ru" lang="ru">Дождаться окна, включить высокую производительность, выключить Discord, показать HUD.</span></p></div>
+            <div class="b-story-row"><span><span class="en">After</span><span class="ru" lang="ru">После</span></span><p><span class="en">The game exits: restore power and audio, hide the HUD.</span><span class="ru" lang="ru">Игра закрывается: вернуть питание и звук, скрыть HUD.</span></p></div>
+          </article>
+
+          <article class="b-story">
+            <h3><span class="en">Back up and ship without opening a window.</span><span class="ru" lang="ru">Сохраните и отправьте копию, не открывая окно.</span></h3>
+            <div class="b-story-row"><span><span class="en">When</span><span class="ru" lang="ru">Когда</span></span><p><span class="en">Weekdays at 09:00</span><span class="ru" lang="ru">по будням в 09:00</span></p></div>
+            <div class="b-story-row"><span><span class="en">Then</span><span class="ru" lang="ru">Затем</span></span><p><span class="en">Zip a folder, send it through a webhook, post a notification.</span><span class="ru" lang="ru">Упаковать папку в zip, отправить через вебхук, показать уведомление.</span></p></div>
+            <div class="b-story-row"><span><span class="en">After</span><span class="ru" lang="ru">После</span></span><p><span class="en">Delete the temporary archive.</span><span class="ru" lang="ru">Удалить временный архив.</span></p></div>
+          </article>
+
+          <article class="b-story">
+            <h3><span class="en">One hotkey in, one hotkey out.</span><span class="ru" lang="ru">Одна горячая клавиша туда, одна обратно.</span></h3>
+            <div class="b-story-row"><span><span class="en">When</span><span class="ru" lang="ru">Когда</span></span><p><span class="en">Ctrl+Alt+F</span><span class="ru" lang="ru">Ctrl+Alt+F</span></p></div>
+            <div class="b-story-row"><span><span class="en">Then</span><span class="ru" lang="ru">Затем</span></span><p><span class="en">Close distractions, start a timer overlay, mute notifications.</span><span class="ru" lang="ru">Закрыть отвлекающие окна, запустить таймер-оверлей, выключить уведомления.</span></p></div>
+            <div class="b-story-row"><span><span class="en">After</span><span class="ru" lang="ru">После</span></span><p><span class="en">The same hotkey restores what it changed.</span><span class="ru" lang="ru">Та же клавиша возвращает всё обратно.</span></p></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="b-section" id="editor">
+      <div class="lp-shell">
+        <div class="b-section-head">
+          <h2><span class="en">One window to build it.</span><span class="ru" lang="ru">Одно окно, чтобы всё собрать.</span></h2>
+          <p><span class="en">The rules list, the builder, analytics and settings are one window. Pick a trigger, add the steps, save. No config files and no second app.</span><span class="ru" lang="ru">Список правил, редактор, аналитика и настройки — одно окно. Выберите триггер, добавьте шаги, сохраните. Без конфигов и второго приложения.</span></p>
+        </div>
+        <div class="b-editor">
+          <figure class="b-editor-main">
+            <img src="assets/screenshots/rules-app.png" width="1600" height="1000" loading="lazy" alt="Synector rules list with tagged rules, trigger chips and per-rule switches.">
+          </figure>
+          <div class="b-editor-side">
+            <button class="b-editor-thumb" type="button" data-preview-src="assets/screenshots/builder-app.png" data-preview-alt="Synector rule builder with a hotkey trigger and a notification pipeline.">
+              <img src="assets/screenshots/builder-app.png" width="1600" height="1000" loading="lazy" alt="">
+            </button>
+            <button class="b-editor-thumb" type="button" data-preview-src="assets/screenshots/analytics-app.png" data-preview-alt="Synector analytics with activity log, KPIs and load chart.">
+              <img src="assets/screenshots/analytics-app.png" width="1600" height="1000" loading="lazy" alt="">
+            </button>
+            <button class="b-editor-thumb" type="button" data-preview-src="assets/screenshots/settings-app.png" data-preview-alt="Synector settings with language and appearance options.">
+              <img src="assets/screenshots/settings-app.png" width="1600" height="1000" loading="lazy" alt="">
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="b-section" id="power">
+      <div class="lp-shell">
+        <div class="b-power">
+          <div>
+            <h2><span class="en">When you want files and scripts.</span><span class="ru" lang="ru">Когда нужны файлы и скрипты.</span></h2>
+            <p class="b-power-copy"><span class="en">The GUI is optional. The same rule is JSON; a separate console CLI validates, applies, exports and shares it. Lua and webhooks are there when a chain needs code.</span><span class="ru" lang="ru">GUI необязателен. То же правило — это JSON; отдельный консольный CLI проверяет, применяет, экспортирует и передаёт его. Lua и вебхуки — когда цепочке нужен код.</span></p>
+
+          </div>
+          <div class="b-terminal">
+            <div class="b-terminal-head"><span>SYNECTOR-CLI.EXE</span><span>POWERSHELL</span></div>
+            <div class="b-terminal-body">
+              <div><span class="b-prompt">&gt;</span> Synector-cli.exe --rules-validate rule.json</div>
+              <div><span class="b-prompt">&gt;</span> Synector-cli.exe --rules-apply rule.json</div>
+              <div><span class="b-prompt">&gt;</span> Synector-cli.exe --share-export rules.syn.json</div>
+              <div class="b-terminal-note"><span>#</span> <span class="en">the daemon picks it up over IPC</span><span class="ru" lang="ru">демон подхватывает правило по IPC</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="b-section b-docs" id="docs">
+      <div class="lp-shell">
+        <div class="b-section-head">
+          <h2><span class="en">The manual goes deeper.</span><span class="ru" lang="ru">Руководство идёт глубже.</span></h2>
+          <p><span class="en">The window covers the common path. The docs cover every trigger, action and condition, the JSON format and the console CLI, Lua, ready-made recipes and the internals.</span><span class="ru" lang="ru">Окно закрывает обычный путь. Документация описывает каждый триггер, действие и условие, формат JSON и консольный CLI, Lua, готовые рецепты и внутреннее устройство.</span></p>
+        </div>
+        <div class="b-docs-grid">
+          <a class="b-doc-link" href="docs/getting-started.html"><strong><span class="en">Getting started</span><span class="ru" lang="ru">С чего начать</span></strong><span><span class="en">Install and build the first rule.</span><span class="ru" lang="ru">Установка и первое правило.</span></span></a>
+          <a class="b-doc-link" href="docs/rules.html"><strong><span class="en">Rules and CLI</span><span class="ru" lang="ru">Правила и CLI</span></strong><span><span class="en">JSON, triggers, actions, share codes.</span><span class="ru" lang="ru">JSON, триггеры, действия, share-коды.</span></span></a>
+          <a class="b-doc-link" href="docs/scripting.html"><strong><span class="en">Lua scripting</span><span class="ru" lang="ru">Lua-скрипты</span></strong><span><span class="en">The syn API, output and errors.</span><span class="ru" lang="ru">API syn, вывод и ошибки.</span></span></a>
+          <a class="b-doc-link" href="docs/examples.html"><strong><span class="en">Rule examples</span><span class="ru" lang="ru">Примеры правил</span></strong><span><span class="en">Copy-ready recipes.</span><span class="ru" lang="ru">Готовые рецепты.</span></span></a>
+          <a class="b-doc-link" href="docs/faq.html"><strong>FAQ</strong><span><span class="en">Common problems and fixes.</span><span class="ru" lang="ru">Частые проблемы и решения.</span></span></a>
+          <a class="b-doc-link" href="docs/architecture.html"><strong><span class="en">Architecture</span><span class="ru" lang="ru">Архитектура</span></strong><span><span class="en">Internals for contributors.</span><span class="ru" lang="ru">Внутреннее устройство для контрибьюторов.</span></span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="b-install" id="install">
+      <div class="lp-shell">
+        <div class="b-install-panel">
+          <h2><span class="en">Get Synector<span class="accent">.</span></span><span class="ru" lang="ru">Скачайте Synector<span class="accent">.</span></span></h2>
+          <p><span class="en">Windows 10/11 x64. Download the installer or the portable zip. Updates replace the app and the console CLI together.</span><span class="ru" lang="ru">Windows 10/11 x64. Скачайте установщик или портативный zip. Обновления заменяют приложение и консольный CLI вместе.</span></p>
+          <div class="lp-cta">
+            <a class="lp-btn lp-btn-white" href="https://github.com/psyattack/Synector/releases/latest" data-release-download="setup"><span class="en">Download installer</span><span class="ru" lang="ru">Скачать установщик</span><span aria-hidden="true">↓</span></a>
+            <a class="lp-btn lp-btn-ghost" href="https://github.com/psyattack/Synector/releases/latest" data-release-download="portable"><span class="en">Portable .zip</span><span class="ru" lang="ru">Портативный .zip</span><span aria-hidden="true">↓</span></a>
+            <a class="lp-btn lp-btn-ghost" href="docs/getting-started.html"><span class="en">Installation guide</span><span class="ru" lang="ru">Инструкция по установке</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lp-footer">
+    <div class="lp-shell lp-footer-compact">
+      <a class="brand" href="#top" aria-label="Synector">
+        <img class="brand-mark" src="assets/logo.svg" width="30" height="30" alt="">
+        <span class="wordmark">SYN<span>ECTOR</span></span>
+      </a>
+      <div class="lp-footer-text">
+        <p><span class="en">Open-source Windows supervisor and automation. Rules keep running after the window closes.</span><span class="ru" lang="ru">Супервизор и автоматизация для Windows с открытым исходным кодом. Правила работают и после закрытия окна.</span></p>
+        <p class="lp-footer-copy">© 2026 psyattack</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="b-shot-preview" data-preview-layer aria-hidden="true"><img alt=""></div>
+
+  <script src="release.js" defer></script>
+  <script src="main.js" defer></script>
+</body>
+</html>

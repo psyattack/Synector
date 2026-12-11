@@ -1,0 +1,15 @@
+{
+  "name": "synector-site",
+  "private": true,
+  "description": "Static build of the Synector project site, published to GitHub Pages.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "preview": "node serve.mjs"
+  },
+  "dependencies": {
+    "highlight.js": "^11.12.0",
+    "markdown-it": "^15.0.3"
+  }
+}

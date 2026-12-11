@@ -189,6 +189,7 @@ Synector/
 ├── crates/     # библиотеки: core, platform, daemon, ui, cli (консольный CLI)
 ├── assets/     # логотип и встроенные шрифты; лицензии в THIRD_PARTY_NOTICES.md
 ├── docs/       # документация, скриншоты для README, индекс в docs/README.md
+├── site/       # сайт проекта: сборка, шаблон страницы и ручные страницы
 ├── installer/  # скрипт Inno Setup (собирается в CI)
 └── .github/    # CI, релизный workflow, шаблоны issue и PR
 ```
@@ -251,6 +252,7 @@ Synector-cli.exe --rules-import-share rules.syn.json --enable-imported
 [SCRIPTING](docs/SCRIPTING.md) — Lua, [EXAMPLES](docs/EXAMPLES.md) — готовые рецепты,
 [ARCHITECTURE](docs/ARCHITECTURE.md) — внутреннее устройство,
 [CONTRIBUTING](CONTRIBUTING.md) — сборка и ревью, [RELEASING](docs/RELEASING.md) — выпуск версий.
+Сайт собирается из этих же Markdown-файлов и каталога `site/`.
 
 ## Лицензия
 

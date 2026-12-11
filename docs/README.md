@@ -32,8 +32,11 @@ to it instead of copying its content elsewhere.
 
 ## Website
 
-The project landing page is published from the `gh-pages` branch:
-<https://psyattack.github.io/Synector/>.
+<https://psyattack.github.io/Synector/> is built by `site/build.mjs` from the Markdown in this
+directory and the sources in `site/`, and published to GitHub Pages by
+`.github/workflows/pages.yml` on every push that touches either; the build, the page template and the
+hand-written pages are described in [site/README.md](../site/README.md). The reference pages are
+generated: edit the Markdown here, never the HTML.
 
 ## Documentation rules
 
