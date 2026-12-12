@@ -38,7 +38,7 @@ OFL-1.1 and UFL-1.0 texts below.
 | **serde** | 1.0.230 | MIT OR Apache-2.0 | [github.com/serde-rs/serde](https://github.com/serde-rs/serde) |
 | **serde_json** | 1.0.157 | MIT OR Apache-2.0 | [github.com/serde-rs/json](https://github.com/serde-rs/json) |
 | **sha2** | 0.11.3 | MIT OR Apache-2.0 | [github.com/RustCrypto/hashes](https://github.com/RustCrypto/hashes) |
-| **tokio** | 1.54.1 | MIT | [github.com/tokio-rs/tokio](https://github.com/tokio-rs/tokio) |
+| **tokio** | 1.54.2 | MIT | [github.com/tokio-rs/tokio](https://github.com/tokio-rs/tokio) |
 | **webbrowser** | 1.2.8 | MIT OR Apache-2.0 | [github.com/amodm/webbrowser-rs](https://github.com/amodm/webbrowser-rs) |
 | **windows** | 0.101.0 | MIT OR Apache-2.0 | [github.com/microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 | **winres** | 0.1.12 | MIT | [github.com/mxre/winres](https://github.com/mxre/winres) |
