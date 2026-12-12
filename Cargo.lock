@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "Synector"
-version = "3.6.0"
+version = "3.7.0"
 dependencies = [
  "arboard",
  "base64",
@@ -3670,7 +3670,7 @@ dependencies = [
 
 [[package]]
 name = "synector-cli"
-version = "3.6.0"
+version = "3.7.0"
 dependencies = [
  "chrono",
  "serde_json",
@@ -3680,7 +3680,7 @@ dependencies = [
 
 [[package]]
 name = "synector-core"
-version = "3.6.0"
+version = "3.7.0"
 dependencies = [
  "base64",
  "brotli",
@@ -3697,7 +3697,7 @@ dependencies = [
 
 [[package]]
 name = "synector-daemon"
-version = "3.6.0"
+version = "3.7.0"
 dependencies = [
  "chrono",
  "egui",
@@ -3716,7 +3716,7 @@ dependencies = [
 
 [[package]]
 name = "synector-platform"
-version = "3.6.0"
+version = "3.7.0"
 dependencies = [
  "arboard",
  "base64",
@@ -3736,7 +3736,7 @@ dependencies = [
 
 [[package]]
 name = "synector-ui"
-version = "3.6.0"
+version = "3.7.0"
 dependencies = [
  "base64",
  "chrono",

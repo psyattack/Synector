@@ -1,5 +1,40 @@
 # Changelog
 
+## [3.7.0](https://github.com/psyattack/Synector/compare/v3.6.0...v3.7.0) - 2026-12-12
+
+### Added
+- Update Checks in About: the About dialog now owns the update state. The version line offers **Check for updates**, reads **Checking for updates…** while the request runs and names a newer release as a link that opens its release notes, and the result arrives as a toast, including "you are running the latest version". The check is available whether or not automatic checks are enabled, and opening the dialog never starts a request on its own.
+- Data & Configuration in About: the row that opens the data and configuration folder moved out of Settings and is now the last entry of the About resources block.
+
+### Changed
+- Background Update Checks: the daemon checks at startup and then every six hours while **Automatic Update Checks** is enabled, and re-reads the setting each time, so switching it on or off works without a restart. Turning it off also clears **Automatic Updates**, and when it is on a release found by either the daemon or the About check starts the silent install at once.
+- Settings Page: the dialog keeps two blocks — autostart and the update options, then language, palette and accent. The installed version and the folder shortcut are no longer there; they live in About.
+- Color Theme: **Follow Windows Theme** is now a third tile beside **Dark** and **Light** and previews the Windows palette, and picking either palette tile turns the follow mode off.
+- Accent Colour: the **CUSTOM** and **RESET** buttons are gone. One custom swatch painted with the accent on screen opens the picker inline, the standard swatches apply immediately, the first blue swatch is the palette's own accent and is selected by default, and choosing it after a custom colour clears that override.
+- Tray Options Removed (breaking): the custom tray icon and the **Hide Tray Icon** switch are gone, so the tray always shows the standard application icon. The `tray_icon_path` and `hide_tray_icon` keys in `settings.json` are no longer read.
+- Daemon Process Masking Removed (breaking): the masked `WindowsServiceHost.exe` copy, its `bin\` folder and the masking autostart task are no longer created or managed, and `mask_daemon_process` is no longer read. A `bin\` folder or a scheduled task left behind by an older version is no longer cleaned up and can be deleted by hand.
+- Logging Always On (breaking): **Write Logs to Disk** is gone and logging can only be switched off with `SYNECTOR_LOG=off`. Records are buffered and written in batches, while errors and warnings reach the file immediately; `log_to_disk` is no longer read.
+
+### Fixed
+- Header Search: the search field and the dialog glyphs beside it are centered as one block, so the middle of the header sits on the window center instead of looking shifted. The field is slightly narrower: 380 px, and 240 px at the minimum window width.
+
+<details><summary>Detailed Changelog</summary>
+
+### Added
+- **about:** run the update check from the version line (by @psyattack in b4d17ec)
+- **gui:** rework the theme tiles and accent swatches (by @psyattack in e4e8fd1)
+- **updates:** move update checks into About and poll in the background (by @psyattack in 259ce37)
+
+### Changed
+- **deps:** update crates (by @psyattack in 9959007)
+- **settings:** remove the tray, masking and logging options (by @psyattack in 68bb712)
+
+### Fixed
+- **gui:** center the header search block and narrow the field (by @psyattack in 71f70d1)
+
+</details>
+
+
 ## [3.6.0](https://github.com/psyattack/Synector/compare/v3.5.0...v3.6.0) - 2026-12-12
 
 ### Added
