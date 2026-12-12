@@ -224,6 +224,22 @@ const CONDITION_CATALOG_ITEMS: &[ConditionEntry] = &[
     },
 ];
 
+/// Accent of one pre-condition card in the rule editor, matching the card the same condition has in
+/// this catalog.
+pub(crate) fn condition_tint(condition: &RuleCondition, t: &Tokens) -> egui::Color32 {
+    match condition {
+        RuleCondition::ProcessRunning { .. } => t.good,
+        RuleCondition::WindowFocused { .. } => t.accent_ink,
+        RuleCondition::TimeRange { .. } => t.good,
+        RuleCondition::Event { event_type, .. } => {
+            crate::views::rule_summary::system_event_tint(*event_type, t)
+        }
+        RuleCondition::ResourceThreshold { .. } => t.bad,
+        RuleCondition::FileWatcher { .. } => t.good,
+        RuleCondition::RuleRunning { .. } => t.accent_ink,
+    }
+}
+
 const CONDITION_CATEGORIES: [CatalogCategory; 6] = [
     CatalogCategory { index: 0, glyph: egui_phosphor::regular::SPARKLE, label: |loc| loc.catalog_cat_all },
     CatalogCategory { index: 1, glyph: egui_phosphor::regular::CPU, label: |loc| loc.catalog_cat_process },
@@ -373,6 +389,21 @@ mod tests {
                 RuleCondition::Event { .. } => assert_eq!(item.category_idx, 4),
                 RuleCondition::RuleRunning { .. } => assert_eq!(item.category_idx, 5),
             }
+        }
+    }
+
+    /// The editor header and the catalog card of the same condition must read in the same accent.
+    #[test]
+    fn test_editor_card_tint_matches_the_catalog_card() {
+        let ctx = egui::Context::default();
+        let t = Tokens::get(&ctx);
+        for (idx, item) in CONDITION_CATALOG_ITEMS.iter().enumerate() {
+            let condition = (item.constructor)();
+            assert_eq!(
+                item.tint(&t),
+                condition_tint(&condition, &t),
+                "catalog entry {idx} and its editor card disagree on colour"
+            );
         }
     }
 

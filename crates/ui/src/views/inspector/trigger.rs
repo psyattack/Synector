@@ -1,7 +1,8 @@
-//! Trigger section: one card per entry, an OR separator between cards, the shared add button and
-//! every per-variant field.
+//! Trigger section: one draggable card per entry, the shared add button and every per-variant field.
 
 use super::*;
+use crate::views::catalogs::trigger::trigger_tint;
+use crate::views::rules_view::format_single_trigger_display;
 
 /// What a card asked for. The list cannot be mutated while a card borrows it, so the section
 /// applies the request after the loop.
@@ -11,13 +12,28 @@ enum TriggerCardAction {
     Change(usize),
 }
 
-#[derive(Default)]
 struct TriggerCardOutcome {
     remove_clicked: bool,
     clone_clicked: bool,
     change_clicked: bool,
     run_clicked: bool,
     switch_to_hunter: bool,
+    drag_started: bool,
+    card_rect: Rect,
+}
+
+impl Default for TriggerCardOutcome {
+    fn default() -> Self {
+        Self {
+            remove_clicked: false,
+            clone_clicked: false,
+            change_clicked: false,
+            run_clicked: false,
+            switch_to_hunter: false,
+            drag_started: false,
+            card_rect: Rect::ZERO,
+        }
+    }
 }
 
 /// The trigger section of the rule editor: one card per entry. An empty list is the on-demand
@@ -38,37 +54,53 @@ pub(crate) fn render_trigger_section(ui: &mut Ui, state: &mut GuiState, rule: &m
     let mut deferred: Option<TriggerCardAction> = None;
     let mut switch_trigger_to_hunter: Option<usize> = None;
     let mut run_clicked = false;
+    let rule_id = rule.id.clone();
 
-    for index in 0..rule.triggers.len() {
-        if index > 0 {
-            render_trigger_or_connector(ui, loc, t);
-        }
+    let reorder = render_drag_card_list(
+        ui,
+        &mut rule.triggers,
+        "rule_triggers",
+        t,
+        |_, _| {},
+        |ui, trigger, index, is_ghost| {
+            let outcome = render_trigger_card(
+                ui,
+                state,
+                trigger,
+                &rule_id,
+                is_stoppable,
+                loc,
+                t,
+                is_ghost,
+            );
 
-        let outcome = render_trigger_card(
-            ui,
-            state,
-            &mut rule.triggers[index],
-            &rule.id,
-            is_stoppable,
-            loc,
-            t,
-        );
+            if outcome.remove_clicked {
+                deferred = Some(TriggerCardAction::Remove(index));
+            }
+            if outcome.clone_clicked {
+                deferred = Some(TriggerCardAction::Clone(index));
+            }
+            if outcome.change_clicked {
+                deferred = Some(TriggerCardAction::Change(index));
+            }
+            if outcome.run_clicked {
+                run_clicked = true;
+            }
+            if outcome.switch_to_hunter {
+                switch_trigger_to_hunter = Some(index);
+            }
 
-        if outcome.remove_clicked {
-            deferred = Some(TriggerCardAction::Remove(index));
-        }
-        if outcome.clone_clicked {
-            deferred = Some(TriggerCardAction::Clone(index));
-        }
-        if outcome.change_clicked {
-            deferred = Some(TriggerCardAction::Change(index));
-        }
-        if outcome.run_clicked {
-            run_clicked = true;
-        }
-        if outcome.switch_to_hunter {
-            switch_trigger_to_hunter = Some(index);
-        }
+            DragCardOutcome {
+                card_rect: outcome.card_rect,
+                drag_started: outcome.drag_started,
+            }
+        },
+        |trigger| trigger_preview_text(trigger, loc, t),
+    );
+
+    if let Some((source, slot)) = reorder {
+        state.push_undo_snapshot();
+        crate::components::dnd::reorder_by_slot(&mut rule.triggers, source, slot);
     }
 
     if render_full_width_action_button(ui, loc.inspector_triggers_btn_add, "", t) {
@@ -101,8 +133,24 @@ pub(crate) fn render_trigger_section(ui: &mut Ui, state: &mut GuiState, rule: &m
     }
 }
 
+/// Content of the floating preview card while a trigger is dragged.
+fn trigger_preview_text(
+    trigger: &Trigger,
+    loc: &'static synector_core::i18n::Strings,
+    t: &Tokens,
+) -> DragPreviewText {
+    let (glyph, title) = trigger_meta(trigger, loc, t);
+    DragPreviewText {
+        glyph,
+        ink: trigger_tint(trigger, t),
+        title: title.to_string(),
+        detail: format_single_trigger_display(trigger, loc).1,
+    }
+}
+
 /// One trigger card. The header row matches a pipeline step exactly — title, then the controls
 /// trailing in one row: Test Run / Stop, Edit, Clone, Close.
+#[allow(clippy::too_many_arguments)]
 fn render_trigger_card(
     ui: &mut Ui,
     state: &mut GuiState,
@@ -111,13 +159,18 @@ fn render_trigger_card(
     is_stoppable: bool,
     loc: &'static synector_core::i18n::Strings,
     t: &Tokens,
+    is_ghost: bool,
 ) -> TriggerCardOutcome {
     let mut outcome = TriggerCardOutcome::default();
-    let (glyph, title, glyph_color) = trigger_meta(trigger, loc, t);
+    let (glyph, title) = trigger_meta(trigger, loc, t);
 
-    egui::Frame::new()
+    let card = egui::Frame::new()
         .fill(t.sunken)
-        .stroke(t.hairline())
+        .stroke(if is_ghost {
+            Stroke::new(1.0, t.accent_ink.gamma_multiply(0.45))
+        } else {
+            t.hairline()
+        })
         .corner_radius(t.card_corner())
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
@@ -126,18 +179,16 @@ fn render_trigger_card(
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
 
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(glyph)
-                            .family(theme::phosphor())
-                            .size(16.0)
-                            .color(glyph_color),
-                    );
-                    ui.add_space(4.0);
-                    // The trigger name wears the same HUD voice as the STEP / CONDITION labels.
-                    widgets::hud(ui, title, t.accent_ink);
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                outcome.drag_started = render_card_top_strip(
+                    ui,
+                    CardHeaderMeta {
+                        glyph,
+                        title,
+                        ink: trigger_tint(trigger, t),
+                        drag_tip: loc.inspector_tip_drag_trigger,
+                        status: None,
+                    },
+                    |ui| {
                         if widgets::glyph_button(ui, Glyph::Close, loc.inspector_tip_remove_step).clicked() {
                             outcome.remove_clicked = true;
                         }
@@ -152,51 +203,21 @@ fn render_trigger_card(
                         if widgets::glyph_button(ui, run_glyph, run_tip).clicked() {
                             outcome.run_clicked = true;
                         }
-                    });
-                });
+                    },
+                );
 
                 widgets::hrule(ui);
 
-                outcome.switch_to_hunter = render_trigger_body(ui, state, trigger, rule_id, loc, t);
+                outcome.switch_to_hunter = ui
+                    .add_enabled_ui(!is_ghost, |ui| {
+                        render_trigger_body(ui, state, trigger, rule_id, loc, t)
+                    })
+                    .inner;
             });
         });
 
+    outcome.card_rect = card.response.rect;
     outcome
-}
-
-/// OR separator between two trigger cards. It reuses the pre-condition connector geometry, but the
-/// operator is fixed text: every entry starts the same pipeline, so there is nothing to choose.
-fn render_trigger_or_connector(ui: &mut Ui, loc: &'static synector_core::i18n::Strings, t: &Tokens) {
-    ui.add_space(2.0);
-    let avail_w = ui.available_width();
-    let galley = widgets::caps(ui, loc.inspector_trigger_or, theme::HUD_SIZE, theme::mono_bold(), theme::BUTTON_SPACING, t.ink);
-    let cells_w = (galley.size().x + 24.0).max(theme::control_height(ui));
-    let side_w = ((avail_w - cells_w - 12.0) * 0.5).max(12.0);
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-
-        let (rect_left, _) = ui.allocate_exact_size(vec2(side_w, theme::control_height(ui)), Sense::hover());
-        ui.painter().line_segment(
-            [pos2(rect_left.left(), rect_left.center().y), pos2(rect_left.right(), rect_left.center().y)],
-            Stroke::new(1.0, t.muted.gamma_multiply(0.25)),
-        );
-
-        let (label_rect, label_resp) =
-            ui.allocate_exact_size(galley.size(), Sense::hover());
-        widgets::paint_centred(ui, label_rect, galley, t.muted);
-        label_resp.on_hover_text(loc.inspector_trigger_or_tip);
-
-        let rem_w = (ui.available_width() - 2.0).max(0.0);
-        if rem_w > 0.0 {
-            let (rect_right, _) = ui.allocate_exact_size(vec2(rem_w, theme::control_height(ui)), Sense::hover());
-            ui.painter().line_segment(
-                [pos2(rect_right.left(), rect_right.center().y), pos2(rect_right.right(), rect_right.center().y)],
-                Stroke::new(1.0, t.muted.gamma_multiply(0.25)),
-            );
-        }
-    });
-    ui.add_space(2.0);
 }
 
 /// Glyph, short label and tint of one entry for the card header.
@@ -204,26 +225,26 @@ fn trigger_meta(
     trigger: &Trigger,
     loc: &'static synector_core::i18n::Strings,
     t: &Tokens,
-) -> (&'static str, &'static str, Color32) {
+) -> (&'static str, &'static str) {
     match trigger {
-        Trigger::Process { .. } => (egui_phosphor::regular::CPU, loc.inspector_trigger_process, t.good),
-        Trigger::WindowFocus { .. } => (egui_phosphor::regular::APP_WINDOW, loc.inspector_trigger_window, t.accent_ink),
+        Trigger::Process { .. } => (egui_phosphor::regular::CPU, loc.inspector_trigger_process),
+        Trigger::WindowFocus { .. } => (egui_phosphor::regular::APP_WINDOW, loc.inspector_trigger_window),
         Trigger::Schedule { schedule_type, .. } => match schedule_type {
-            ScheduleType::AppStartup => (egui_phosphor::regular::ROCKET_LAUNCH, loc.inspector_schedule_app_start, t.good),
-            ScheduleType::AppShutdown => (egui_phosphor::regular::POWER, loc.inspector_schedule_app_close, t.warn),
-            ScheduleType::Interval => (egui_phosphor::regular::TIMER, loc.inspector_sched_tab_interval, t.accent_ink),
-            ScheduleType::Daily => (egui_phosphor::regular::CALENDAR, loc.inspector_sched_tab_daily, t.good),
-            ScheduleType::OneShot => (egui_phosphor::regular::CALENDAR_CHECK, loc.inspector_sched_tab_specific, t.muted),
-            ScheduleType::Monthly => (egui_phosphor::regular::CALENDAR_BLANK, loc.inspector_sched_tab_monthly, t.accent_ink),
+            ScheduleType::AppStartup => (egui_phosphor::regular::ROCKET_LAUNCH, loc.inspector_schedule_app_start),
+            ScheduleType::AppShutdown => (egui_phosphor::regular::POWER, loc.inspector_schedule_app_close),
+            ScheduleType::Interval => (egui_phosphor::regular::TIMER, loc.inspector_sched_tab_interval),
+            ScheduleType::Daily => (egui_phosphor::regular::CALENDAR, loc.inspector_sched_tab_daily),
+            ScheduleType::OneShot => (egui_phosphor::regular::CALENDAR_CHECK, loc.inspector_sched_tab_specific),
+            ScheduleType::Monthly => (egui_phosphor::regular::CALENDAR_BLANK, loc.inspector_sched_tab_monthly),
         },
         Trigger::SystemEvent { event_type, .. } => {
             let meta = system_event_meta(*event_type, loc, t);
-            (meta.glyph, meta.label, meta.tint)
+            (meta.glyph, meta.label)
         }
-        Trigger::ResourceThreshold { .. } => (egui_phosphor::regular::CHART_LINE, loc.inspector_trigger_resource, t.warn),
-        Trigger::GlobalHotkey { .. } => (egui_phosphor::regular::KEYBOARD, loc.inspector_trigger_hotkey, t.accent_ink),
-        Trigger::FileWatcher { .. } => (egui_phosphor::regular::FILE, loc.inspector_trigger_file, t.accent_ink),
-        Trigger::Webhook { .. } => (egui_phosphor::regular::GLOBE, loc.inspector_trigger_webhook, t.good),
+        Trigger::ResourceThreshold { .. } => (egui_phosphor::regular::CHART_LINE, loc.inspector_trigger_resource),
+        Trigger::GlobalHotkey { .. } => (egui_phosphor::regular::KEYBOARD, loc.inspector_trigger_hotkey),
+        Trigger::FileWatcher { .. } => (egui_phosphor::regular::FILE, loc.inspector_trigger_file),
+        Trigger::Webhook { .. } => (egui_phosphor::regular::GLOBE, loc.inspector_trigger_webhook),
     }
 }
 

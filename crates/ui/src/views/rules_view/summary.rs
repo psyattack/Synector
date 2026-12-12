@@ -94,7 +94,7 @@ fn window_action_label(action: WindowActionType, loc: &Strings) -> &'static str 
     }
 }
 
-pub(super) fn format_single_condition_brief(cond: &RuleCondition, loc: &Strings) -> String {
+pub(crate) fn format_single_condition_brief(cond: &RuleCondition, loc: &Strings) -> String {
     match cond {
         RuleCondition::ProcessRunning { process_name, must_be_running, .. } => {
             let name = if process_name.is_empty() { loc.rules_trigger_proc } else { process_name.as_str() };
@@ -459,7 +459,7 @@ pub(super) fn format_trigger_display(
     }
 }
 
-fn format_single_trigger_display(
+pub(crate) fn format_single_trigger_display(
     trigger: &Trigger,
     loc: &synector_core::i18n::Strings,
 ) -> (&'static str, String) {

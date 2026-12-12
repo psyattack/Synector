@@ -297,10 +297,12 @@ preconditions, cooldown and quota.
 Yes. Add trigger cards with **ADD TRIGGER** and any of them starts the same pipeline, so one rule can
 answer a hotkey, a process start and a daily schedule at once. The entries are alternatives: there is
 no AND/OR combining, and an "only while ..." requirement belongs to the preconditions — a hotkey that
-should not work outside a game is one hotkey entry plus a `window_focused` precondition. Cooldown,
-quota and the enable switch are rule-wide, so every entry shares one limit. A rule without any
-trigger runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call. Its row
-keeps the enable switch locked on — there is no trigger to pause — and the switch's tooltip says so.
+should not work outside a game is one hotkey entry plus a `window_focused` precondition. Drag a card
+by its grip to reorder the entries; the order changes only how the list reads, not when the rule
+fires. Cooldown, quota and the enable switch are rule-wide, so every entry shares one limit. A rule
+without any trigger runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call.
+Its row keeps the enable switch locked on — there is no trigger to pause — and the switch's tooltip
+says so.
 
 ### Why does a manual step test run for a long time?
 

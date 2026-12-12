@@ -573,6 +573,13 @@ status). In default sort order with no tag filter and no active search, cards ar
 handle and the new order is persisted through IPC; filtered, searched or sorted modes disable
 reordering with an explanatory tooltip.
 
+Inside the editor, trigger entries, pre-conditions and pipeline steps share one card voice: the type
+glyph and its name, both in the accent the same entry's catalog card uses, with no per-kind index
+label. Each of those lists reorders by its drag handle with the same drop indicator as the action
+pipeline, including the conditions and steps of an If/Else branch. Trigger entries are alternatives
+and render as a plain stack with no connector between cards; pre-conditions keep their AND/OR
+operator row.
+
 The GUI keeps an undo/redo draft per edited rule and per overlay definition (up to 50 snapshots)
 through one bounded-history implementation (`crates/ui/src/state/undo.rs`). An edit gesture is one undo
 step — a drag or a slider commits the pre-gesture state once instead of one snapshot per frame. The

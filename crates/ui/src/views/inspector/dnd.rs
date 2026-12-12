@@ -94,6 +94,251 @@ pub(crate) fn render_drop_slot(
     ui.painter().galley_with_override_text_color(text_pos, galley, text_color);
 }
 
+/// Unlabelled drop line of the trigger and pre-condition lists: those cards carry no visible index
+/// of their own, so the slot paints only the animated line and bead.
+pub(crate) fn render_plain_drop_slot(
+    ui: &mut Ui,
+    list_id: &str,
+    slot_idx: usize,
+    active_dst: Option<usize>,
+    active_src: Option<usize>,
+    t: &Tokens,
+) {
+    let is_targeted = if let (Some(dst), Some(src)) = (active_dst, active_src) {
+        dst == slot_idx && slot_idx != src && slot_idx != src + 1
+    } else {
+        false
+    };
+
+    let anim_id = ui.scope_id().with(("slot_anim", list_id, slot_idx));
+    dnd::drop_line(ui, anim_id, is_targeted, &drop_line_style(t), t);
+}
+
+/// One card painted inside a reorderable list: where it landed this frame and whether its grip
+/// started a drag.
+pub(crate) struct DragCardOutcome {
+    pub(crate) card_rect: Rect,
+    pub(crate) drag_started: bool,
+}
+
+/// Content of the floating preview card of a reorderable list.
+pub(crate) struct DragPreviewText {
+    pub(crate) glyph: &'static str,
+    pub(crate) ink: Color32,
+    pub(crate) title: String,
+    pub(crate) detail: String,
+}
+
+/// Renders one vertically reorderable card list with the pipeline's drag gesture: an animated drop
+/// slot before every card plus one after the last, wheel and edge auto-scrolling while a card is
+/// held, the floating preview and the reorder committed when the pointer is released.
+///
+/// `render_between` runs above every card after the first (the pre-condition operator row),
+/// `render_preview` describes the dragged card and the return value is the committed
+/// `(source, drop slot)` pair. The caller applies it — and takes its undo snapshot — after the
+/// closure borrows have ended, so the list itself never reorders behind the caller's back.
+pub(crate) fn render_drag_card_list<T>(
+    ui: &mut Ui,
+    items: &mut [T],
+    list_id: &str,
+    t: &Tokens,
+    mut render_between: impl FnMut(&mut Ui, &mut T),
+    mut render_card: impl FnMut(&mut Ui, &mut T, usize, bool) -> DragCardOutcome,
+    mut render_preview: impl FnMut(&T) -> DragPreviewText,
+) -> Option<(usize, usize)> {
+    let dnd_id = ui.scope_id().with(("drag_card_list", list_id));
+    let mut session: Option<DndDragSession> = ui.data_mut(|d| d.get_temp(dnd_id));
+
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        session = None;
+        ui.data_mut(|d| d.remove_temp::<DndDragSession>(dnd_id));
+    }
+
+    let pointer_released = ui.input(|i| i.pointer.any_released());
+    let pointer_pos = ui.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()));
+
+    if session.is_some() {
+        dnd::wheel_scroll(ui);
+        if let Some(pointer) = pointer_pos {
+            let viewport = ui.clip_rect();
+            if pointer.x >= viewport.left() - 60.0 && pointer.x <= viewport.right() + 60.0 {
+                dnd::edge_autoscroll(ui, pointer, 90.0);
+            }
+        }
+    }
+
+    let active_src = session.as_ref().map(|s| s.source_idx);
+    let active_dst = session.as_ref().map(|s| s.target_idx);
+    let total = items.len();
+    let mut centers = Vec::with_capacity(total);
+    let mut drag_started_idx = None;
+    let mut committed = None;
+
+    for (index, item) in items.iter_mut().enumerate() {
+        if index > 0 {
+            render_between(ui, item);
+        }
+        render_plain_drop_slot(ui, list_id, index, active_dst, active_src, t);
+
+        let outcome = render_card(ui, item, index, active_src == Some(index));
+        centers.push(outcome.card_rect.center().y);
+        if outcome.drag_started {
+            drag_started_idx = Some(index);
+        }
+    }
+
+    if total > 0 {
+        render_plain_drop_slot(ui, list_id, total, active_dst, active_src, t);
+    }
+
+    // Resolve the target slot from this frame's card centres; the slot painted above was the one
+    // resolved on the previous frame, exactly like the action pipeline.
+    if let (Some(session), Some(pointer)) = (&mut session, pointer_pos) {
+        if !centers.is_empty() {
+            session.target_idx = dnd::slot_from_pointer(&centers, pointer.y);
+        }
+    }
+
+    if pointer_released {
+        if let Some(session) = session.take() {
+            let src = session.source_idx;
+            let dst = session.target_idx;
+            // The reorder itself is applied by the caller; report a real move only.
+            if src < total && dst <= total && (dst < src || dst > src + 1) {
+                committed = Some((src, dst));
+            }
+            ui.data_mut(|d| d.remove_temp::<DndDragSession>(dnd_id));
+        }
+    }
+
+    if let Some(src) = drag_started_idx {
+        session = Some(DndDragSession {
+            source_idx: src,
+            target_idx: src,
+            card_width: ui.available_width(),
+        });
+    }
+
+    if let Some(session) = session {
+        ui.data_mut(|d| d.insert_temp(dnd_id, session));
+        ui.ctx().request_repaint();
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+
+        if let (Some(pointer), Some(source)) = (pointer_pos, items.get(session.source_idx)) {
+            render_card_drag_preview(
+                ui,
+                list_id,
+                pointer,
+                session.card_width,
+                render_preview(source),
+                t,
+            );
+        }
+    } else {
+        ui.data_mut(|d| d.remove_temp::<DndDragSession>(dnd_id));
+    }
+
+    committed
+}
+
+/// Floating preview of a dragged card from a reorderable list: the accent stripe, the grip dots,
+/// the type glyph and name and one summary line of the entry.
+fn render_card_drag_preview(
+    ui: &Ui,
+    list_id: &str,
+    pointer: Pos2,
+    card_width: f32,
+    text: DragPreviewText,
+    t: &Tokens,
+) {
+    let card_w = card_width.clamp(280.0, 520.0);
+    let card_h = 56.0;
+    let preview_pos = pos2(pointer.x - card_w * 0.5, pointer.y - card_h * 0.5);
+    let preview_rect = Rect::from_min_size(preview_pos, vec2(card_w, card_h));
+    let text_w = (preview_rect.width() - 38.0).max(0.0);
+
+    dnd::floating_preview(
+        ui,
+        Id::unique(("card_drag_preview", list_id)),
+        preview_rect,
+        &preview_style(t),
+        t,
+        |painter| {
+            painter.hline(
+                preview_rect.x_range(),
+                preview_rect.top() + 1.0,
+                Stroke::new(2.0, t.accent_ink),
+            );
+
+            let grip_m = pos2(preview_rect.left() + 14.0, preview_rect.center().y);
+            for x in [-2.8, 2.8] {
+                for y in [-4.0, 0.0, 4.0] {
+                    painter.circle_filled(grip_m + vec2(x, y), 1.2, t.accent_ink);
+                }
+            }
+
+            let mut title_job = egui::text::LayoutJob::default();
+            title_job.wrap.max_width = text_w;
+            title_job.wrap.max_rows = 1;
+            title_job.wrap.break_anywhere = true;
+            title_job.append(
+                text.glyph,
+                0.0,
+                egui::TextFormat {
+                    font_id: egui::FontId::new(14.0, theme::phosphor()),
+                    color: text.ink,
+                    ..Default::default()
+                },
+            );
+            title_job.append(
+                "  ",
+                0.0,
+                egui::TextFormat {
+                    font_id: egui::FontId::new(11.0, theme::mono_bold()),
+                    color: text.ink,
+                    ..Default::default()
+                },
+            );
+            title_job.append(
+                &text.title.to_uppercase(),
+                0.0,
+                egui::TextFormat {
+                    font_id: egui::FontId::new(11.0, theme::mono_bold()),
+                    color: text.ink,
+                    extra_letter_spacing: 1.0,
+                    ..Default::default()
+                },
+            );
+            let title_galley = ui.painter().layout_job(title_job);
+            painter.galley(
+                pos2(preview_rect.left() + 26.0, preview_rect.top() + 8.0),
+                title_galley,
+                text.ink,
+            );
+
+            let mut detail_job = egui::text::LayoutJob::default();
+            detail_job.wrap.max_width = text_w;
+            detail_job.wrap.max_rows = 1;
+            detail_job.wrap.break_anywhere = true;
+            detail_job.append(
+                &text.detail,
+                0.0,
+                egui::TextFormat {
+                    font_id: egui::FontId::new(11.0, theme::mono()),
+                    color: t.muted,
+                    ..Default::default()
+                },
+            );
+            let detail_galley = ui.painter().layout_job(detail_job);
+            painter.galley(
+                pos2(preview_rect.left() + 26.0, preview_rect.top() + 32.0),
+                detail_galley,
+                t.muted,
+            );
+        },
+    );
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_floating_drag_preview(
     ui: &Ui,

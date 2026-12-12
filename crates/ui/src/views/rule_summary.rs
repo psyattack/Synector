@@ -2,7 +2,8 @@
 //! condition-row icon. Presentation lives in the GUI, not in the model.
 
 use crate::views::rules_view::action_icon_glyph;
-use synector_core::models::{Rule, RuleCondition, Trigger};
+use crate::theme::Tokens;
+use synector_core::models::{Rule, RuleCondition, SystemEventType, Trigger};
 
 /// Icon shown for one condition row. Presentation lives in the GUI, not in the model.
 pub(crate) fn condition_icon_glyph(condition: &RuleCondition) -> &'static str {
@@ -14,6 +15,20 @@ pub(crate) fn condition_icon_glyph(condition: &RuleCondition) -> &'static str {
         RuleCondition::ResourceThreshold { .. } => egui_phosphor::regular::CHART_LINE,
         RuleCondition::FileWatcher { .. } => egui_phosphor::regular::FILE,
         RuleCondition::RuleRunning { .. } => egui_phosphor::regular::PLAY,
+    }
+}
+
+/// Accent of a system event's catalog card. The paired events share one card, so both halves of a
+/// pair read in the same tint.
+pub(crate) fn system_event_tint(event_type: SystemEventType, t: &Tokens) -> egui::Color32 {
+    match event_type {
+        SystemEventType::SessionLock | SystemEventType::SessionUnlock => t.accent_ink,
+        SystemEventType::SystemSleep | SystemEventType::SystemResume => t.accent_ink,
+        SystemEventType::PowerSourceAc | SystemEventType::PowerSourceBattery => t.good,
+        SystemEventType::UserIdle | SystemEventType::UserActive => t.muted,
+        SystemEventType::DeviceConnected | SystemEventType::DeviceDisconnected => t.good,
+        SystemEventType::MonitorOn | SystemEventType::MonitorOff => t.good,
+        SystemEventType::NetworkConnected | SystemEventType::NetworkDisconnected => t.good,
     }
 }
 

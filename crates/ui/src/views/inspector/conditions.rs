@@ -1,6 +1,8 @@
 //! §03 pre-condition cards, operators and the single-condition editor.
 
 use super::*;
+use crate::views::catalogs::condition::condition_tint;
+use crate::views::rules_view::format_single_condition_brief;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConditionKind {
@@ -39,6 +41,15 @@ impl ConditionKind {
     }
 }
 
+/// What one pre-condition card asked for; the list applies it after the card borrows have ended.
+pub(crate) struct ConditionCardOutcome {
+    pub(crate) remove_clicked: bool,
+    pub(crate) change_clicked: bool,
+    pub(crate) clone_clicked: bool,
+    pub(crate) drag_started: bool,
+    pub(crate) card_rect: Rect,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_condition_card(
     ui: &mut Ui,
@@ -48,21 +59,25 @@ pub(crate) fn render_condition_card(
     t: &Tokens,
     is_nested: bool,
     can_remove: bool,
+    is_ghost: bool,
     on_pick_process: impl FnMut(),
     state: &GuiState,
-) -> (bool, bool, bool) {
+) -> ConditionCardOutcome {
     let mut remove_clicked = false;
     let mut change_clicked = false;
     let mut clone_clicked = false;
     let kind = ConditionKind::from_condition(&item.condition);
+    let glyph = crate::views::rule_summary::condition_icon_glyph(&item.condition);
 
     let (fill, stroke) = if is_nested {
         (t.bg, Stroke::new(1.0, t.line_strong.gamma_multiply(0.45)))
+    } else if is_ghost {
+        (t.sunken, Stroke::new(1.0, t.accent_ink.gamma_multiply(0.45)))
     } else {
         (t.sunken, t.hairline())
     };
 
-    egui::Frame::new()
+    let card = egui::Frame::new()
         .fill(fill)
         .stroke(stroke)
         .corner_radius(t.card_corner())
@@ -72,13 +87,17 @@ pub(crate) fn render_condition_card(
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
 
-                // 1. Top Strip: Step index + Badge on left; Close button and Change button on right
-                ui.horizontal(|ui| {
-                    let pfx = format!("{} {:02}", loc.inspector_conditions_badge, idx + 1);
-                    widgets::hud(ui, &pfx, t.accent_ink);
-                    widgets::badge(ui, kind.label(loc), t.muted);
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // 1. Top Strip: drag grip, condition glyph and name; controls on the far right.
+                let drag_started = render_card_top_strip(
+                    ui,
+                    CardHeaderMeta {
+                        glyph,
+                        title: kind.label(loc),
+                        ink: condition_tint(&item.condition, t),
+                        drag_tip: loc.inspector_tip_drag_condition,
+                        status: None,
+                    },
+                    |ui| {
                         if can_remove && widgets::glyph_button(ui, Glyph::Close, loc.inspector_cond_remove_tip).clicked() {
                             remove_clicked = true;
                         }
@@ -88,17 +107,27 @@ pub(crate) fn render_condition_card(
                         if widgets::glyph_button(ui, Glyph::Edit, loc.inspector_tip_change_condition).clicked() {
                             change_clicked = true;
                         }
-                    });
-                });
+                    },
+                );
 
                 widgets::hrule(ui);
 
                 // 2. Condition Parameter Fields
-                render_single_condition_editor(ui, loc, &mut item.condition, idx, on_pick_process, t, state);
-            });
+                ui.add_enabled_ui(!is_ghost, |ui| {
+                    render_single_condition_editor(ui, loc, &mut item.condition, idx, on_pick_process, t, state);
+                });
+
+                drag_started
+            })
         });
 
-    (remove_clicked, change_clicked, clone_clicked)
+    ConditionCardOutcome {
+        remove_clicked,
+        change_clicked,
+        clone_clicked,
+        drag_started: card.inner.inner,
+        card_rect: card.response.rect,
+    }
 }
 
 pub(crate) fn render_condition_operator_connector(
@@ -346,32 +375,48 @@ pub(crate) fn render_conditions_section(
     let mut change_idx = None;
     let mut clone_idx = None;
     let mut pick_cond_idx = None;
+    let state_ref: &GuiState = state;
 
-    for (idx, item) in rule.conditions.iter_mut().enumerate() {
-        if idx > 0 {
-            render_condition_operator_connector(ui, &mut item.operator, loc, t);
-        }
+    let reorder = render_drag_card_list(
+        ui,
+        &mut rule.conditions,
+        "rule_conditions",
+        t,
+        |ui, item| render_condition_operator_connector(ui, &mut item.operator, loc, t),
+        |ui, item, idx, is_ghost| {
+            let outcome = render_condition_card(
+                ui,
+                idx,
+                item,
+                loc,
+                t,
+                false,
+                true,
+                is_ghost,
+                || { pick_cond_idx = Some(idx); },
+                state_ref,
+            );
+            if outcome.remove_clicked {
+                remove_idx = Some(idx);
+            }
+            if outcome.change_clicked {
+                change_idx = Some(idx);
+            }
+            if outcome.clone_clicked {
+                clone_idx = Some(idx);
+            }
 
-        let (remove_clicked, change_clicked, clone_clicked) = render_condition_card(
-            ui,
-            idx,
-            item,
-            loc,
-            t,
-            false,
-            true,
-            || { pick_cond_idx = Some(idx); },
-            state,
-        );
-        if remove_clicked {
-            remove_idx = Some(idx);
-        }
-        if change_clicked {
-            change_idx = Some(idx);
-        }
-        if clone_clicked {
-            clone_idx = Some(idx);
-        }
+            DragCardOutcome {
+                card_rect: outcome.card_rect,
+                drag_started: outcome.drag_started,
+            }
+        },
+        |item| condition_preview_text(item, loc, t),
+    );
+
+    if let Some((source, slot)) = reorder {
+        state.push_undo_snapshot();
+        crate::components::dnd::reorder_by_slot(&mut rule.conditions, source, slot);
     }
 
     if let Some(idx) = clone_idx {
@@ -400,5 +445,20 @@ pub(crate) fn render_conditions_section(
     // 44px Add Condition button at the bottom of the section
     if render_add_condition_button(ui, loc, t) {
         state.open_condition_catalog_with_target(crate::state::ConditionCatalogTarget::RulePrecondition);
+    }
+}
+
+/// Content of the floating preview card while a pre-condition is dragged.
+pub(crate) fn condition_preview_text(
+    item: &RuleConditionItem,
+    loc: &synector_core::i18n::Strings,
+    t: &Tokens,
+) -> DragPreviewText {
+    let kind = ConditionKind::from_condition(&item.condition);
+    DragPreviewText {
+        glyph: crate::views::rule_summary::condition_icon_glyph(&item.condition),
+        ink: condition_tint(&item.condition, t),
+        title: kind.label(loc).to_string(),
+        detail: format_single_condition_brief(&item.condition, loc),
     }
 }

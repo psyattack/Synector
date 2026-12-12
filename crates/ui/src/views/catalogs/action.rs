@@ -538,6 +538,39 @@ const CATALOG_ITEMS: [ActionEntry; 26] = [
     },
 ];
 
+/// Accent of one action card in the rule editor, matching the card the same action has in this
+/// catalog.
+pub(crate) fn action_tint(action: &Action, t: &Tokens) -> egui::Color32 {
+    match action {
+        Action::StartProcess { .. } => t.good,
+        Action::KillProcess { .. } => t.bad,
+        Action::Window { .. } => t.accent_ink,
+        Action::ProcessTuning { .. } => t.good,
+        Action::TrimWorkingSet { .. } => t.good,
+        Action::AudioControl { .. } => t.warn,
+        Action::DefaultDevice { .. } => t.warn,
+        Action::AudioFormat { .. } => t.warn,
+        Action::PlaySound { .. } => t.warn,
+        Action::Wait { .. } => t.faint,
+        Action::Check { .. } => t.accent_ink,
+        Action::IfElse { .. } => t.accent_ink,
+        Action::RuleControl { .. } => t.accent_ink,
+        Action::Macro { .. } => t.warn,
+        Action::ExecuteScript { .. } => t.accent_ink,
+        Action::Notification { .. } => t.accent_ink,
+        Action::Overlay { .. } => t.accent_ink,
+        Action::HttpWebhook { .. } => t.good,
+        Action::DiscordRpcSet { .. } => t.accent_ink,
+        Action::DiscordRpcClear => t.bad,
+        Action::SystemPower { .. } => t.bad,
+        Action::PowerPlan { .. } => t.warn,
+        Action::Display { .. } => t.accent_ink,
+        Action::Firewall { .. } => t.bad,
+        Action::FileSystem { .. } => t.accent_ink,
+        Action::Archive { .. } => t.warn,
+    }
+}
+
 const ACTION_CATEGORIES: [CatalogCategory; 5] = [
     CatalogCategory { index: 0, glyph: egui_phosphor::regular::SPARKLE, label: |loc| loc.catalog_cat_all },
     CatalogCategory { index: 1, glyph: egui_phosphor::regular::CPU, label: |loc| loc.catalog_cat_process },
@@ -637,6 +670,21 @@ mod tests {
             assert!(kinds.insert(std::mem::discriminant(&action)), "duplicate action kind in catalog");
         }
         assert_eq!(kinds.len(), CATALOG_ITEMS.len());
+    }
+
+    /// The editor header and the catalog card of the same action must read in the same accent.
+    #[test]
+    fn test_editor_card_tint_matches_the_catalog_card() {
+        let ctx = egui::Context::default();
+        let t = Tokens::get(&ctx);
+        for (idx, item) in CATALOG_ITEMS.iter().enumerate() {
+            let action = (item.constructor)();
+            assert_eq!(
+                item.tint(&t),
+                action_tint(&action, &t),
+                "catalog entry {idx} and its editor card disagree on colour"
+            );
+        }
     }
 
     #[test]

@@ -37,6 +37,26 @@ pub fn slot_from_pointer(centers: &[f32], pointer_y: f32) -> usize {
     }
 }
 
+/// Moves the dragged item to a drop slot, with the slot indices the surfaces compute from
+/// [`slot_from_pointer`]. Dropping an item back onto its own slot (or directly after itself) is a
+/// no-op; a stale index never touches the list. Returns whether the order changed.
+pub fn reorder_by_slot<T>(items: &mut Vec<T>, source_idx: usize, slot_idx: usize) -> bool {
+    if source_idx >= items.len() || slot_idx > items.len() {
+        return false;
+    }
+    if slot_idx < source_idx {
+        let item = items.remove(source_idx);
+        items.insert(slot_idx, item);
+        true
+    } else if slot_idx > source_idx + 1 {
+        let item = items.remove(source_idx);
+        items.insert(slot_idx - 1, item);
+        true
+    } else {
+        false
+    }
+}
+
 /// One drag-time wheel step: vertical wheel deltas scroll the list and schedule a repaint so the
 /// drag keeps following the pointer. The 1.5 multiplier is the same on every surface.
 pub fn wheel_scroll(ui: &mut Ui) {
@@ -220,5 +240,27 @@ mod tests {
 
         // An empty list has no rows to compare against.
         assert_eq!(slot_from_pointer(&[], 42.0), 0);
+    }
+
+    #[test]
+    fn test_reorder_by_slot_moves_one_item_and_ignores_no_ops() {
+        let mut items = vec![0, 1, 2, 3];
+
+        // Dragging the first item past the last one lands it at the end.
+        assert!(reorder_by_slot(&mut items, 0, 4));
+        assert_eq!(items, [1, 2, 3, 0]);
+
+        // Dropping above the first item lands it first.
+        assert!(reorder_by_slot(&mut items, 3, 0));
+        assert_eq!(items, [0, 1, 2, 3]);
+
+        // A slot on the dragged item's own position, or directly after it, is a no-op.
+        assert!(!reorder_by_slot(&mut items, 1, 1));
+        assert!(!reorder_by_slot(&mut items, 1, 2));
+        assert_eq!(items, [0, 1, 2, 3]);
+
+        // A stale source from an older frame never touches the list.
+        assert!(!reorder_by_slot(&mut items, 9, 0));
+        assert_eq!(items, [0, 1, 2, 3]);
     }
 }

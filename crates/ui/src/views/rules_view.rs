@@ -20,7 +20,7 @@ mod summary;
 mod tags;
 
 use self::summary::trigger_sort_key;
-pub(crate) use self::summary::action_icon_glyph;
+pub(crate) use self::summary::{action_icon_glyph, format_single_condition_brief, format_single_trigger_display};
 // Compatibility re-export: the row and drag-preview modules keep the historical
 // `rules_view::default_icon_glyph` path.
 pub(crate) use crate::views::rule_summary::default_icon_glyph;

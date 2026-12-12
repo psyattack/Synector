@@ -283,36 +283,50 @@ pub(crate) fn render_if_else_fields(
         let mut change_if_cond_idx = None;
         let mut clone_if_cond_idx = None;
         let total_if_conds = conditions.len();
-        for (c_idx, c_item) in conditions.iter_mut().enumerate() {
-            if c_idx > 0 {
-                render_condition_operator_connector(ui, &mut c_item.operator, loc, t);
-            }
-            let can_remove = total_if_conds > 1;
-            let (remove_clicked, change_clicked, clone_clicked) = render_condition_card(
-                ui,
-                c_idx,
-                c_item,
-                loc,
-                t,
-                true,
-                can_remove,
-                || {
-                    resp.pick_target = Some(crate::state::ProcessPickerTarget::ActionCondition {
-                        action_idx: idx,
-                        cond_idx: c_idx,
-                    });
-                },
-                state,
-            );
-            if remove_clicked && can_remove {
-                remove_if_cond_idx = Some(c_idx);
-            }
-            if change_clicked {
-                change_if_cond_idx = Some(c_idx);
-            }
-            if clone_clicked {
-                clone_if_cond_idx = Some(c_idx);
-            }
+        let reorder = render_drag_card_list(
+            ui,
+            conditions,
+            &format!("if_conditions_{}", idx),
+            t,
+            |ui, c_item| render_condition_operator_connector(ui, &mut c_item.operator, loc, t),
+            |ui, c_item, c_idx, is_ghost| {
+                let can_remove = total_if_conds > 1;
+                let outcome = render_condition_card(
+                    ui,
+                    c_idx,
+                    c_item,
+                    loc,
+                    t,
+                    true,
+                    can_remove,
+                    is_ghost,
+                    || {
+                        resp.pick_target = Some(crate::state::ProcessPickerTarget::ActionCondition {
+                            action_idx: idx,
+                            cond_idx: c_idx,
+                        });
+                    },
+                    state,
+                );
+                if outcome.remove_clicked && can_remove {
+                    remove_if_cond_idx = Some(c_idx);
+                }
+                if outcome.change_clicked {
+                    change_if_cond_idx = Some(c_idx);
+                }
+                if outcome.clone_clicked {
+                    clone_if_cond_idx = Some(c_idx);
+                }
+
+                DragCardOutcome {
+                    card_rect: outcome.card_rect,
+                    drag_started: outcome.drag_started,
+                }
+            },
+            |c_item| condition_preview_text(c_item, loc, t),
+        );
+        if let Some((source, slot)) = reorder {
+            crate::components::dnd::reorder_by_slot(conditions, source, slot);
         }
         if let Some(c_idx) = clone_if_cond_idx {
             if c_idx < conditions.len() {
@@ -381,37 +395,51 @@ pub(crate) fn render_if_else_fields(
             let mut change_elif_cond_idx = None;
             let mut clone_elif_cond_idx = None;
             let total_elif_conds = branch.conditions.len();
-            for (c_idx, c_item) in branch.conditions.iter_mut().enumerate() {
-                if c_idx > 0 {
-                    render_condition_operator_connector(ui, &mut c_item.operator, loc, t);
-                }
-                let can_remove = total_elif_conds > 1;
-                let (remove_clicked, change_clicked, clone_clicked) = render_condition_card(
-                    ui,
-                    c_idx,
-                    c_item,
-                    loc,
-                    t,
-                    true,
-                    can_remove,
-                    || {
-                        resp.pick_target = Some(crate::state::ProcessPickerTarget::ActionElseIfCondition {
-                            action_idx: idx,
-                            branch_idx: b_idx,
-                            cond_idx: c_idx,
-                        });
-                    },
-                    state,
-                );
-                if remove_clicked && can_remove {
-                    remove_elif_cond_idx = Some(c_idx);
-                }
-                if change_clicked {
-                    change_elif_cond_idx = Some(c_idx);
-                }
-                if clone_clicked {
-                    clone_elif_cond_idx = Some(c_idx);
-                }
+            let reorder = render_drag_card_list(
+                ui,
+                &mut branch.conditions,
+                &format!("elif_conditions_{}_{}", idx, b_idx),
+                t,
+                |ui, c_item| render_condition_operator_connector(ui, &mut c_item.operator, loc, t),
+                |ui, c_item, c_idx, is_ghost| {
+                    let can_remove = total_elif_conds > 1;
+                    let outcome = render_condition_card(
+                        ui,
+                        c_idx,
+                        c_item,
+                        loc,
+                        t,
+                        true,
+                        can_remove,
+                        is_ghost,
+                        || {
+                            resp.pick_target = Some(crate::state::ProcessPickerTarget::ActionElseIfCondition {
+                                action_idx: idx,
+                                branch_idx: b_idx,
+                                cond_idx: c_idx,
+                            });
+                        },
+                        state,
+                    );
+                    if outcome.remove_clicked && can_remove {
+                        remove_elif_cond_idx = Some(c_idx);
+                    }
+                    if outcome.change_clicked {
+                        change_elif_cond_idx = Some(c_idx);
+                    }
+                    if outcome.clone_clicked {
+                        clone_elif_cond_idx = Some(c_idx);
+                    }
+
+                    DragCardOutcome {
+                        card_rect: outcome.card_rect,
+                        drag_started: outcome.drag_started,
+                    }
+                },
+                |c_item| condition_preview_text(c_item, loc, t),
+            );
+            if let Some((source, slot)) = reorder {
+                crate::components::dnd::reorder_by_slot(&mut branch.conditions, source, slot);
             }
             if let Some(c_idx) = clone_elif_cond_idx {
                 if c_idx < branch.conditions.len() {

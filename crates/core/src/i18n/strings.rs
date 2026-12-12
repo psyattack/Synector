@@ -178,8 +178,6 @@ pub struct Strings {
     pub inspector_checkbox_rule_active_manual_tip: &'static str,
     pub inspector_eyebrow_trigger: &'static str,
     pub inspector_triggers_btn_add: &'static str,
-    pub inspector_trigger_or: &'static str,
-    pub inspector_trigger_or_tip: &'static str,
     pub inspector_tip_change_trigger: &'static str,
     pub inspector_tip_change_condition: &'static str,
     pub catalog_trigger_modal_title: &'static str,
@@ -417,6 +415,8 @@ pub struct Strings {
     pub catalog_desc_system_power: &'static str,
 
     // Inspector Action Cards & Badges
+    pub inspector_tip_drag_trigger: &'static str,
+    pub inspector_tip_drag_condition: &'static str,
     pub inspector_tip_drag_step: &'static str,
     pub inspector_badge_moving_step: &'static str,
     pub inspector_tip_remove_step: &'static str,

@@ -179,8 +179,6 @@ pub static STRINGS: Strings = Strings {
     inspector_checkbox_rule_active_manual_tip: "Правила с ручным запуском выполняются по требованию и не могут быть отключены",
     inspector_eyebrow_trigger: "ТРИГГЕРЫ",
     inspector_triggers_btn_add: "ДОБАВИТЬ ТРИГГЕР",
-    inspector_trigger_or: "ИЛИ",
-    inspector_trigger_or_tip: "Любое из этих событий запускает правило",
     inspector_tip_change_trigger: "Изменить триггер",
     inspector_tip_change_condition: "Изменить условие",
     catalog_trigger_modal_title: "КАТАЛОГ ТРИГГЕРОВ",
@@ -420,6 +418,8 @@ pub static STRINGS: Strings = Strings {
     catalog_desc_system_power: "Блокировка экрана, спящий режим, перезагрузка, выключение или гашение монитора",
 
     // Inspector Action Cards & Badges
+    inspector_tip_drag_trigger: "Потяните для изменения порядка триггеров",
+    inspector_tip_drag_condition: "Потяните для изменения порядка условий",
     inspector_tip_drag_step: "Потяните для изменения порядка шагов",
     inspector_badge_moving_step: "ПЕРЕМЕЩЕНИЕ ШАГА...",
     inspector_tip_remove_step: "Удалить шаг",

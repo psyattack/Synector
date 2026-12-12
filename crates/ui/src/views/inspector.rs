@@ -631,6 +631,92 @@ mod tests {
         (output, panel)
     }
 
+    /// Trigger, pre-condition and action cards share one header voice: the type glyph plus its
+    /// name. The old per-kind labels ("CONDITIONS 01", "STEP 01") and the OR separator between
+    /// trigger entries are gone.
+    #[test]
+    fn card_headers_share_the_icon_and_name_voice() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let loc = synector_core::i18n::get(synector_core::i18n::Language::English);
+        let t = Tokens::get(&ctx);
+
+        let mut state = preset_drawer_state(Action::Notification {
+            title: "Tick".into(),
+            message: "Body".into(),
+        });
+        {
+            let rule = state.editing_rule.as_mut().expect("the editor is open");
+            rule.triggers = ["game.exe", "tool.exe"]
+                .into_iter()
+                .map(|process_name| Trigger::Process {
+                    process_name: process_name.to_string(),
+                    match_mode: ProcessMatchMode::Exact,
+                    single_instance: false,
+                    event: ProcessTriggerEvent::Started,
+                })
+                .collect();
+            rule.conditions = vec![RuleConditionItem::new(RuleCondition::ProcessRunning {
+                process_name: "game.exe".into(),
+                match_mode: ProcessMatchMode::Exact,
+                must_be_running: true,
+            })];
+        }
+
+        let (output, _panel) = settled_drawer_frame(&ctx, &mut state);
+        let texts: Vec<String> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_string()),
+                _ => None,
+            })
+            .collect();
+
+        for (header, label, accent) in [
+            ("trigger", loc.inspector_trigger_process, t.good),
+            ("condition", loc.inspector_cond_type_process, t.good),
+            ("action", loc.inspector_badge_notification, t.accent_ink),
+        ] {
+            let title = label.to_uppercase();
+            assert!(
+                texts.contains(&title),
+                "the {header} header must paint its name `{title}`"
+            );
+            let ink = output.shapes.iter().find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == title => {
+                    text.override_text_color
+                }
+                _ => None,
+            });
+            assert_eq!(
+                ink,
+                Some(accent),
+                "the {header} header must wear the accent of its catalog card"
+            );
+        }
+
+        assert!(
+            !texts
+                .iter()
+                .any(|text| text.contains(loc.inspector_conditions_badge)),
+            "pre-condition cards must not carry a `{}` header label",
+            loc.inspector_conditions_badge
+        );
+        assert!(
+            !texts
+                .iter()
+                .any(|text| text.contains(loc.inspector_step_prefix)),
+            "action cards must not carry a `{}` header label",
+            loc.inspector_step_prefix
+        );
+        assert!(
+            !texts.iter().any(|text| text == "OR"),
+            "trigger entries must render without an OR separator"
+        );
+    }
+
     /// A preset name is substituted into the selector and the studio banner of an action step.
     /// Neither may resize the step card: egui's `ComboBox::width` is only a minimum, so the
     /// selected text used to extend the row, and the step block was pushed past the drawer's right

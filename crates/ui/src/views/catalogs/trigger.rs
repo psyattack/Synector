@@ -324,6 +324,28 @@ const TRIGGER_CATALOG_ITEMS: &[TriggerEntry] = &[
     },
 ];
 
+/// Accent of one trigger card in the rule editor, matching the card the same trigger has in this
+/// catalog.
+pub(crate) fn trigger_tint(trigger: &Trigger, t: &Tokens) -> egui::Color32 {
+    match trigger {
+        Trigger::Process { .. } => t.good,
+        Trigger::WindowFocus { .. } => t.accent_ink,
+        Trigger::Schedule { schedule_type, .. } => match schedule_type {
+            ScheduleType::Interval | ScheduleType::Monthly => t.accent_ink,
+            ScheduleType::Daily => t.good,
+            ScheduleType::OneShot => t.muted,
+            ScheduleType::AppStartup | ScheduleType::AppShutdown => t.accent_ink,
+        },
+        Trigger::GlobalHotkey { .. } => t.accent_ink,
+        Trigger::ResourceThreshold { .. } => t.bad,
+        Trigger::FileWatcher { .. } => t.good,
+        Trigger::Webhook { .. } => t.accent_ink,
+        Trigger::SystemEvent { event_type, .. } => {
+            crate::views::rule_summary::system_event_tint(*event_type, t)
+        }
+    }
+}
+
 const TRIGGER_CATEGORIES: [CatalogCategory; 5] = [
     CatalogCategory { index: 0, glyph: egui_phosphor::regular::SPARKLE, label: |loc| loc.catalog_cat_all },
     CatalogCategory { index: 1, glyph: egui_phosphor::regular::CPU, label: |loc| loc.catalog_cat_process },
@@ -479,6 +501,21 @@ mod tests {
                     assert_eq!(item.category_idx, 4);
                 }
             }
+        }
+    }
+
+    /// The editor header and the catalog card of the same trigger must read in the same accent.
+    #[test]
+    fn test_editor_card_tint_matches_the_catalog_card() {
+        let ctx = egui::Context::default();
+        let t = Tokens::get(&ctx);
+        for (idx, item) in TRIGGER_CATALOG_ITEMS.iter().enumerate() {
+            let trigger = (item.constructor)();
+            assert_eq!(
+                item.tint(&t),
+                trigger_tint(&trigger, &t),
+                "catalog entry {idx} and its editor card disagree on colour"
+            );
         }
     }
 

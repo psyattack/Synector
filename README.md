@@ -82,7 +82,8 @@ runs only on demand: from **TEST RUN**, `--run-rule`, or another rule.
 
 Other parts of the same window:
 
-- **Rule Builder** — ordered actions, waits, conditions, branching and rule-to-rule control.
+- **Rule Builder** — drag-reordered triggers, pre-conditions and steps, with waits, branching and
+  rule-to-rule control.
 - **Analytics** — per-rule counters, success rate, activity, CPU/RAM load and the live log stream.
 - **Share and Manage** — package rules and presets, import `SYN1:` codes, pause trigger-driven runs,
   enable, disable or delete selected entries.

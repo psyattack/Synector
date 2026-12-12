@@ -179,8 +179,6 @@ pub static STRINGS: Strings = Strings {
     inspector_checkbox_rule_active_manual_tip: "Manual rules are triggered on demand and cannot be deactivated",
     inspector_eyebrow_trigger: "TRIGGERS",
     inspector_triggers_btn_add: "ADD TRIGGER",
-    inspector_trigger_or: "OR",
-    inspector_trigger_or_tip: "Any of these events starts the rule",
     inspector_tip_change_trigger: "Change trigger",
     inspector_tip_change_condition: "Change condition",
     catalog_trigger_modal_title: "TRIGGER LIBRARY",
@@ -420,6 +418,8 @@ pub static STRINGS: Strings = Strings {
     catalog_desc_system_power: "Lock computer, sleep, restart, shut down, or turn off monitors",
 
     // Inspector Action Cards & Badges
+    inspector_tip_drag_trigger: "Drag to reorder trigger",
+    inspector_tip_drag_condition: "Drag to reorder condition",
     inspector_tip_drag_step: "Drag to reorder step",
     inspector_badge_moving_step: "MOVING STEP...",
     inspector_tip_remove_step: "Remove Step",

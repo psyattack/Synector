@@ -2,6 +2,74 @@
 
 use super::*;
 
+/// One status badge of a card's top strip.
+#[derive(Clone, Copy)]
+pub(crate) struct CardStatusBadge {
+    pub(crate) text: &'static str,
+    pub(crate) color: Color32,
+    pub(crate) tip: Option<&'static str>,
+}
+
+/// Presentation of one card's top strip: the type glyph, its name and an optional status badge.
+pub(crate) struct CardHeaderMeta {
+    pub(crate) glyph: &'static str,
+    pub(crate) title: &'static str,
+    pub(crate) ink: Color32,
+    pub(crate) drag_tip: &'static str,
+    pub(crate) status: Option<CardStatusBadge>,
+}
+
+/// Top strip shared by trigger, pre-condition and action cards: the drag grip, then the type glyph
+/// and the name in the trigger card's voice, an optional status badge, a draggable stretch and the
+/// caller's trailing controls. Returns whether the grip started a drag.
+pub(crate) fn render_card_top_strip(
+    ui: &mut Ui,
+    meta: CardHeaderMeta,
+    trailing: impl FnOnce(&mut Ui),
+) -> bool {
+    let mut drag_started = false;
+    ui.horizontal(|ui| {
+        ui.set_width(ui.available_width());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            trailing(ui);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let grip = widgets::drag_handle(ui, meta.drag_tip);
+                if grip.drag_started() {
+                    drag_started = true;
+                }
+                ui.label(
+                    egui::RichText::new(meta.glyph)
+                        .family(theme::phosphor())
+                        .size(16.0)
+                        .color(meta.ink),
+                );
+                ui.add_space(4.0);
+                widgets::hud(ui, meta.title, meta.ink);
+                if let Some(status) = meta.status {
+                    let badge = widgets::badge(ui, status.text, status.color);
+                    if let Some(tip) = status.tip {
+                        badge.on_hover_text(tip);
+                    }
+                }
+                let empty_w = (ui.available_width() - 4.0).max(0.0);
+                if empty_w > 0.0 {
+                    let (_, strip) = ui.allocate_exact_size(
+                        vec2(empty_w, theme::control_height(ui)),
+                        Sense::click_and_drag(),
+                    );
+                    if strip.drag_started() {
+                        drag_started = true;
+                    }
+                    if strip.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                    }
+                }
+            });
+        });
+    });
+    drag_started
+}
+
 /// One running manual step test. The daemon-side `test_id` is what the stop button aborts; the
 /// egui id it is stored under belongs to the card it runs on.
 #[derive(Clone, Copy, Default)]
@@ -112,11 +180,42 @@ pub(crate) fn render_action_card(
                 ui.set_max_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 8.0;
 
-                // 1. CARD TOP STRIP: Step number + Type badge on left; Close button exclusively on far right
-                ui.horizontal(|ui| {
-                    ui.set_width(ui.available_width());
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // 1. CARD TOP STRIP: drag grip, action glyph and name; controls on the far right.
+                let status = if is_dimmed {
+                    Some(CardStatusBadge {
+                        text: loc.inspector_badge_unreachable,
+                        color: t.warn.gamma_multiply(0.8),
+                        tip: Some(loc.inspector_badge_unreachable_tip),
+                    })
+                } else if is_active {
+                    Some(CardStatusBadge {
+                        text: loc.inspector_badge_executing_now,
+                        color: t.accent_ink,
+                        tip: None,
+                    })
+                } else if is_being_dragged {
+                    Some(CardStatusBadge {
+                        text: loc.inspector_badge_moving_step,
+                        color: t.accent_ink,
+                        tip: None,
+                    })
+                } else {
+                    None
+                };
+                drag_started = render_card_top_strip(
+                    ui,
+                    CardHeaderMeta {
+                        glyph: crate::views::rules_view::action_icon_glyph(action),
+                        title: action_type_badge(action, loc),
+                        ink: if is_dimmed {
+                            t.muted
+                        } else {
+                            crate::views::catalogs::action::action_tint(action, t)
+                        },
+                        drag_tip: loc.inspector_tip_drag_step,
+                        status,
+                    },
+                    |ui| {
                         if widgets::glyph_button(ui, Glyph::Close, loc.inspector_tip_remove_step).clicked() {
                             remove_clicked = true;
                         }
@@ -165,43 +264,8 @@ pub(crate) fn render_action_card(
                                 }
                             }
                         }
-
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            // Drag grip handle on far left
-                            let grip_resp = widgets::drag_handle(ui, loc.inspector_tip_drag_step);
-                            if grip_resp.drag_started() {
-                                drag_started = true;
-                            }
-
-                            let prefix = loc.inspector_step_prefix;
-                            widgets::hud(ui, &format!("{} {:02}", prefix, idx + 1), if is_dimmed { t.muted } else { t.accent_ink });
-
-                            let type_badge = action_type_badge(action, loc);
-                            if is_dimmed {
-                                widgets::badge(ui, loc.inspector_badge_unreachable, t.warn.gamma_multiply(0.8))
-                                    .on_hover_text(loc.inspector_badge_unreachable_tip);
-                            } else if is_active {
-                                widgets::badge(ui, loc.inspector_badge_executing_now, t.accent_ink);
-                            } else if is_being_dragged {
-                                widgets::badge(ui, loc.inspector_badge_moving_step, t.accent_ink);
-                            } else {
-                                widgets::badge(ui, type_badge, t.muted);
-                            }
-
-                            // Middle blank space on top strip is also draggable
-                            let empty_w = (ui.available_width() - 4.0).max(0.0);
-                            if empty_w > 0.0 {
-                                let (_, strip_resp) = ui.allocate_exact_size(vec2(empty_w, theme::control_height(ui)), Sense::click_and_drag());
-                                if strip_resp.drag_started() {
-                                    drag_started = true;
-                                }
-                                if strip_resp.hovered() {
-                                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                                }
-                            }
-                        });
-                    });
-                });
+                    },
+                );
 
                 widgets::hrule(ui);
 
@@ -251,7 +315,6 @@ pub(crate) fn render_subaction_card(
     parent_idx: usize,
     sub_idx: usize,
     branch_salt: &str,
-    branch_label: &str,
     default_picker: crate::state::ProcessPickerTarget,
     is_being_dragged: bool,
     is_dimmed: bool,
@@ -310,11 +373,42 @@ pub(crate) fn render_subaction_card(
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
 
-                // Sub-action top bar: Step # + Type badge on left; Test / Clone / Remove on right
-                ui.horizontal(|ui| {
-                    ui.set_width(ui.available_width());
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Sub-action top bar: drag grip, action glyph and name; controls on the far right.
+                let status = if is_dimmed {
+                    Some(CardStatusBadge {
+                        text: loc.inspector_badge_unreachable,
+                        color: t.warn.gamma_multiply(0.8),
+                        tip: Some(loc.inspector_badge_unreachable_tip),
+                    })
+                } else if is_being_dragged {
+                    Some(CardStatusBadge {
+                        text: loc.inspector_badge_moving_step,
+                        color: t.accent_ink,
+                        tip: None,
+                    })
+                } else if is_active {
+                    Some(CardStatusBadge {
+                        text: loc.inspector_badge_executing_now,
+                        color: t.accent_ink,
+                        tip: None,
+                    })
+                } else {
+                    None
+                };
+                drag_started = render_card_top_strip(
+                    ui,
+                    CardHeaderMeta {
+                        glyph: crate::views::rules_view::action_icon_glyph(sub_act),
+                        title: type_badge,
+                        ink: if is_dimmed {
+                            t.muted
+                        } else {
+                            crate::views::catalogs::action::action_tint(sub_act, t)
+                        },
+                        drag_tip: loc.inspector_tip_drag_step,
+                        status,
+                    },
+                    |ui| {
                         if can_remove && widgets::glyph_button(ui, Glyph::Close, loc.inspector_tip_remove_step).clicked() {
                             remove_clicked = true;
                         }
@@ -360,41 +454,8 @@ pub(crate) fn render_subaction_card(
                                 }
                             }
                         }
-
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            // Drag grip handle on far left
-                            let grip_resp = widgets::drag_handle(ui, loc.inspector_tip_drag_step);
-                            if grip_resp.drag_started() {
-                                drag_started = true;
-                            }
-
-                            widgets::hud(ui, &format!("{} {:02}", branch_label, sub_idx + 1), if is_dimmed { t.muted } else { t.accent_ink });
-
-                            if is_dimmed {
-                                widgets::badge(ui, loc.inspector_badge_unreachable, t.warn.gamma_multiply(0.8))
-                                    .on_hover_text(loc.inspector_badge_unreachable_tip);
-                            } else if is_being_dragged {
-                                widgets::badge(ui, loc.inspector_badge_moving_step, t.accent_ink);
-                            } else if is_active {
-                                widgets::badge(ui, loc.inspector_badge_executing_now, t.accent_ink);
-                            } else {
-                                widgets::badge(ui, type_badge, t.muted);
-                            }
-
-                            // Middle blank space on top strip is also draggable
-                            let empty_w = (ui.available_width() - 4.0).max(0.0);
-                            if empty_w > 0.0 {
-                                let (_, strip_resp) = ui.allocate_exact_size(vec2(empty_w, theme::control_height(ui)), Sense::click_and_drag());
-                                if strip_resp.drag_started() {
-                                    drag_started = true;
-                                }
-                                if strip_resp.hovered() {
-                                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                                }
-                            }
-                        });
-                    });
-                });
+                    },
+                );
 
                 widgets::hrule(ui);
 
