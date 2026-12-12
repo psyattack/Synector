@@ -1,5 +1,33 @@
 # Changelog
 
+## [3.8.0](https://github.com/psyattack/Synector/compare/v3.7.0...v3.8.0) - 2026-12-13
+
+### Added
+- Collapsible Rule Sections: the rule editor is split into **RULE DETAILS**, **TRIGGERS**, **PRE-CONDITIONS** and **ACTION PIPELINE**, and clicking a section heading collapses or expands it. Each rule remembers its collapsed sections for the session, and nothing is written into the rule or the configuration.
+- Section Rail: the rule editor footer now carries a station rail. Clicking a station scrolls to its section and expands it first, the highlighted station follows the section at the top of the view, and the jump glides with the app motion timing unless Windows animations are turned off.
+- Drag Reordering: trigger entries and pre-conditions reorder by a drag handle like pipeline steps, including the conditions and steps inside an If/Else branch, so a long rule can be rearranged without deleting an entry and adding it back.
+
+### Changed
+- Editor Card Headers: trigger, pre-condition and step cards read as the type glyph followed by its name, both in the accent their catalog card uses, and the per-kind index label and the OR divider between trigger alternatives are gone.
+- Share and Manage Buttons: both buttons now carry their icon in front of the label, centred as one group with the usual hover and disabled states.
+- Dialog Titles: every dialog title uses the window wordmark's display face, and each catalog dialog leads with the glyph of its kind.
+- Dialog Animation: dialogs keep their final layout and open and close as one layer — a whole-pixel lift under a fade that covers the surface, shadow and controls — so contents no longer reflow or pop out at the end of a close and one-pixel outlines stay sharp. Reopening a dialog starts fresh, so its scroll position and open menus do not survive.
+
+<details><summary>Detailed Changelog</summary>
+
+### Added
+- **gui:** unify modal titles and reset their scroll on reopen (by @psyattack in c3d5ffc)
+- **gui:** rework modal animation as one fading layer (by @psyattack in 830523d)
+- **gui:** add leading icons to the share and manage buttons (by @psyattack in de14c10)
+- **gui:** add collapsible rule sections with a footer rail (by @psyattack in 3dc36fd)
+- **gui:** unify trigger, condition and step card headers (by @psyattack in afb20de)
+
+### Changed
+- **deps:** update crates (by @psyattack in e8c5994)
+
+</details>
+
+
 ## [3.7.0](https://github.com/psyattack/Synector/compare/v3.6.0...v3.7.0) - 2026-12-12
 
 ### Added
