@@ -184,10 +184,11 @@ fn paint_kind_button(
     t: &Tokens,
     resp: &Response,
     galley: Arc<Galley>,
+    glyph: Option<Arc<Galley>>,
     text: &str,
-    enabled: bool,
     paint: KindPaint,
 ) {
+    let enabled = ui.is_enabled();
     let (fill, stroke, ink) = if enabled {
         (paint.fill, paint.stroke, paint.ink)
     } else {
@@ -210,7 +211,22 @@ fn paint_kind_button(
             Stroke::new(1.0, t.surface_highlight()),
         );
     }
-    paint_centred(ui, resp.rect, galley, ink);
+    if let Some(glyph) = glyph {
+        // A leading glyph and the label read as one centred cluster.
+        let total_w = glyph.size().x + BUTTON_GLYPH_GAP + galley.size().x;
+        let start_x = resp.rect.center().x - total_w * 0.5;
+        let glyph_pos = pos2(start_x, resp.rect.center().y - glyph.size().y * 0.5);
+        ui.painter()
+            .galley_with_override_text_color(glyph_pos, glyph, ink);
+        let label_pos = pos2(
+            start_x + total_w - galley.size().x,
+            resp.rect.center().y - galley.size().y * 0.5,
+        );
+        ui.painter()
+            .galley_with_override_text_color(label_pos, galley, ink);
+    } else {
+        paint_centred(ui, resp.rect, galley, ink);
+    }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
 }
 
@@ -227,7 +243,7 @@ fn finish_kind_button(resp: Response, enabled: bool) -> Response {
 pub fn button_width(ui: &Ui, text: &str, min_width: f32) -> f32 {
     let t = Tokens::get(ui.ctx());
     let galley = caps(ui, text, theme::HUD_SIZE, theme::mono_bold(), theme::BUTTON_SPACING, t.ink);
-    (galley.size().x + 28.0).max(min_width)
+    (galley.size().x + BUTTON_PAD).max(min_width)
 }
 
 /// A square button with a mono uppercase label, at least `width` wide.
@@ -239,9 +255,52 @@ pub fn button(ui: &mut Ui, text: &str, kind: Kind, width: f32) -> Response {
 /// Same button at an explicit height. Bars whose content must not follow the control row (the
 /// rule editor's footer keeps its own strip height) pass their own height.
 pub fn button_with_height(ui: &mut Ui, text: &str, kind: Kind, width: f32, height: f32) -> Response {
+    button_with_content(ui, None, text, kind, width, height)
+}
+
+/// A kind button with a phosphor glyph before its mono uppercase label. The glyph and label share
+/// the variant's ink and are centred as one cluster; `width` is a minimum like the text-only
+/// buttons.
+pub fn button_with_glyph(
+    ui: &mut Ui,
+    glyph: &str,
+    text: &str,
+    kind: Kind,
+    width: f32,
+) -> Response {
+    let height = Tokens::get(ui.ctx()).metrics().control_h;
+    button_with_content(ui, Some(glyph), text, kind, width, height)
+}
+
+/// Padding of a kind button around its content.
+const BUTTON_PAD: f32 = 28.0;
+/// Gap between a leading glyph and the label.
+const BUTTON_GLYPH_GAP: f32 = 7.0;
+
+/// The one kind-button layout: optional leading glyph, mono uppercase label, shared hover and
+/// frame painting.
+fn button_with_content(
+    ui: &mut Ui,
+    glyph: Option<&str>,
+    text: &str,
+    kind: Kind,
+    width: f32,
+    height: f32,
+) -> Response {
     let t = Tokens::get(ui.ctx());
     let galley = caps(ui, text, theme::HUD_SIZE, theme::mono_bold(), theme::BUTTON_SPACING, t.ink);
-    let size = vec2((galley.size().x + 28.0).max(width), height);
+    let glyph_galley = glyph.map(|glyph| {
+        ui.painter().layout_no_wrap(
+            glyph.to_string(),
+            egui::FontId::new(13.0, theme::phosphor()),
+            t.ink,
+        )
+    });
+    let content_w = match &glyph_galley {
+        Some(glyph) => glyph.size().x + BUTTON_GLYPH_GAP + galley.size().x,
+        None => galley.size().x,
+    };
+    let size = vec2((content_w + BUTTON_PAD).max(width), height);
     let (_, resp) = ui.allocate_exact_size(size, Sense::click());
     let enabled = ui.is_enabled();
     let hovered = resp.hovered() && enabled;
@@ -250,7 +309,7 @@ pub fn button_with_height(ui: &mut Ui, text: &str, kind: Kind, width: f32, heigh
     let hover_seconds = if theme::motion::scroll_in_progress(ui.ctx()) { 0.0 } else { t.metrics().motion.fast };
     let hover = theme::motion::animate_bool(ui.ctx(), resp.id.with("kind_hover"), hovered, hover_seconds);
     let paint = kind_paint(kind, &t, hover);
-    paint_kind_button(ui, &t, &resp, galley, text, enabled, paint);
+    paint_kind_button(ui, &t, &resp, galley, glyph_galley, text, paint);
     finish_kind_button(resp, enabled)
 }
 
@@ -378,7 +437,7 @@ pub fn compact_button(ui: &mut Ui, text: &str, kind: Kind, height: f32) -> Respo
     let hover_seconds = if theme::motion::scroll_in_progress(ui.ctx()) { 0.0 } else { t.metrics().motion.fast };
     let hover = theme::motion::animate_bool(ui.ctx(), resp.id.with("kind_hover"), hovered, hover_seconds);
     let paint = kind_paint(kind, &t, hover);
-    paint_kind_button(ui, &t, &resp, galley, text, enabled, paint);
+    paint_kind_button(ui, &t, &resp, galley, None, text, paint);
     finish_kind_button(resp, enabled)
 }
 
@@ -1464,6 +1523,57 @@ mod tests {
                 .iter()
                 .any(|command| matches!(command, egui::ViewportCommand::BeginResize(_))),
             "the bare border must still start a resize"
+        );
+    }
+
+    /// A glyph button paints its icon before the label, both on the control's centre line.
+    #[test]
+    fn glyph_button_puts_the_icon_before_the_label() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(320.0, 80.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                let _ = button_with_glyph(
+                    ui,
+                    egui_phosphor::regular::SHARE_NETWORK,
+                    "SHARE",
+                    Kind::Secondary,
+                    0.0,
+                );
+            },
+        );
+        output.textures_delta.clear();
+
+        let mut icon = None;
+        let mut label = None;
+        for clipped in &output.shapes {
+            if let egui::Shape::Text(text) = &clipped.shape {
+                let rect = Rect::from_min_size(text.pos, text.galley.size());
+                if text.galley.text() == egui_phosphor::regular::SHARE_NETWORK {
+                    icon = Some(rect);
+                } else if text.galley.text() == "SHARE" {
+                    label = Some(rect);
+                }
+            }
+        }
+        let icon = icon.expect("the button paints its glyph");
+        let label = label.expect("the button paints its label");
+        assert!(
+            icon.right() <= label.left(),
+            "the glyph must lead the label: {icon:?} then {label:?}"
+        );
+        assert!(
+            (icon.center().y - label.center().y).abs() <= 1.0,
+            "the glyph and the label must share the centre line"
         );
     }
 }

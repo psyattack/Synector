@@ -196,14 +196,30 @@ pub fn render_rules_view(ui: &mut Ui, state: &mut GuiState) {
                 ui.add_space(4.0);
 
                 // Share dialog: file/clipboard export and import of rules and the library.
-                if widgets::button(ui, loc.rules_btn_share, Kind::Secondary, 0.0).clicked() {
+                if widgets::button_with_glyph(
+                    ui,
+                    egui_phosphor::regular::SHARE_NETWORK,
+                    loc.rules_btn_share,
+                    Kind::Secondary,
+                    0.0,
+                )
+                .clicked()
+                {
                     state.open_share_modal();
                 }
 
                 ui.add_space(4.0);
 
                 // Manage dialog: global pause and bulk deletion of rules and presets.
-                if widgets::button(ui, loc.rules_btn_manage, Kind::Secondary, 0.0).clicked() {
+                if widgets::button_with_glyph(
+                    ui,
+                    egui_phosphor::regular::SLIDERS,
+                    loc.rules_btn_manage,
+                    Kind::Secondary,
+                    0.0,
+                )
+                .clicked()
+                {
                     state.open_manage_modal();
                 }
             });
