@@ -96,9 +96,6 @@ pub struct GuiState {
     pub(crate) is_downloading_update: bool,
     pub(crate) gui_closed_during_update: bool,
     pub(crate) update_download_progress: f32,
-    /// When the About dialog last started its automatic update check, so reopening the dialog
-    /// within the check interval does not query GitHub again.
-    last_about_update_check: Option<Instant>,
     pub(crate) show_changelog_modal: bool,
     /// The About dialog, opened from the header glyph.
     pub(crate) show_about_modal: bool,
@@ -218,7 +215,6 @@ impl GuiState {
             is_downloading_update: false,
             gui_closed_during_update: false,
             update_download_progress: 0.0,
-            last_about_update_check: None,
             show_changelog_modal: false,
             show_about_modal: false,
             show_analytics_modal: false,

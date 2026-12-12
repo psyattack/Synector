@@ -554,6 +554,8 @@ pub struct Strings {
     pub changelog_no_notes: &'static str,
 
     // Update Toasts
+    pub toast_latest_version: &'static str,
+    pub toast_update_check_failed: &'static str,
     pub toast_update_downloading: &'static str,
     pub toast_update_failed: &'static str,
     /// The last update never came up and the previous build was restored.
@@ -1626,6 +1628,10 @@ pub struct Strings {
     /// The clickable span after the version line while the client knows about a newer release;
     /// it opens the release-notes dialog and carries the offered version.
     pub about_update_available: &'static str,
+    /// The same span while no release is known: it runs the manual check.
+    pub about_check_updates: &'static str,
+    /// The same span while the manual check is in flight; it is not clickable.
+    pub about_check_updates_checking: &'static str,
     pub about_links_section: &'static str,
     pub about_docs_title: &'static str,
     pub about_docs_desc: &'static str,

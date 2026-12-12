@@ -218,18 +218,23 @@ fn render_hero(ui: &mut Ui, state: &mut GuiState, t: &Tokens, loc: &Strings) {
             14.0,
             None,
         );
-        // The release the client already knows about is a second, clickable span after the
-        // running version; the click hands over to the release-notes dialog.
-        let update = state.available_update.as_ref().map(|info| {
-            compact_text(
-                ui,
-                &loc.about_update_available.replace("{}", &info.version),
-                FontId::new(11.5, theme::mono()),
-                t.accent_ink,
-                14.0,
-                None,
-            )
-        });
+        // The same span after the version carries either the known release or the manual check.
+        // A release hands over to the release-notes dialog; without one the text runs the check
+        // itself, and "Checking…" is the in-flight state.
+        let checking = state.is_checking_update;
+        let (link_text, link_clickable) = match state.available_update.as_ref() {
+            Some(info) => (loc.about_update_available.replace("{}", &info.version), true),
+            None if checking => (loc.about_check_updates_checking.to_string(), false),
+            None => (loc.about_check_updates.to_string(), true),
+        };
+        let link = compact_text(
+            ui,
+            &link_text,
+            FontId::new(11.5, theme::mono()),
+            if link_clickable { t.accent_ink } else { t.muted },
+            14.0,
+            None,
+        );
         let tagline = compact_text(
             ui,
             loc.about_tagline,
@@ -242,49 +247,56 @@ fn render_hero(ui: &mut Ui, state: &mut GuiState, t: &Tokens, loc: &Strings) {
         let text_height = (47.0 + tagline.size().y).max(logo_size);
         let (text_rect, _) = ui.allocate_exact_size(vec2(text_width, text_height), Sense::hover());
         let version_pos = pos2(text_rect.left(), text_rect.top() + 30.0);
+        let link_pos = pos2(version_pos.x + version.size().x, version_pos.y);
         let painter = ui.painter();
         painter.galley(text_rect.min, name, t.ink_strong);
         painter.galley(version_pos, version.clone(), t.muted);
-        if let Some(update) = &update {
-            painter.galley(
-                pos2(version_pos.x + version.size().x, version_pos.y),
-                update.clone(),
-                t.accent_ink,
-            );
-        }
+        painter.galley(link_pos, link.clone(), if link_clickable { t.accent_ink } else { t.muted });
         painter.galley(
             pos2(text_rect.left(), text_rect.top() + 47.0),
             tagline,
             t.ink,
         );
 
-        if let Some(update) = &update {
-            let update_rect = Rect::from_min_size(
-                pos2(version_pos.x + version.size().x, version_pos.y),
-                update.size(),
+        if link_clickable {
+            // The catalog string carries the leading " · " separator. Start the hit area and the
+            // underline on the first letter of the wording, not on the space before the dot.
+            let text_start = link
+                .rows
+                .iter()
+                .flat_map(|row| row.glyphs.iter())
+                .find(|glyph| glyph.chr.is_alphanumeric())
+                .map_or(0.0, |glyph| glyph.pos.x);
+            let link_rect = Rect::from_min_max(
+                pos2(link_pos.x + text_start, link_pos.y),
+                link_pos + link.size(),
             );
             let response = ui
                 .interact(
-                    update_rect.expand2(vec2(2.0, 1.0)),
+                    link_rect.expand2(vec2(2.0, 1.0)),
                     ui.scope_id().with("about-update-link"),
                     Sense::click(),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Link, true, update.text())
+                egui::WidgetInfo::labeled(egui::Role::Link, true, link.text())
             });
             if response.hovered() {
                 ui.painter().hline(
-                    update_rect.x_range(),
-                    update_rect.bottom(),
+                    link_rect.x_range(),
+                    link_rect.bottom(),
                     egui::Stroke::new(1.0, t.accent_ink),
                 );
             }
             if response.clicked() {
-                // The release-notes dialog owns the install and the GitHub link; leaving About
-                // open would stack two modals, so the click hands over to it.
-                state.show_about_modal = false;
-                state.show_changelog_modal = true;
+                if state.available_update.is_some() {
+                    // The release-notes dialog owns the install and the GitHub link; leaving
+                    // About open would stack two modals, so the click hands over to it.
+                    state.show_about_modal = false;
+                    state.show_changelog_modal = true;
+                } else {
+                    state.check_updates_manually();
+                }
             }
         }
     });
@@ -580,6 +592,7 @@ mod tests {
             loc.about_releases_title,
             loc.about_bug_title,
             loc.about_data_folder_title,
+            loc.about_check_updates,
             loc.about_credits_section,
             loc.about_license,
             loc.about_third_party,
@@ -598,6 +611,44 @@ mod tests {
         assert!(
             state.show_about_modal,
             "the dialog stays open while rendering"
+        );
+    }
+
+    /// While the manual check runs, the same span reports it and is not clickable.
+    #[test]
+    fn the_version_line_reports_a_running_check() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        let mut state = GuiState::new();
+        state.show_about_modal = true;
+        state.is_checking_update = true;
+        let loc = i18n::get(Language::English);
+
+        let mut output = None;
+        for time in [0.0, 0.1] {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 760.0))),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| render_about_modal(ctx, &mut state),
+            );
+            frame.textures_delta.clear();
+            output = Some(frame);
+        }
+
+        let mut texts = Vec::new();
+        for clipped in &output.expect("two frames were rendered").shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        assert!(
+            texts.iter().any(|text| text == loc.about_check_updates_checking),
+            "the in-flight state must be painted: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text == loc.about_check_updates),
+            "the idle check wording must give way to the in-flight state"
         );
     }
 
@@ -675,7 +726,7 @@ mod tests {
             .find(|(text, _)| text == &suffix)
             .map(|(_, pos)| *pos)
             .expect("the available-release span is painted");
-        let click = pos2(suffix_pos.x + 5.0, suffix_pos.y + 5.0);
+        let click = pos2(suffix_pos.x + 30.0, suffix_pos.y + 5.0);
 
         let pointer = |pressed| egui::Event::PointerButton {
             pos: click,

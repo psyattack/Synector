@@ -489,14 +489,13 @@ impl GuiState {
 
     /// Opens the About dialog. It renders no daemon state, so it also works while the daemon is
     /// offline; the dialog owns the documentation, source and release links, the configuration
-    /// folder and the automatic update check instead of an in-app manual. Opening it is what
-    /// starts that check, so it runs here rather than on every render.
+    /// folder and the manual update check on its version line instead of an in-app manual. Opening
+    /// the dialog itself never touches the network.
     pub fn open_about_modal(&mut self) {
         self.show_analytics_modal = false;
         self.show_settings_modal = false;
         self.search_overlay_open = false;
         self.show_about_modal = true;
-        self.check_updates_when_about_opens();
     }
 
     /// Opens the analytics dialog. The header dialogs are mutually exclusive: the scrim already

@@ -111,18 +111,18 @@ re-detected — change it in **Settings → Appearance**.
 ### How do updates work?
 
 The daemon checks GitHub Releases at startup and then every six hours while **Settings → General →
-Automatic Update Checks** is enabled, and opening **About** runs the same check — at most once every
-fifteen minutes, and never while a check or a download is already running or a release is already
-known — so a long session can find a release without restarting. A newer release is named on the About
-version line and is also clickable there: it opens the release notes. The header shows a download
-indicator as well: it opens the release notes, and the percentage replaces its icon while a download
-runs. The daemon downloads the right asset and verifies the SHA-256 digest published by the GitHub
-API; an asset without a published digest is refused and its download deleted. An installed copy runs
-the new setup silently, a portable copy replaces its own executable, and progress shows in the tray.
-Auto-install is optional and can be turned off in Settings; turning **Automatic Update Checks** off
-also clears it. When it is on, a check that finds a release — from the daemon or from About — starts
-the silent install immediately: the header shows the download percentage, and the window is closed
-and reopened by the restart once the new build is in place.
+Automatic Update Checks** is enabled. Opening **About** does not check by itself: the version line
+offers **Check for updates** (or **Checking for updates…** while it runs), and that manual check works
+regardless of the automatic-check setting. A newer release is named on the same line and is clickable
+there: it opens the release notes. The header shows a download indicator as well: it opens the release
+notes, and the percentage replaces its icon while a download runs. The daemon downloads the right asset
+and verifies the SHA-256 digest published by the GitHub API; an asset without a published digest is
+refused and its download deleted. An installed copy runs the new setup silently, a portable copy
+replaces its own executable, and progress shows in the tray. Auto-install is optional and can be
+turned off in Settings; turning **Automatic Update Checks** off also clears it. When it is on, a
+check that finds a release — from the daemon or from the manual About check — starts the silent
+install immediately: the header shows the download percentage, and the window is closed and reopened
+by the restart once the new build is in place.
 
 If an update fails, check the log in `%LOCALAPPDATA%\Synector\logs\`, make sure the app is not
 running from a read-only or protected folder, and install the latest release manually. The

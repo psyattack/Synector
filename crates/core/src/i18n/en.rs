@@ -151,7 +151,7 @@ pub static STRINGS: Strings = Strings {
     settings_theme_title: "Color Theme",
     settings_theme_desc: "Palette, or follow Windows",
     settings_updates_startup_title: "Automatic Update Checks",
-    settings_updates_startup_desc: "Check for new releases at startup, in the background and when About opens",
+    settings_updates_startup_desc: "Check for new releases at startup and in the background",
     settings_updates_auto_install_title: "Automatic Updates",
     settings_updates_auto_install_desc: "Automatically download and install updates silently when available",
     settings_btn_browse: "BROWSE...",
@@ -555,6 +555,8 @@ pub static STRINGS: Strings = Strings {
     changelog_no_notes: "No release notes provided for this version.",
 
     // Update Toasts
+    toast_latest_version: "You are running the latest version (v{})",
+    toast_update_check_failed: "Failed to check for updates: {}",
     toast_update_downloading: "Downloading update v{}...",
     toast_update_failed: "Update failed: {}",
     toast_update_rolled_back: "The new version did not start; the previous version was restored.",
@@ -1618,7 +1620,9 @@ pub static STRINGS: Strings = Strings {
     about_title: "ABOUT",
     about_tagline: "Desktop automation and process supervision for Windows",
     about_version: "Version {}",
-    about_update_available: "· update {} available",
+    about_update_available: " · Update {} available",
+    about_check_updates: " · Check for updates",
+    about_check_updates_checking: " · Checking for updates…",
     about_links_section: "RESOURCES",
     about_docs_title: "Documentation",
     about_docs_desc: "Guides, rule format, Lua scripting and FAQ",

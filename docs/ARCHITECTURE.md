@@ -173,13 +173,14 @@ header. A fourth glyph appears only while a release is waiting or downloading �
 the former, the percentage and a thin progress bar the latter — and both states open the
 release-notes dialog, which owns the install and the GitHub links.
 
-The About dialog runs the same release check when it opens: the GUI starts the request at most once
-every fifteen minutes, only while automatic update checks are enabled, and skips it while a check or
-a download runs or a release is already known. The check needs no daemon, so the dialog keeps
-working offline; a release it finds is named on the version line, where the name is a link that hands
-over to the release-notes dialog, and is advertised to the daemon, so the header indicator follows
-from the same state. The dialog's resources block ends with the local **Data & Configuration** row,
-which opens the data directory in File Explorer and is the block's only non-link row.
+The About dialog renders the known update state without touching the network when it opens. The
+version line carries one clickable span: it names a known release and hands over to the release-notes
+dialog, or reads **Check for updates** and starts the manual check (showing **Checking for updates…**
+while it runs). That check needs no daemon and ignores the automatic-check preference, so the dialog
+keeps working offline and a user who disabled automatic checks can still check. A release the check
+finds is named on the version line and advertised to the daemon, so the header indicator follows from
+the same state. The dialog's resources block ends with the local **Data & Configuration** row, which
+opens the data directory in File Explorer and is the block's only non-link row.
 
 Typing a query opens the global search overlay instead of a plain dropdown: a scrim `Area` covers
 everything below the header while a results panel groups matches by the surface that can consume
@@ -524,8 +525,8 @@ automatic update checks are enabled, streams the download and verifies it agains
 published by the GitHub API. The loop re-reads the preference on every pass, so turning automatic
 checks off stops the requests and turning them on resumes them without a daemon restart; the release
 already announced in a session is remembered, so a repeated check does not repeat the notification or
-restart an automatic installation. The GUI repeats the check when About opens (throttled as
-described under [Window shell](#window-shell-dialogs-and-global-search)) and advertises a release it
+restart an automatic installation. The GUI also offers a manual check on the About version line; that
+click bypasses the automatic-check preference, runs the platform request, and advertises a release it
 finds back to the daemon, so the two tiers agree on the offered version; the daemon starts the silent
 installation at once when automatic installation is enabled, instead of waiting for its next cycle.
 An asset without a published digest is refused and the download deleted, so an update is never

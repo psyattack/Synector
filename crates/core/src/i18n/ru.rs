@@ -151,7 +151,7 @@ pub static STRINGS: Strings = Strings {
     settings_theme_title: "Тема оформления",
     settings_theme_desc: "Палитра или следование теме Windows",
     settings_updates_startup_title: "Автоматическая проверка обновлений",
-    settings_updates_startup_desc: "Проверять новые релизы при запуске, в фоне и при открытии окна «О программе»",
+    settings_updates_startup_desc: "Проверять новые релизы при запуске и в фоне",
     settings_updates_auto_install_title: "Автоматическое обновление",
     settings_updates_auto_install_desc: "Автоматически и незаметно скачивать и устанавливать обновления при обнаружении",
     settings_btn_browse: "ОБЗОР...",
@@ -555,6 +555,8 @@ pub static STRINGS: Strings = Strings {
     changelog_no_notes: "Для этой версии описание изменений отсутствует.",
 
     // Update Toasts
+    toast_latest_version: "У вас установлена последняя версия (v{})",
+    toast_update_check_failed: "Ошибка проверки обновлений: {}",
     toast_update_downloading: "Загрузка обновления v{}...",
     toast_update_failed: "Сбой при установке обновления: {}",
     toast_update_rolled_back: "Новая версия не запустилась; предыдущая восстановлена.",
@@ -1618,7 +1620,9 @@ pub static STRINGS: Strings = Strings {
     about_title: "О ПРОГРАММЕ",
     about_tagline: "Автоматизация рабочего стола и управление процессами в Windows",
     about_version: "Версия {}",
-    about_update_available: "· доступно обновление {}",
+    about_update_available: " · Доступно обновление {}",
+    about_check_updates: " · Проверить обновления",
+    about_check_updates_checking: " · Проверка обновлений…",
     about_links_section: "РЕСУРСЫ",
     about_docs_title: "Документация",
     about_docs_desc: "Руководства, формат правил, Lua и FAQ",
