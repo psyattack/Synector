@@ -251,6 +251,7 @@ const CONDITION_CATEGORIES: [CatalogCategory; 6] = [
 
 pub(crate) const CONDITION_CHROME: CatalogChrome = CatalogChrome {
     modal_id: "condition-catalog-modal",
+    glyph: egui_phosphor::regular::FUNNEL,
     eyebrow: |loc| loc.catalog_condition_modal_title,
     close_tip: |loc| loc.inspector_btn_cancel,
     search_hint: |loc| loc.catalog_condition_search_hint,

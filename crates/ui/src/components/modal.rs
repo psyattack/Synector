@@ -83,13 +83,12 @@ fn scoped_slice<R>(ui: &mut Ui, rect: Rect, add_contents: impl FnOnce(&mut Ui) -
 pub struct ModalHeader<'a> {
     /// Optional phosphor glyph shown before the title in the accent ink.
     pub glyph: Option<&'a str>,
-    /// Glyph size in points: 16 for the standard dialogs, 18 for the studio headers.
+    /// Glyph size in points. Every dialog header uses 18, a touch larger than the 16 pt title.
     pub glyph_size: f32,
     /// Tooltip of the header close glyph. An empty tip hides the glyph: the confirmation dialogs
     /// dismiss only through their own actions.
     pub close_tip: &'a str,
     pub left_pad: f32,
-    pub glyph_pad: f32,
     pub right_pad: f32,
     /// Horizontal item spacing applied before the left padding; `None` keeps the `Ui` default.
     pub item_spacing_x: Option<f32>,
@@ -122,7 +121,6 @@ pub fn render_modal_header(
                     .font(egui::FontId::new(header.glyph_size, theme::phosphor()))
                     .color(t.accent_ink),
             );
-            ui.add_space(header.glyph_pad);
         }
 
         title(ui);
@@ -305,6 +303,7 @@ impl Modal {
         let open_id = Id::unique(self.id_str).with("was_open");
         let was_open = ctx.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         ctx.data_mut(|d| d.insert_temp(open_id, self.is_open));
+        let opened_now = self.is_open && !was_open;
 
         if anim <= 0.001 && !self.is_open {
             // Once fully closed, remove initialization marker so subsequent opens are always guaranteed
@@ -318,6 +317,17 @@ impl Modal {
             ctx.request_repaint();
         }
 
+        // A fresh open gets a new layer generation. egui keys widget state (scroll offsets,
+        // focused fields, open popups) by the Area's id, which is the layer id; a new generation
+        // therefore starts every reopened dialog from a clean state, while the animation id stays
+        // stable so a reopen during the close animation still continues its curve.
+        let generation_id = Id::unique(self.id_str).with("open_generation");
+        let mut generation = ctx.data(|d| d.get_temp::<u64>(generation_id)).unwrap_or(0);
+        if opened_now {
+            generation = generation.wrapping_add(1);
+            ctx.data_mut(|d| d.insert_temp(generation_id, generation));
+        }
+
         let full = ctx.content_rect();
 
         // 1. Scrim overlay with quadratic opacity ease.
@@ -325,14 +335,14 @@ impl Modal {
         // modal must dim the card below it, so its scrim cannot live in a lower order than
         // every card. The two layers are re-linked as a parent/child pair at the end of this
         // function, which keeps the scrim under its own card and under the popups opened from it.
-        let scrim_layer = egui::LayerId::new(Order::Foreground, Id::unique(self.id_str).with("scrim"));
-        let window_layer = egui::LayerId::new(Order::Foreground, Id::unique(self.id_str).with("window"));
-
-        // A dialog that opens rises above every dialog already open, scrim and card together.
-        if self.is_open && !was_open {
-            ctx.move_to_top(scrim_layer);
-            ctx.move_to_top(window_layer);
-        }
+        let scrim_layer = egui::LayerId::new(
+            Order::Foreground,
+            Id::unique(self.id_str).with(("scrim", generation)),
+        );
+        let window_layer = egui::LayerId::new(
+            Order::Foreground,
+            Id::unique(self.id_str).with(("window", generation)),
+        );
 
         let mut close_requested = false;
         let scrim_alpha = (anim.powf(0.85) * (self.scrim_max_alpha as f32)).round() as u8;
@@ -555,6 +565,12 @@ impl Modal {
         if scrim_alpha > 0 {
             ctx.set_sublayer(scrim_layer, window_layer);
         }
+        if opened_now {
+            // The generation gives an opening dialog brand-new layer ids that did not exist on the
+            // previous frame, so raise them only once both Areas have been created.
+            ctx.move_to_top(scrim_layer);
+            ctx.move_to_top(window_layer);
+        }
 
         Some(ModalResponse {
             close_requested,
@@ -567,6 +583,15 @@ impl Modal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The current layer of one modal; the layer id carries the open generation, so tests must
+    /// resolve it at the point they inspect the live dialog.
+    fn modal_layer(ctx: &egui::Context, id: &str, salt: &str) -> egui::LayerId {
+        let generation = ctx
+            .data(|d| d.get_temp::<u64>(Id::unique(id).with("open_generation")))
+            .unwrap_or(0);
+        egui::LayerId::new(Order::Foreground, Id::unique(id).with((salt, generation)))
+    }
 
     #[test]
     fn test_modal_animation_starts_from_zero_on_first_open_and_reopen() {
@@ -689,10 +714,7 @@ mod tests {
         }
         let (closing_out, closing_body, closing_anim) = mid.expect("a mid-close frame");
 
-        let layer = egui::LayerId::new(
-            Order::Foreground,
-            Id::unique("test-modal-close-layer").with("window"),
-        );
+        let layer = modal_layer(&ctx, "test-modal-close-layer", "window");
         let transform = ctx
             .layer_transform_to_global(layer)
             .unwrap_or(egui::emath::TSTransform::IDENTITY);
@@ -735,6 +757,84 @@ mod tests {
         assert_eq!(
             closing_body, open_body,
             "the card layout must not reflow during the close"
+        );
+    }
+
+    /// A reopened dialog starts with fresh scroll state: the new open generation changes the
+    /// Area id, which is the root of every child `ScrollArea` state key.
+    #[test]
+    fn test_reopened_modal_starts_with_a_fresh_scroll() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+        let offset = std::cell::Cell::new(0.0f32);
+
+        let run = |time: f64, is_open: bool, events: Vec<egui::Event>| -> Option<ModalResponse> {
+            let mut seen = None;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    seen = Modal::new("test-modal-scroll-reset", is_open)
+                        .width_fraction(0.7)
+                        .height_fraction(0.6)
+                        .min_size(vec2(400.0, 300.0))
+                        .max_size(vec2(520.0, 420.0))
+                        .show(ui.ctx(), &Tokens::DARK, |frame| {
+                            frame.body(|ui| {
+                                let out = egui::ScrollArea::vertical()
+                                    .id_salt("test_modal_scroll")
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        for index in 0..60 {
+                                            ui.label(format!("row {index}"));
+                                        }
+                                    });
+                                offset.set(out.state.clamped_offset().y);
+                            });
+                        });
+                },
+            );
+            out.textures_delta.clear();
+            seen
+        };
+
+        for time in [0.0, 0.1, 0.3, 0.6] {
+            let _ = run(time, true, Vec::new());
+        }
+        let centre = pos2(400.0, 300.0);
+        let _ = run(0.7, true, vec![egui::Event::PointerMoved(centre)]);
+        let _ = run(
+            0.8,
+            true,
+            vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(0.0, -320.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let _ = run(0.9, true, Vec::new());
+        assert!(
+            offset.get() > 10.0,
+            "the test must scroll the modal, got offset {}",
+            offset.get()
+        );
+
+        let _ = run(1.0, false, Vec::new());
+        let _ = run(1.2, false, Vec::new());
+        let reopened = run(1.4, true, Vec::new());
+        assert!(reopened.is_some(), "the dialog reopens");
+        assert_eq!(
+            offset.get(),
+            0.0,
+            "a reopened dialog must start at the top of its scroll"
         );
     }
 
@@ -838,9 +938,7 @@ mod tests {
         run_frame(&ctx, screen, 0.6, true, Vec::new());
         let out = run_frame(&ctx, screen, 0.8, true, Vec::new());
 
-        let layer = |id: &str, salt: &str| {
-            egui::LayerId::new(Order::Foreground, Id::unique(id).with(salt))
-        };
+        let layer = |id: &str, salt: &str| modal_layer(&ctx, id, salt);
         let upper_scrim = layer("test-nested-upper", "scrim");
         let upper_layer = layer("test-nested-upper", "window");
         let lower_layer = layer("test-nested-lower", "window");
@@ -887,13 +985,6 @@ mod tests {
     fn test_reopen_during_close_animation_returns_to_the_top() {
         let ctx = egui::Context::default();
         let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0));
-        let lower_layer =
-            egui::LayerId::new(Order::Foreground, Id::unique("test-reopen-lower").with("window"));
-        let lower_scrim =
-            egui::LayerId::new(Order::Foreground, Id::unique("test-reopen-lower").with("scrim"));
-        let upper_scrim =
-            egui::LayerId::new(Order::Foreground, Id::unique("test-reopen-upper").with("scrim"));
-
         fn run_frame(
             ctx: &egui::Context,
             screen: Rect,
@@ -927,6 +1018,8 @@ mod tests {
         run_frame(&ctx, screen, 0.7, true);
         run_frame(&ctx, screen, 0.9, true);
         assert_eq!(run_frame(&ctx, screen, 1.0, true).map(|r| r.anim), Some(1.0));
+        let lower_layer = modal_layer(&ctx, "test-reopen-lower", "window");
+        let lower_scrim = modal_layer(&ctx, "test-reopen-lower", "scrim");
 
         // Start closing, then raise the whole lower pair the way a click does: the card alone
         // stays pinned under its own scrim, so both layers travel together.
@@ -941,6 +1034,10 @@ mod tests {
         // Reopen before the fade ends: the pair must come back above the raised lower card.
         let reopened = run_frame(&ctx, screen, 1.1, true).expect("the reopened modal is visible");
         assert!(reopened.anim > 0.0, "the reopened modal animates in");
+        // The generation gives the reopened dialog new Areas; their rects settle on the next
+        // frame, so hit-test the order afterwards.
+        run_frame(&ctx, screen, 1.12, true);
+        let upper_scrim = modal_layer(&ctx, "test-reopen-upper", "scrim");
         assert_eq!(ctx.layer_id_at(pos2(100.0, 400.0)), Some(upper_scrim));
     }
 

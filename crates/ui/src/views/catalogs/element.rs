@@ -374,6 +374,7 @@ fn next_free_id_number(elements: &[OverlayElement], prefix: &str) -> usize {
 
 pub(crate) const ELEMENT_CHROME: CatalogChrome = CatalogChrome {
     modal_id: "element-catalog-modal",
+    glyph: egui_phosphor::regular::SQUARES_FOUR,
     eyebrow: |loc| loc.element_catalog_modal_eyebrow,
     close_tip: |loc| loc.inspector_btn_cancel,
     search_hint: |loc| loc.element_catalog_search_hint,

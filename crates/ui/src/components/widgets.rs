@@ -86,6 +86,22 @@ pub fn section_heading(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// The title voice of every dialog: the window wordmark's display face, tight tracking and the
+/// same 16 pt size.
+pub fn modal_title(ui: &mut Ui, text: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .family(theme::display())
+                .size(16.0)
+                .extra_letter_spacing(-0.03 * 16.0)
+                .color(t.ink_strong),
+        )
+        .wrap(),
+    )
+}
+
 /// A small status badge: a chip in the label voice of the interface.
 pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
     let t = Tokens::get(ui.ctx());

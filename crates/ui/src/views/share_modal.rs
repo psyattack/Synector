@@ -69,15 +69,14 @@ pub fn render_share_modal(ctx: &egui::Context, state: &mut GuiState) {
                         &t,
                         ModalHeader {
                             glyph: Some(egui_phosphor::regular::SHARE_NETWORK),
-                            glyph_size: 16.0,
+                            glyph_size: 18.0,
                             close_tip: loc.modal_tip_close,
                             left_pad: 20.0,
-                            glyph_pad: 10.0,
                             right_pad: 20.0,
                             item_spacing_x: Some(10.0),
                         },
                         |ui| {
-                            widgets::hud(ui, loc.share_modal_title, t.ink_strong);
+                            widgets::modal_title(ui, loc.share_modal_title);
                             ui.add_space(18.0);
                             // The page switch and the export scope sit in the header's leading
                             // cluster, so the body below is the content only.

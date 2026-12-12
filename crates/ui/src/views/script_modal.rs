@@ -113,15 +113,15 @@ pub fn render_script_editor_canvas(ctx: &egui::Context, state: &mut GuiState) {
                     &t,
                     ModalHeader {
                         glyph: None,
-                        glyph_size: 16.0,
+                        glyph_size: 18.0,
                         close_tip: loc.modal_tip_close,
                         left_pad: 20.0,
-                        glyph_pad: 0.0,
                         right_pad: 20.0,
                         item_spacing_x: None,
                     },
                     |ui| {
-                        widgets::hud(ui, &format!("{} {:02}", loc.inspector_step_prefix, modal.step_idx + 1), t.accent_ink);
+                        let step_title = format!("{} {:02}", loc.inspector_step_prefix, modal.step_idx + 1);
+                        widgets::modal_title(ui, &step_title);
                         ui.add_space(8.0);
                         widgets::badge(ui, modal.language.badge_name(loc), t.accent_ink);
                     },

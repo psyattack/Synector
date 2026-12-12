@@ -3,12 +3,11 @@
 //! widgets.
 
 use eframe::emath::vec2;
-use egui::RichText;
 use crate::components::modal::{render_modal_header, Modal, ModalHeader};
 use crate::components::widgets::{self as gui_widgets, Kind};
 use crate::macro_recorder::{egui_key_to_string, run_macro_test_safe, CaptureChannel, MacroRecorder};
 use crate::state::GuiState;
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use synector_core::models::Action;
 
 mod footer;
@@ -133,16 +132,11 @@ pub fn render_macro_modal(ctx: &egui::Context, state: &mut GuiState) {
                         glyph_size: 18.0,
                         close_tip: loc.macro_studio_close_tip,
                         left_pad: 16.0,
-                        glyph_pad: 8.0,
                         right_pad: 14.0,
                         item_spacing_x: None,
                     },
                     |ui| {
-                        ui.label(
-                            RichText::new(loc.macro_studio_title)
-                                .font(egui::FontId::new(14.0, theme::semibold()))
-                                .color(t.ink_strong),
-                        );
+                        gui_widgets::modal_title(ui, loc.macro_studio_title);
 
                         // Header actions stay in the leading cluster, right after the title.
                         ui.add_space(8.0);

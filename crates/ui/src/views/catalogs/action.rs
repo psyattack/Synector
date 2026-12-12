@@ -581,6 +581,7 @@ const ACTION_CATEGORIES: [CatalogCategory; 5] = [
 
 pub(crate) const ACTION_CHROME: CatalogChrome = CatalogChrome {
     modal_id: "action-catalog-modal",
+    glyph: egui_phosphor::regular::PLAY,
     eyebrow: |loc| loc.catalog_modal_eyebrow,
     close_tip: |loc| loc.inspector_btn_cancel,
     search_hint: |loc| loc.catalog_search_hint,

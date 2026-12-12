@@ -110,14 +110,13 @@ pub fn render_overlay_presets_modal(ctx: &egui::Context, state: &mut GuiState) {
                     &t,
                     ModalHeader {
                         glyph: Some(egui_phosphor::regular::BOOKMARK_SIMPLE),
-                        glyph_size: 16.0,
+                        glyph_size: 18.0,
                         close_tip: loc.modal_tip_close,
                         left_pad: 16.0,
-                        glyph_pad: 8.0,
                         right_pad: 14.0,
                         item_spacing_x: None,
                     },
-                    |ui| { widgets::hud(ui, loc.overlay_studio_presets_title, t.ink_strong); },
+                    |ui| { widgets::modal_title(ui, loc.overlay_studio_presets_title); },
                     |_| {},
                 );
             });

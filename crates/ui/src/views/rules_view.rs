@@ -307,16 +307,15 @@ fn render_delete_confirm(ctx: &egui::Context, state: &mut GuiState) {
                     &t,
                     ModalHeader {
                         glyph: Some(egui_phosphor::regular::TRASH),
-                        glyph_size: 16.0,
+                        glyph_size: 18.0,
                         // No close glyph: a confirmation dismisses only through its actions.
                         close_tip: "",
                         left_pad: 20.0,
-                        glyph_pad: 10.0,
                         right_pad: 20.0,
                         item_spacing_x: Some(10.0),
                     },
                     |ui| {
-                        widgets::hud(ui, loc.delete_rule_title, t.ink_strong);
+                        widgets::modal_title(ui, loc.delete_rule_title);
                     },
                     |_ui| {},
                 );

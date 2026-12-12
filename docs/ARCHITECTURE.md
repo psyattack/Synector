@@ -170,6 +170,10 @@ open/close transition: the card keeps its final layout and animates as one layer
 lift plus a whole-layer fade covering the surface, the shadow and every widget; the layer is never
 scaled, because scaling resamples one-pixel hairlines), opening with a cubic-out settle and
 closing with an in-out fade, so contents never reflow or pop out at the end of a close.
+Every dialog title wears the window wordmark's display face, and each library dialog leads its
+title with the glyph of its kind (actions, triggers, conditions or overlay elements).
+Each open gets a fresh layer generation, so scroll offsets, widget state and open popups never
+survive a reopen; the animation id stays stable.
 
 There is no status bar: the content runs to the window bottom, and the update state lives in the
 header. A fourth glyph appears only while a release is waiting or downloading — an accent dot marks

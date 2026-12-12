@@ -84,15 +84,14 @@ pub fn render_analytics_modal(ctx: &egui::Context, state: &mut GuiState) {
                     &t,
                     ModalHeader {
                         glyph: Some(egui_phosphor::regular::CHART_DONUT),
-                        glyph_size: 16.0,
+                        glyph_size: 18.0,
                         close_tip: loc.modal_tip_dismiss,
                         left_pad: 20.0,
-                        glyph_pad: 10.0,
                         right_pad: 20.0,
                         item_spacing_x: Some(10.0),
                     },
                     |ui| {
-                        widgets::hud(ui, loc.analytics_title, t.ink_strong);
+                        widgets::modal_title(ui, loc.analytics_title);
                     },
                     |_ui| {},
                 );

@@ -35,10 +35,9 @@ pub fn render_changelog_modal(ctx: &egui::Context, state: &mut GuiState) {
                     &t,
                     ModalHeader {
                         glyph: None,
-                        glyph_size: 16.0,
+                        glyph_size: 18.0,
                         close_tip: loc.changelog_btn_close,
                         left_pad: 20.0,
-                        glyph_pad: 0.0,
                         right_pad: 20.0,
                         item_spacing_x: Some(10.0),
                     },
@@ -48,12 +47,7 @@ pub fn render_changelog_modal(ctx: &egui::Context, state: &mut GuiState) {
                             ui.add_space(top_space);
                             ui.spacing_mut().item_spacing.y = 2.0;
                             widgets::hud(ui, loc.changelog_eyebrow, t.muted);
-                            ui.label(
-                                RichText::new(&info.name)
-                                    .family(theme::semibold())
-                                    .size(16.0)
-                                    .color(t.ink_strong),
-                            );
+                            widgets::modal_title(ui, &info.name);
                         });
                     },
                     |ui| {

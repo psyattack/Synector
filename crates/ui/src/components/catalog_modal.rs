@@ -133,6 +133,7 @@ fn gated_choice(is_open: bool, clicked: Option<usize>) -> Option<usize> {
 fn render_catalog_header(
     frame: &mut ModalFrame<'_>,
     t: &Tokens,
+    glyph: &str,
     eyebrow: &str,
     close_tip: &str,
 ) {
@@ -142,15 +143,16 @@ fn render_catalog_header(
             close_req,
             t,
             ModalHeader {
-                glyph: None,
-                glyph_size: 16.0,
+                glyph: Some(glyph),
+                glyph_size: 18.0,
                 close_tip,
                 left_pad: 18.0,
-                glyph_pad: 0.0,
                 right_pad: 16.0,
                 item_spacing_x: None,
             },
-            |ui| { widgets::hud(ui, eyebrow, t.ink); },
+            |ui| {
+                widgets::modal_title(ui, eyebrow);
+            },
             |_| {},
         );
     });
@@ -478,6 +480,7 @@ impl<C> CatalogEntry for CatalogEntryDef<C> {
 #[derive(Clone, Copy)]
 pub(crate) struct CatalogChrome {
     pub modal_id: &'static str,
+    pub glyph: &'static str,
     pub eyebrow: fn(&Strings) -> &'static str,
     pub close_tip: fn(&Strings) -> &'static str,
     pub search_hint: fn(&Strings) -> &'static str,
@@ -544,6 +547,7 @@ impl<'a, T: CatalogEntry> CatalogModal<'a, T> {
                 render_catalog_header(
                     frame,
                     t,
+                    self.chrome.glyph,
                     (self.chrome.eyebrow)(loc),
                     (self.chrome.close_tip)(loc),
                 );
@@ -716,6 +720,20 @@ mod tests {
         assert_eq!(TRIGGER_CHROME.scroll_id, "trigger_catalog_cards_scroll");
         assert_eq!(CONDITION_CHROME.scroll_id, "condition_catalog_cards_scroll");
         assert_eq!(ELEMENT_CHROME.scroll_id, "element_catalog_cards_scroll");
+
+        let glyphs = [
+            ACTION_CHROME.glyph,
+            TRIGGER_CHROME.glyph,
+            CONDITION_CHROME.glyph,
+            ELEMENT_CHROME.glyph,
+        ];
+        for glyph in glyphs {
+            assert!(!glyph.is_empty(), "a catalog header needs its own library glyph");
+        }
+        assert!(
+            glyphs.iter().collect::<std::collections::HashSet<_>>().len() == glyphs.len(),
+            "every catalog header glyph must identify its own library"
+        );
 
         for chrome in [ACTION_CHROME, TRIGGER_CHROME, CONDITION_CHROME] {
             assert_eq!(chrome.width_fraction, 0.74);

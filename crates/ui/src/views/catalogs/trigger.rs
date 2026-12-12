@@ -356,6 +356,7 @@ const TRIGGER_CATEGORIES: [CatalogCategory; 5] = [
 
 pub(crate) const TRIGGER_CHROME: CatalogChrome = CatalogChrome {
     modal_id: "trigger-catalog-modal",
+    glyph: egui_phosphor::regular::LIGHTNING,
     eyebrow: |loc| loc.catalog_trigger_modal_title,
     close_tip: |loc| loc.inspector_btn_cancel,
     search_hint: |loc| loc.catalog_trigger_search_hint,

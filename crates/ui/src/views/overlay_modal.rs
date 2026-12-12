@@ -6,7 +6,7 @@ use egui::{pos2, vec2, Rect};
 use crate::components::modal::{render_modal_header, Modal, ModalHeader};
 use crate::components::widgets::{self, Kind};
 use crate::state::GuiState;
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 
 mod calibration;
 mod canvas;
@@ -95,19 +95,14 @@ pub fn render_overlay_modal(ctx: &egui::Context, state: &mut GuiState) {
                     &t,
                     ModalHeader {
                         glyph: Some(egui_phosphor::regular::FRAME_CORNERS),
-                        glyph_size: 16.0,
+                        glyph_size: 18.0,
                         close_tip: loc.modal_tip_close,
                         left_pad: 16.0,
-                        glyph_pad: 8.0,
                         right_pad: 14.0,
                         item_spacing_x: None,
                     },
                     |ui| {
-                        ui.label(
-                            egui::RichText::new(loc.overlay_studio_title)
-                                .font(egui::FontId::new(14.0, theme::semibold()))
-                                .color(t.ink_strong),
-                        );
+                        widgets::modal_title(ui, loc.overlay_studio_title);
 
                         // Header actions stay in the leading cluster, right after the title.
                         ui.add_space(8.0);
