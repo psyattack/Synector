@@ -166,7 +166,10 @@ the rules/library scope in the modal header's leading cluster, so its body is co
 dialog keeps just its title in the header and owns its controls in the footer: the global rules pause,
 the switch action for the selected rules and the bulk deletion. Every dialog joins
 `GuiState::is_modal_open()` on open, surrenders the search focus and uses the shared `Modal`
-open/close transition.
+open/close transition: the card keeps its final layout and animates as one layer (a whole-pixel
+lift plus a whole-layer fade covering the surface, the shadow and every widget; the layer is never
+scaled, because scaling resamples one-pixel hairlines), opening with a cubic-out settle and
+closing with an in-out fade, so contents never reflow or pop out at the end of a close.
 
 There is no status bar: the content runs to the window bottom, and the update state lives in the
 header. A fourth glyph appears only while a release is waiting or downloading — an accent dot marks

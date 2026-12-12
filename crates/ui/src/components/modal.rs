@@ -142,9 +142,10 @@ pub fn render_modal_header(
 /// Unified, high-performance base modal dialog builder.
 ///
 /// Features:
-/// - **Modern Cinematic animation**: graceful rise (`+24px -> 0px`), depth zoom (`0.92 -> 1.00`),
-///   and smooth card opacity fade (`0.0 -> 1.0`) preventing harsh dark pop-in.
-/// - **Asymmetric timing**: the motion metrics open slower than they close.
+/// - **One-layer motion**: the card keeps its final layout and lifts as a whole by whole physical
+///   pixels (no scaling: a resampled layer briefly fattens one-pixel hairlines), while one opacity
+///   fades the surface, the shadow and the contents together, so nothing pops at the end of a close.
+/// - **Asymmetric timing**: opening settles with cubic-out, closing uses an in-out curve.
 /// - **Consistent theming**: automatic depth shadow, background fills, border strokes, hairline dividers,
 ///   and optional signature top accent stripe.
 /// - **Nested dialogs**: a modal opened over another modal dims the card below it instead of
@@ -276,14 +277,28 @@ impl Modal {
             }
         }
 
-        // The metrics own the duration; the platform may veto motion entirely.
+        // The metrics own the duration; the platform may veto motion entirely. Opening settles
+        // with the studio's cubic-out; closing uses a symmetric in-out curve so a fading dialog
+        // does not linger as a ghost on a slow tail.
         let motion = t.metrics().motion;
         let seconds = if self.is_open {
             motion.modal_open
         } else {
             motion.modal_close
         };
-        let anim = theme::motion::animate_bool(ctx, anim_id, self.is_open, seconds);
+        let seconds = theme::motion::duration(seconds);
+        let anim = if seconds > 0.0 {
+            let easing = if self.is_open {
+                egui::emath::easing::cubic_out
+            } else {
+                egui::emath::easing::quadratic_in_out
+            };
+            ctx.animate_bool_with_time_and_easing(anim_id, self.is_open, seconds, easing)
+        } else if self.is_open {
+            1.0
+        } else {
+            0.0
+        };
 
         // Track the open transition ourselves: egui only raises layers it did not see on the
         // previous pass, which misses a reopen while the close animation still runs.
@@ -348,12 +363,12 @@ impl Modal {
             close_requested = true;
         }
 
-        // 2. Cinematic motion curves:
-        // - Scale: 0.92 -> 1.00 (noticeable physical depth)
-        // - Y-shift: +24px -> 0px (graceful upward glide)
-        // - Card opacity: 0.0 -> 1.0 (smoothly fades in, avoiding the harsh dark pop)
-        let scale = 0.92 + 0.08 * anim;
-        let y_shift = (1.0 - anim) * 24.0;
+        // 2. The card keeps its final layout and slides as one layer by whole physical pixels.
+        // A scaled layer resamples every one-pixel hairline and briefly fattens it, so the motion
+        // is a pure lift; the whole layer fades together instead of fading only its surface.
+        let pixels_per_point = ctx.pixels_per_point();
+        let y_shift =
+            ((1.0 - anim) * 16.0 * pixels_per_point).round() / pixels_per_point;
         let card_alpha = anim;
 
         let raw_w = (full.width() * self.width_fraction)
@@ -364,10 +379,10 @@ impl Modal {
             .min(full.height() - 48.0);
         let center = full.center();
 
-        let modal_w = (raw_w * scale).round();
-        let modal_h = (raw_h * scale).round();
+        let modal_w = raw_w.round();
+        let modal_h = raw_h.round();
         let min_x = (center.x - modal_w * 0.5).round();
-        let min_y = (center.y + y_shift - modal_h * 0.5).round();
+        let min_y = (center.y - modal_h * 0.5).round();
         let modal_rect = Rect::from_min_size(pos2(min_x, min_y), vec2(modal_w, modal_h));
 
         // 3. Slice layout geometry
@@ -402,10 +417,21 @@ impl Modal {
             pos2(modal_rect.right(), body_bottom),
         );
 
+        // Slide the finished card layer by whole physical pixels and let the scrim stay a plain
+        // backdrop.
+        let transform = if y_shift.abs() < f32::EPSILON {
+            egui::emath::TSTransform::IDENTITY
+        } else {
+            egui::emath::TSTransform::from_translation(vec2(0.0, y_shift))
+        };
+        ctx.set_transform_layer(window_layer, transform);
+
         // 4. Modal Surface Window (Foreground order ensures child ComboBox & popups render on top)
         egui::Area::new(window_layer.id)
             .order(window_layer.order)
             .fixed_pos(modal_rect.min)
+            // A closing card is already fading out; it must not take a click on the way.
+            .interactable(self.is_open)
             .show(ctx, |ui| {
                 ui.set_width(modal_rect.width());
                 ui.set_height(modal_rect.height());
@@ -413,6 +439,9 @@ impl Modal {
                 ui.set_max_height(modal_rect.height());
                 // Expand clip rect so the 24px drop shadow and 1px outer stroke are never clipped
                 ui.set_clip_rect(modal_rect.expand(32.0));
+                // Fade the whole layer: the surface, the shadow and every widget in the card
+                // leave together instead of the contents popping out at the end.
+                ui.set_opacity(card_alpha);
 
                 // 1. Paint background surfaces and precision dividers first
                 {
@@ -432,24 +461,20 @@ impl Modal {
                     };
 
                     // Blooming drop shadow
-                    if card_alpha > 0.02 {
-                        let mut shadow = theme::shadow(t);
-                        shadow.color = shadow.color.gamma_multiply(card_alpha);
-                        p.add(shadow.as_shape(modal_rect, radius));
-                    }
+                    p.add(theme::shadow(t).as_shape(modal_rect, radius));
 
                     // Base background
-                    p.rect_filled(modal_rect, radius, t.bg.gamma_multiply(card_alpha));
+                    p.rect_filled(modal_rect, radius, t.bg);
 
                     // Header fill
                     if let Some(h_rect) = header_rect {
                         let fill = if self.header_sunken { t.sunken } else { t.bg };
-                        p.rect_filled(h_rect, top_radius, fill.gamma_multiply(card_alpha));
+                        p.rect_filled(h_rect, top_radius, fill);
                     }
 
                     // Toolbar fill
                     if let Some(tb_rect) = toolbar_rect {
-                        p.rect_filled(tb_rect, CornerRadius::ZERO, t.bg.gamma_multiply(card_alpha));
+                        p.rect_filled(tb_rect, CornerRadius::ZERO, t.bg);
                     }
 
                     // Body fill if sunken
@@ -459,13 +484,13 @@ impl Modal {
                         } else {
                             bottom_radius
                         };
-                        p.rect_filled(body_rect, cr, t.sunken.gamma_multiply(card_alpha));
+                        p.rect_filled(body_rect, cr, t.sunken);
                     }
 
                     // Footer fill
                     if let Some(f_rect) = footer_rect {
                         let fill = if self.footer_sunken { t.sunken } else { t.bg };
-                        p.rect_filled(f_rect, bottom_radius, fill.gamma_multiply(card_alpha));
+                        p.rect_filled(f_rect, bottom_radius, fill);
                     }
                 }
 
@@ -484,7 +509,7 @@ impl Modal {
                 // so no inner fills, table rows, frames, or sidebars can ever obscure or overwrite them!
                 {
                     let p = ui.painter();
-                    let div_color = t.hairline().color.gamma_multiply(card_alpha);
+                    let div_color = t.hairline().color;
 
                     // Header divider (under header)
                     if let Some(h_rect) = header_rect {
@@ -517,7 +542,7 @@ impl Modal {
                     p.rect_stroke(
                         modal_rect,
                         CornerRadius::same(t.metrics().modal_radius),
-                        Stroke::new(t.metrics().hairline_w, t.line_strong.gamma_multiply(card_alpha)),
+                        Stroke::new(t.metrics().hairline_w, t.line_strong),
                         egui::StrokeKind::Inside,
                     );
                 }
@@ -588,6 +613,129 @@ mod tests {
             assert!(res.anim < 0.2, "Expected reopened modal anim to start near 0.0, but got {}", res.anim);
         });
         out.textures_delta.clear();
+    }
+
+    /// The closing dialog is one transformed layer: its contents fade with the card, the layout
+    /// size never changes, and the layer only slides by whole physical pixels (any layer scaling
+    /// would resample one-pixel hairlines and briefly fatten them).
+    #[test]
+    fn test_closing_modal_fades_the_layer_without_reflow() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+        let run = |time: f64, is_open: bool| -> (Option<ModalResponse>, egui::FullOutput, Vec2) {
+            let mut body_size = Vec2::ZERO;
+            let mut seen = None;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ui| {
+                    seen = Modal::new("test-modal-close-layer", is_open)
+                        .min_size(vec2(400.0, 300.0))
+                        .max_size(vec2(600.0, 450.0))
+                        .show(ui.ctx(), &Tokens::DARK, |frame| {
+                            body_size = frame.body_rect.size();
+                            let marker = Rect::from_min_size(
+                                frame.body_rect.min + vec2(20.0, 20.0),
+                                vec2(40.0, 40.0),
+                            );
+                            frame.ui.painter().rect_filled(
+                                marker,
+                                CornerRadius::ZERO,
+                                Color32::from_rgb(255, 0, 255),
+                            );
+                        });
+                },
+            );
+            out.textures_delta.clear();
+            (seen, out, body_size)
+        };
+        let marker_rect = |out: &egui::FullOutput| -> Option<Rect> {
+            out.shapes.iter().find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if (20.0..60.0).contains(&rect.rect.width())
+                        && (20.0..60.0).contains(&rect.rect.height()) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+        };
+
+        let _ = run(0.0, true);
+        let (_, open_out, open_body) = run(0.40, true);
+        let open_marker = marker_rect(&open_out).expect("the body marker is painted");
+        assert!(
+            (open_marker.width() - 40.0).abs() < 0.5,
+            "the open card keeps the content layout: {open_marker:?}"
+        );
+
+        let mut mid = None;
+        for step in 0..20 {
+            let time = 0.45 + f64::from(step) * 0.01;
+            let (response, out, body) = run(time, false);
+            match response {
+                Some(response) if response.anim > 0.2 && response.anim < 0.7 => {
+                    mid = Some((out, body, response.anim));
+                    break;
+                }
+                None => break,
+                _ => {}
+            }
+        }
+        let (closing_out, closing_body, closing_anim) = mid.expect("a mid-close frame");
+
+        let layer = egui::LayerId::new(
+            Order::Foreground,
+            Id::unique("test-modal-close-layer").with("window"),
+        );
+        let transform = ctx
+            .layer_transform_to_global(layer)
+            .unwrap_or(egui::emath::TSTransform::IDENTITY);
+        assert_eq!(
+            transform.scaling, 1.0,
+            "the card layer must never be scaled: hairlines would fatten while it animates"
+        );
+        let shift_px = transform.translation.y * ctx.pixels_per_point();
+        assert!(
+            (shift_px - shift_px.round()).abs() < 0.01,
+            "the card slide must land on whole physical pixels"
+        );
+
+        let (marker, marker_fill) = closing_out
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if (20.0..45.0).contains(&rect.rect.width())
+                        && (20.0..45.0).contains(&rect.rect.height()) =>
+                {
+                    Some((rect.rect, rect.fill))
+                }
+                _ => None,
+            })
+            .expect("the body marker is painted while closing");
+        assert!(
+            (marker.width() - open_marker.width()).abs() < 0.5,
+            "the layer must not resize the content while closing"
+        );
+        assert!(
+            marker.top() > open_marker.top() + 1.0,
+            "the closing card slides down"
+        );
+        assert!(
+            marker_fill.a() < 200,
+            "the content must fade with the card, alpha is {} at anim {closing_anim}",
+            marker_fill.a(),
+        );
+        assert_eq!(
+            closing_body, open_body,
+            "the card layout must not reflow during the close"
+        );
     }
 
     #[test]
