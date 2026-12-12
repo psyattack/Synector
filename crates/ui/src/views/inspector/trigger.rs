@@ -41,8 +41,6 @@ impl Default for TriggerCardOutcome {
 pub(crate) fn render_trigger_section(ui: &mut Ui, state: &mut GuiState, rule: &mut Rule, t: &Tokens) {
     let loc = state.loc();
 
-    widgets::section_heading(ui, loc.inspector_eyebrow_trigger);
-
     let is_running = state.get_rule_execution_state(rule).is_some();
     let is_test_running = state.active_test_runs.contains_key(&rule.id);
     let is_stoppable = if rule.triggers.is_empty() {

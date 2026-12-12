@@ -9,6 +9,7 @@ use synector_core::models::{ProcessSnapshotItem, Rule};
 mod analytics;
 mod drafts;
 mod filter;
+mod inspector;
 mod ipc;
 mod manage;
 pub(crate) mod library_write;
@@ -38,6 +39,7 @@ pub use self::modals::{
     RuleSortMode, TriggerCatalogState,
 };
 pub(crate) use self::drafts::PendingRuleDelete;
+pub(crate) use self::inspector::{InspectorSection, InspectorSectionsState};
 pub(crate) use self::manage::ManageModalState;
 pub(crate) use self::share::{
     ShareExportScope, ShareExportTarget, ShareModalState, ShareTab, StagedShareImport,
@@ -60,6 +62,8 @@ pub struct GuiState {
     pub(crate) is_creating_new_rule: bool,
     pub(crate) editing_rule: Option<Rule>,
     pub(crate) builder_draft: Option<Rule>,
+    /// Session-only collapsed sections and the pending footer-rail jump of the rule editor.
+    pub(crate) inspector_sections: InspectorSectionsState,
     pub(crate) picker_target: Option<ProcessPickerTarget>,
     pub(crate) last_picker_target: Option<ProcessPickerTarget>,
     pub(crate) process_search_query: String,
@@ -181,6 +185,7 @@ impl GuiState {
             is_creating_new_rule: false,
             editing_rule: None,
             builder_draft: None,
+            inspector_sections: InspectorSectionsState::default(),
             picker_target: None,
             last_picker_target: None,
             process_search_query: String::new(),

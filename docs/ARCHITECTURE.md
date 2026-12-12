@@ -580,6 +580,12 @@ pipeline, including the conditions and steps of an If/Else branch. Trigger entri
 and render as a plain stack with no connector between cards; pre-conditions keep their AND/OR
 operator row.
 
+The four editor sections are disclosures: clicking a heading collapses the body below, and the
+station rail in the editor footer glides to a section (expanding it first, and collapsing to an
+instant jump when Windows animations are off) while the active station follows the section at the
+top of the scroll. Each rule's collapsed set is remembered for the session; the active station is
+working state. Neither reaches a rule or the configuration.
+
 The GUI keeps an undo/redo draft per edited rule and per overlay definition (up to 50 snapshots)
 through one bounded-history implementation (`crates/ui/src/state/undo.rs`). An edit gesture is one undo
 step — a drag or a slider commits the pre-gesture state once instead of one snapshot per frame. The

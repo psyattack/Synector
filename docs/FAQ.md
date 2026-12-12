@@ -33,6 +33,7 @@ internals are in [ARCHITECTURE.md](ARCHITECTURE.md).
 - [Rules and triggers](#rules-and-triggers)
   - [My rule does not fire](#my-rule-does-not-fire)
   - [Can one rule have several triggers?](#can-one-rule-have-several-triggers)
+  - [How do I navigate a long rule?](#how-do-i-navigate-a-long-rule)
   - [Why does a manual step test run for a long time?](#why-does-a-manual-step-test-run-for-a-long-time)
   - [What is the difference between a cooldown and a quota?](#what-is-the-difference-between-a-cooldown-and-a-quota)
   - [Why is my infinite macro rejected?](#why-is-my-infinite-macro-rejected)
@@ -303,6 +304,14 @@ fires. Cooldown, quota and the enable switch are rule-wide, so every entry share
 without any trigger runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call.
 Its row keeps the enable switch locked on — there is no trigger to pause — and the switch's tooltip
 says so.
+
+### How do I navigate a long rule?
+
+The rule editor is split into **RULE DETAILS**, **TRIGGERS**, **PRE-CONDITIONS** and **ACTION
+PIPELINE**. Click a section heading to collapse or expand it. The rail in the editor footer is the
+shortcut: click a station to scroll to that section (a collapsed section expands first), and the
+blue station follows the section you are viewing. Each rule keeps its own collapsed sections for
+the session — nothing is written into the rule or the configuration.
 
 ### Why does a manual step test run for a long time?
 

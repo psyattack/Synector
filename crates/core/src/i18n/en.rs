@@ -165,6 +165,9 @@ pub static STRINGS: Strings = Strings {
 
     // Inspector Drawer (inspector.rs)
     inspector_eyebrow_rule_details: "RULE DETAILS",
+    inspector_tip_collapse_section: "Collapse section",
+    inspector_tip_expand_section: "Expand section",
+    inspector_tip_sections: "Sections",
     inspector_eyebrow_process_details: "PROCESS DETAILS",
     inspector_btn_close_tip: "Close",
     inspector_tags_add: "+ Add Tag",

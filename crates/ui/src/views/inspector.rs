@@ -7,7 +7,7 @@ use egui::{
 };
 use crate::components::script_highlighter::{create_script_layouter, ScriptLanguage};
 use crate::components::widgets::{self, Cell, Glyph, Kind};
-use crate::state::GuiState;
+use crate::state::{GuiState, InspectorSection};
 use crate::theme::{self, Tokens};
 use synector_core::models::{
     Action, ConditionOperator, PowerPlanType, ProcessMatchMode, ProcessPriorityLevel,
@@ -328,6 +328,13 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                 pos2(panel.left(), panel.bottom() - footer_h),
                 panel.max,
             );
+            // Section heading positions and the scroll viewport of this frame drive the footer
+            // rail's scroll-spy; both are filled by the body below.
+            let mut section_anchors: [Option<f32>; InspectorSection::COUNT] =
+                [None; InspectorSection::COUNT];
+            let mut scroll_viewport = body_rect;
+            let mut scroll_content_size = vec2(0.0, 0.0);
+            let mut scroll_offset = 0.0;
 
             // 2. Scrollable Body with strictly pinned width and height
             ui.scope_builder(egui::UiBuilder::new().max_rect(body_rect), |ui| {
@@ -337,7 +344,7 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                 ui.set_max_height(body_rect.height());
 
                 ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-                egui::ScrollArea::vertical()
+                let scroll_output = egui::ScrollArea::vertical()
                     .id_salt("inspector_scroll_area")
                     .max_width(body_rect.width())
                     .max_height(body_rect.height())
@@ -378,7 +385,7 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
 
                         if let Some(mut rule) = state.editing_rule.clone() {
                             let pre_rule = rule.clone();
-                            render_rule_editor(ui, state, &mut rule, &t);
+                            render_rule_editor(ui, state, &mut rule, &t, &mut section_anchors);
                             if state.editing_rule.is_some() {
                                 settle_pending_undo(ui.ctx(), state, &pre_rule, &rule, undid_or_redid);
                                 state.editing_rule = Some(rule);
@@ -387,6 +394,9 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                             render_process_inspector(ui, state, &proc, &t);
                         }
                     });
+                scroll_viewport = scroll_output.inner_rect;
+                scroll_content_size = scroll_output.content_size;
+                scroll_offset = scroll_output.state.clamped_offset().y;
             });
 
             // 3. Fixed Bottom Action Strip (Save / Cancel / Clone always visible and strictly pinned to drawer bottom)
@@ -433,6 +443,16 @@ pub fn render_inspector_drawer(ctx: &egui::Context, state: &mut GuiState) {
                             // the row taller than the strip and clipped its bottom inset.
                             ui.spacing_mut().interact_size.y = footer_control_h;
                             ui.horizontal(|ui| {
+                                ui.set_width(ui.available_width());
+                                render_section_rail(
+                                    ui,
+                                    state,
+                                    &section_anchors,
+                                    scroll_viewport,
+                                    scroll_content_size,
+                                    scroll_offset,
+                                    &t,
+                                );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 8.0;
 
@@ -697,23 +717,342 @@ mod tests {
             );
         }
 
+        let old_condition_label = format!("{} {:02}", loc.inspector_conditions_badge, 1);
         assert!(
-            !texts
-                .iter()
-                .any(|text| text.contains(loc.inspector_conditions_badge)),
-            "pre-condition cards must not carry a `{}` header label",
-            loc.inspector_conditions_badge
+            !texts.contains(&old_condition_label),
+            "pre-condition cards must not carry the old `{old_condition_label}` header label"
         );
+        let old_step_label = format!("{} {:02}", loc.inspector_step_prefix, 1);
         assert!(
-            !texts
-                .iter()
-                .any(|text| text.contains(loc.inspector_step_prefix)),
-            "action cards must not carry a `{}` header label",
-            loc.inspector_step_prefix
+            !texts.contains(&old_step_label),
+            "action cards must not carry the old `{old_step_label}` header label"
         );
         assert!(
             !texts.iter().any(|text| text == "OR"),
             "trigger entries must render without an OR separator"
+        );
+    }
+
+    /// Section headings are `<details>`-style disclosures: a click collapses the body and a second
+    /// click expands it again.
+    #[test]
+    fn section_headings_collapse_and_expand() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let loc = synector_core::i18n::get(synector_core::i18n::Language::English);
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 900.0));
+
+        let mut state = preset_drawer_state(Action::Notification {
+            title: "Tick".into(),
+            message: "Body".into(),
+        });
+        {
+            let rule = state.editing_rule.as_mut().expect("the editor is open");
+            rule.triggers = ["game.exe", "tool.exe"]
+                .into_iter()
+                .map(|process_name| Trigger::Process {
+                    process_name: process_name.to_string(),
+                    match_mode: ProcessMatchMode::Exact,
+                    single_instance: false,
+                    event: ProcessTriggerEvent::Started,
+                })
+                .collect();
+            rule.conditions = vec![RuleConditionItem::new(RuleCondition::ProcessRunning {
+                process_name: "game.exe".into(),
+                match_mode: ProcessMatchMode::Exact,
+                must_be_running: true,
+            })];
+        }
+        // Bring the triggers heading near the top of the viewport; the disclosure is tested on
+        // that section, while the details section keeps the state machinery exercised.
+        state.inspector_sections.toggle(InspectorSection::Details);
+
+        fn text_rect(output: &egui::FullOutput, needle: &str) -> Option<Rect> {
+            output.shapes.iter().find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == needle => {
+                    Some(Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+        }
+        fn has_text(output: &egui::FullOutput, needle: &str) -> bool {
+            text_rect(output, needle).is_some()
+        }
+        let run = |state: &mut GuiState, time: f64, events: Vec<egui::Event>| {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| render_inspector_drawer(ui.ctx(), state),
+            );
+            frame.textures_delta.clear();
+            frame
+        };
+
+        let mut settled = None;
+        for time in [0.0, 0.1, 0.3, 0.6, 0.9] {
+            settled = Some(run(&mut state, time, Vec::new()));
+        }
+        let settled = settled.expect("the drawer rendered");
+        assert!(
+            has_text(&settled, loc.inspector_triggers_btn_add),
+            "the trigger body starts expanded"
+        );
+
+        let click = text_rect(&settled, loc.inspector_eyebrow_trigger)
+            .expect("the triggers heading is painted")
+            .center();
+        let _ = run(&mut state, 1.0, vec![egui::Event::PointerMoved(click)]);
+        let _ = run(
+            &mut state,
+            1.1,
+            vec![egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            }],
+        );
+        let collapsed = run(
+            &mut state,
+            1.2,
+            vec![egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
+        );
+
+        assert!(
+            state.inspector_sections.is_collapsed(InspectorSection::Triggers),
+            "clicking the heading collapses its section"
+        );
+        assert!(
+            !has_text(&collapsed, loc.inspector_triggers_btn_add),
+            "the collapsed trigger body is gone"
+        );
+
+        let click = text_rect(&collapsed, loc.inspector_eyebrow_trigger)
+            .expect("the collapsed triggers heading is painted")
+            .center();
+        let _ = run(&mut state, 1.3, vec![egui::Event::PointerMoved(click)]);
+        let _ = run(
+            &mut state,
+            1.4,
+            vec![egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            }],
+        );
+        let expanded = run(
+            &mut state,
+            1.5,
+            vec![egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
+        );
+
+        assert!(
+            !state.inspector_sections.is_collapsed(InspectorSection::Triggers),
+            "a second click expands the section"
+        );
+        assert!(
+            has_text(&expanded, loc.inspector_triggers_btn_add),
+            "the trigger body returns"
+        );
+    }
+
+    /// The footer rail paints one station per section and a station click reveals and selects its
+    /// section; the active station stays accented afterwards.
+    #[test]
+    fn footer_rail_jumps_to_a_section() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let t = Tokens::get(&ctx);
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 900.0));
+        let mut state = preset_drawer_state(Action::Notification {
+            title: "Tick".into(),
+            message: "Body".into(),
+        });
+
+        let (output, panel) = settled_drawer_frame(&ctx, &mut state);
+        let footer_top = panel.bottom() - FOOTER_STRIP_H;
+        let mut stations: Vec<Pos2> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Circle(circle)
+                    if (2.0..=4.0).contains(&circle.radius) && circle.center.y > footer_top =>
+                {
+                    Some(circle.center)
+                }
+                _ => None,
+            })
+            .collect();
+        stations.sort_by(|left, right| left.x.total_cmp(&right.x));
+        assert_eq!(
+            stations.len(),
+            InspectorSection::COUNT,
+            "the footer rail paints one station per editor section"
+        );
+
+        // A station of a collapsed section must reveal it before the jump lands.
+        state.inspector_sections.toggle(InspectorSection::Conditions);
+        assert!(state.inspector_sections.is_collapsed(InspectorSection::Conditions));
+
+        let click = stations[InspectorSection::Conditions.index()];
+        let run = |state: &mut GuiState, time: f64, events: Vec<egui::Event>| {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| render_inspector_drawer(ui.ctx(), state),
+            );
+            frame.textures_delta.clear();
+            frame
+        };
+        let _ = run(&mut state, 1.0, vec![egui::Event::PointerMoved(click)]);
+        let _ = run(
+            &mut state,
+            1.1,
+            vec![egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            }],
+        );
+        let pressed = run(
+            &mut state,
+            1.2,
+            vec![egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
+        );
+        assert_eq!(
+            state.inspector_sections.pending_scroll(),
+            Some(InspectorSection::Conditions),
+            "a station click queues the jump"
+        );
+        assert!(
+            !state.inspector_sections.is_collapsed(InspectorSection::Conditions),
+            "a station click reveals its collapsed section"
+        );
+
+        let active_dot = pressed.shapes.iter().find_map(|clipped| match &clipped.shape {
+            egui::Shape::Circle(circle)
+                if circle.fill == t.accent_ink
+                    && (2.0..=4.0).contains(&circle.radius)
+                    && circle.center.y > footer_top =>
+            {
+                Some(circle.center)
+            }
+            _ => None,
+        });
+        assert_eq!(
+            active_dot,
+            Some(click),
+            "the clicked station is the accented one"
+        );
+
+        let after = run(&mut state, 1.3, Vec::new());
+        assert_eq!(
+            state.inspector_sections.pending_scroll(),
+            None,
+            "the body consumes the jump request"
+        );
+        let active_dot = after.shapes.iter().find_map(|clipped| match &clipped.shape {
+            egui::Shape::Circle(circle)
+                if circle.fill == t.accent_ink
+                    && (2.0..=4.0).contains(&circle.radius)
+                    && circle.center.y > footer_top =>
+            {
+                Some(circle.center)
+            }
+            _ => None,
+        });
+        assert_eq!(
+            active_dot,
+            Some(click),
+            "the active station stays on the chosen section"
+        );
+    }
+
+    /// The footer station rail stays clear of the right-aligned commit cluster at the drawer's
+    /// minimum width.
+    #[test]
+    fn footer_rail_clears_the_commit_actions_at_the_minimum_drawer_width() {
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply_theme(&ctx, synector_core::config::AppTheme::Dark, None);
+        let loc = synector_core::i18n::get(synector_core::i18n::Language::English);
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 900.0));
+        let mut state = preset_drawer_state(Action::Notification {
+            title: "Tick".into(),
+            message: "Body".into(),
+        });
+
+        let mut output = None;
+        for time in [0.0, 0.1, 0.3, 0.6, 0.9] {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ui| render_inspector_drawer(ui.ctx(), &mut state),
+            );
+            frame.textures_delta.clear();
+            output = Some(frame);
+        }
+        let output = output.expect("the drawer rendered");
+
+        let mut stations: Vec<Pos2> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Circle(circle)
+                    if (2.0..=4.0).contains(&circle.radius)
+                        && circle.center.y > screen.bottom() - 60.0 =>
+                {
+                    Some(circle.center)
+                }
+                _ => None,
+            })
+            .collect();
+        stations.sort_by(|left, right| left.x.total_cmp(&right.x));
+        assert_eq!(stations.len(), InspectorSection::COUNT);
+
+        let save_left = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == loc.inspector_btn_save_rule => {
+                    Some(text.pos.x)
+                }
+                _ => None,
+            })
+            .expect("the save action is painted in the footer");
+        assert!(
+            stations[InspectorSection::COUNT - 1].x + 11.0 < save_left - 8.0,
+            "the station rail must not run into the commit actions at the minimum width"
         );
     }
 

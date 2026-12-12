@@ -164,6 +164,9 @@ pub struct Strings {
 
     // Inspector Drawer (inspector.rs)
     pub inspector_eyebrow_rule_details: &'static str,
+    pub inspector_tip_collapse_section: &'static str,
+    pub inspector_tip_expand_section: &'static str,
+    pub inspector_tip_sections: &'static str,
     pub inspector_eyebrow_process_details: &'static str,
     pub inspector_btn_close_tip: &'static str,
     pub inspector_tags_add: &'static str,
