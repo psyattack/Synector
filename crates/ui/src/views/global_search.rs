@@ -96,7 +96,7 @@ pub fn render_global_search(ctx: &egui::Context, state: &mut GuiState) {
             scrim_clicked = response.clicked();
         });
 
-    // 2. Results panel, pinned under the header and centered like the search field.
+    // 2. Results panel, pinned under the header and centered under the search-and-glyphs block.
     let panel_w = PANEL_W.min(full.width() - 32.0).max(320.0);
     let panel_pos = pos2(
         full.center().x - panel_w * 0.5,

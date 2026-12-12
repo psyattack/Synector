@@ -1,9 +1,12 @@
-//! Top header bar: the brand wordmark, the centered rules search and the header dialogs.
+//! Top header bar: the brand wordmark, the rules search with its dialog glyphs centered as one
+//! block, and the window caption buttons.
 //!
 //! The header owns the only rules search field. It is deliberately background-free and shorter
 //! than a control row: it reads as a title-bar element, not as a form. The analytics, settings and
-//! about dialogs are quiet glyph buttons to its right, and an extra update indicator appears only
-//! while a release is waiting or downloading. The window caption buttons stay at the far right.
+//! about dialogs are quiet glyph buttons beside it, and an extra update indicator appears only
+//! while a release is waiting or downloading. The search and that glyph cluster are centered on
+//! the window together, so the block as a whole reads as the middle of the header. The window
+//! caption buttons stay at the far right.
 
 use egui::{Rect, Ui, pos2, vec2};
 use crate::components::widgets::{self, Glyph};
@@ -11,13 +14,13 @@ use crate::state::GuiState;
 use crate::theme::Tokens;
 
 /// Width the centered search asks for. It narrows only when the window is too small for the
-/// glyphs and the caption buttons to keep their distance.
-const SEARCH_W: f32 = 420.0;
+/// glyph cluster and the caption buttons to keep their distance.
+const SEARCH_W: f32 = 380.0;
 /// Minimum width of the header search on a narrow window: below this the field stops being a
 /// usable search and the layout would collide with the brand block.
-const SEARCH_MIN_W: f32 = 260.0;
+const SEARCH_MIN_W: f32 = 240.0;
 /// Width reserved for the brand wordmark on the left.
-const BRAND_W: f32 = 260.0;
+const BRAND_W: f32 = 240.0;
 /// Width reserved for the window caption buttons on the right.
 const CAPTION_W: f32 = 140.0;
 /// Side of one header glyph button, the icon inside it and the gap between the buttons and the
@@ -34,14 +37,30 @@ const HEADER_GLYPHS: f32 = 3.0;
 /// Breathing room between the glyph cluster and the caption buttons.
 const CAPTION_GAP: f32 = 12.0;
 
-/// Width of the centered search for this window size. The field is centered on the window, so
-/// both the distance to the brand block and the distance to the caption buttons bound it.
-fn search_width(full: Rect, update_visible: bool) -> f32 {
-    let center = full.center().x;
+/// Width of the dialog-glyph cluster beside the search.
+fn glyph_cluster_width(update_visible: bool) -> f32 {
     let slots = HEADER_GLYPHS + if update_visible { 1.0 } else { 0.0 };
-    let left_room = (center - (full.left() + BRAND_W)).max(0.0) * 2.0;
-    let right_room = (full.right() - CAPTION_W - CAPTION_GAP - center
-        - (GLYPH + GLYPH_GAP) * slots)
+    (GLYPH + GLYPH_GAP) * slots - GLYPH_GAP
+}
+
+/// Horizontal centre of the search field. The field and the glyph cluster to its right are
+/// centered on the window as one block, so the field sits half a cluster left of the middle.
+fn search_center(full: Rect, update_visible: bool) -> f32 {
+    full.center().x - (glyph_cluster_width(update_visible) + GLYPH_GAP) * 0.5
+}
+
+/// Width of the centered search for this window size. The search-plus-glyphs block is centered on
+/// the window, so both the distance to the brand block and the distance to the caption buttons
+/// bound the field.
+fn search_width(full: Rect, update_visible: bool, search_center: f32) -> f32 {
+    let glyphs_w = glyph_cluster_width(update_visible);
+    let left_room = (search_center - (full.left() + BRAND_W)).max(0.0) * 2.0;
+    let right_room = (full.right()
+        - CAPTION_W
+        - CAPTION_GAP
+        - search_center
+        - glyphs_w
+        - GLYPH_GAP)
         .max(0.0)
         * 2.0;
     SEARCH_W
@@ -80,12 +99,13 @@ pub fn render_header_bar(ui: &mut Ui, state: &mut GuiState) {
         });
     });
 
-    // 4. Center: the rules search, exactly centered where the tabs used to be.
+    // 4. Center: the rules search and its dialog glyphs as one centered block, where the tabs
+    // used to be.
     let update_visible = state.available_update.is_some() || state.is_downloading_update;
-    let search_w = search_width(full_rect, update_visible);
-    let center = full_rect.center().x;
+    let field_center = search_center(full_rect, update_visible);
+    let search_w = search_width(full_rect, update_visible, field_center);
     let search_rect = Rect::from_center_size(
-        pos2(center, full_rect.center().y),
+        pos2(field_center, full_rect.center().y),
         vec2(search_w, h),
     );
     ui.scope_builder(egui::UiBuilder::new().max_rect(search_rect), |ui| {
@@ -128,10 +148,9 @@ pub fn render_header_bar(ui: &mut Ui, state: &mut GuiState) {
     // indicator while a release waits or downloads. They use the standard framed icon-button
     // chrome with a larger mark; opening a dialog also drops the search focus so typing cannot
     // land in the field hidden under the modal scrim.
-    let slots = HEADER_GLYPHS + if update_visible { 1.0 } else { 0.0 };
-    let glyphs_w = (GLYPH + GLYPH_GAP) * slots - GLYPH_GAP;
+    let glyphs_w = glyph_cluster_width(update_visible);
     let glyphs_rect = Rect::from_min_size(
-        pos2(center + search_w * 0.5 + GLYPH_GAP, full_rect.top()),
+        pos2(field_center + search_w * 0.5 + GLYPH_GAP, full_rect.top()),
         vec2(glyphs_w, h),
     );
     ui.scope_builder(egui::UiBuilder::new().max_rect(glyphs_rect), |ui| {
@@ -205,38 +224,58 @@ pub fn render_header_bar(ui: &mut Ui, state: &mut GuiState) {
 mod tests {
     use super::*;
 
+    /// The search field and its glyph cluster are centered on the window as one block, the field
+    /// never reaches the brand or caption reservations, and the update slot narrows it before the
+    /// cluster can collide.
     #[test]
     fn search_width_respects_the_center_slot() {
+        for (window_w, update_visible) in [
+            (1180.0, false),
+            (1180.0, true),
+            (1000.0, false),
+            (1000.0, true),
+            (880.0, false),
+            (880.0, true),
+        ] {
+            let full = Rect::from_min_size(pos2(0.0, 0.0), vec2(window_w, 48.0));
+            let center = search_center(full, update_visible);
+            let field = search_width(full, update_visible, center);
+            let glyphs = glyph_cluster_width(update_visible);
+            let left = center - field * 0.5;
+            let right = center + field * 0.5 + GLYPH_GAP + glyphs;
+
+            assert!(
+                ((left + right) * 0.5 - full.center().x).abs() < 0.5,
+                "the search and its glyphs must be centered at {window_w}px: {left}..{right}"
+            );
+            assert!(
+                left >= full.left() + BRAND_W - 0.5,
+                "the field must stay clear of the brand block at {window_w}px: {left}"
+            );
+            assert!(
+                right <= full.right() - CAPTION_W - CAPTION_GAP + 0.5,
+                "the cluster must stay clear of the caption buttons at {window_w}px: {right}"
+            );
+            assert!(
+                (SEARCH_MIN_W..=SEARCH_W).contains(&field),
+                "the field width at {window_w}px is outside the band: {field}"
+            );
+        }
+
+        // The full width fits comfortably at the default window size.
         let wide = Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 48.0));
-        assert_eq!(search_width(wide, false), SEARCH_W);
-
-        let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(880.0, 48.0));
-        let width = search_width(narrow, false);
-        assert!(width >= SEARCH_MIN_W, "was {width}");
-        assert!(width < SEARCH_W, "the field must shrink before it collides");
-
-        let center = narrow.center().x;
-        let glyphs = (GLYPH + GLYPH_GAP) * HEADER_GLYPHS - GLYPH_GAP;
-        assert!(
-            center + width * 0.5 + GLYPH_GAP + glyphs <= narrow.right() - CAPTION_W,
-            "the dialog glyphs must stay clear of the caption buttons"
-        );
-        assert!(
-            center - width * 0.5 >= narrow.left() + BRAND_W,
-            "the field must stay clear of the brand block"
+        assert_eq!(
+            search_width(wide, false, search_center(wide, false)),
+            SEARCH_W
         );
 
-        // The update indicator adds a slot: the field yields before the cluster can reach the
-        // caption buttons.
-        let with_update = search_width(narrow, true);
+        // A window just wide enough for the full field: the update slot must narrow it.
+        let mid = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 48.0));
+        let without = search_width(mid, false, search_center(mid, false));
+        let with_update = search_width(mid, true, search_center(mid, true));
         assert!(
-            with_update < width,
-            "the update slot must narrow the field before it collides"
-        );
-        let glyphs = (GLYPH + GLYPH_GAP) * (HEADER_GLYPHS + 1.0) - GLYPH_GAP;
-        assert!(
-            center + with_update * 0.5 + GLYPH_GAP + glyphs <= narrow.right() - CAPTION_W,
-            "the update glyph must stay clear of the caption buttons"
+            with_update < without,
+            "the update slot must narrow the field before it collides: {with_update} vs {without}"
         );
     }
 

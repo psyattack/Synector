@@ -154,7 +154,8 @@ a `Frame` carries a literal corner radius instead of a metrics helper.
 ## Window shell, dialogs and global search
 
 The main window has no navigation tabs: the rules list is the only page, and the header owns the one
-rules search field, centered between the wordmark and the window caption buttons. Every other search
+rules search field, centered between the wordmark and the window caption buttons together with the
+three dialog glyphs beside it, so the whole middle block sits on the window center. Every other search
 field reuses the same outlined chrome, with widths and heights per call site. The analytics, settings
 and About surfaces are dialogs opened from three glyph buttons right of the field; the rules-list
 toolbar opens the share and manage dialogs. The share dialog keeps its export/import page switch and
