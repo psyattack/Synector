@@ -158,7 +158,7 @@ pub static STRINGS: Strings = Strings {
     settings_language_title: "Язык интерфейса",
     settings_language_desc: "Язык для меню, интерфейса и подсказок",
     settings_theme_title: "Тема оформления",
-    settings_theme_desc: "Цветовая палитра рабочего пространства",
+    settings_theme_desc: "Палитра или следование теме Windows",
     settings_updates_startup_title: "Автоматическая проверка обновлений",
     settings_updates_startup_desc: "Проверять новые релизы при запуске, в фоне и при открытии окна «О программе»",
     settings_updates_auto_install_title: "Автоматическое обновление",
@@ -171,8 +171,8 @@ pub static STRINGS: Strings = Strings {
     settings_theme_follow_title: "Тема как в Windows",
     settings_theme_follow_desc: "Переключать светлую и тёмную тему вслед за Windows; выбор палитры отключает синхронизацию",
     settings_accent_title: "Акцентный цвет",
-    settings_accent_desc: "Цвет выделения, фокуса и активных элементов",
-    settings_accent_custom: "СВОЙ",
+    settings_accent_desc: "Цвет выделения и активных элементов",
+    settings_accent_custom: "Свой цвет",
 
     // Inspector Drawer (inspector.rs)
     inspector_eyebrow_rule_details: "ДЕТАЛИ ПРАВИЛА",

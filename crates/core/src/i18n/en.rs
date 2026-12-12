@@ -158,7 +158,7 @@ pub static STRINGS: Strings = Strings {
     settings_language_title: "Interface Language",
     settings_language_desc: "Select language for navigation, menus and tooltips",
     settings_theme_title: "Color Theme",
-    settings_theme_desc: "Select color scheme for the workspace",
+    settings_theme_desc: "Palette, or follow Windows",
     settings_updates_startup_title: "Automatic Update Checks",
     settings_updates_startup_desc: "Check for new releases at startup, in the background and when About opens",
     settings_updates_auto_install_title: "Automatic Updates",
@@ -171,8 +171,8 @@ pub static STRINGS: Strings = Strings {
     settings_theme_follow_title: "Follow Windows Theme",
     settings_theme_follow_desc: "Switch between light and dark with Windows; picking a palette turns this off",
     settings_accent_title: "Accent colour",
-    settings_accent_desc: "Tint for selection, focus rings and active controls",
-    settings_accent_custom: "CUSTOM",
+    settings_accent_desc: "Tint for selection and active controls",
+    settings_accent_custom: "Custom colour",
 
     // Inspector Drawer (inspector.rs)
     inspector_eyebrow_rule_details: "RULE DETAILS",

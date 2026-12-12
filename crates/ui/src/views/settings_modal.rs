@@ -21,7 +21,6 @@ enum SettingsRow {
     MaskDaemon,
     DiskLogging,
     Language,
-    FollowSystemTheme,
     Theme,
     Accent,
     UpdatesOnStartup,
@@ -31,14 +30,13 @@ enum SettingsRow {
 impl SettingsRow {
     /// Every row exactly once, for the page-order and catalog-text guards in the tests.
     #[cfg(test)]
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 10] = [
         Self::Autorun,
         Self::TrayIcon,
         Self::HideTrayIcon,
         Self::MaskDaemon,
         Self::DiskLogging,
         Self::Language,
-        Self::FollowSystemTheme,
         Self::Theme,
         Self::Accent,
         Self::UpdatesOnStartup,
@@ -66,10 +64,6 @@ impl SettingsRow {
                 loc.settings_logging_desc.to_string(),
             ),
             Self::Language => (loc.settings_language_title, loc.settings_language_desc.to_string()),
-            Self::FollowSystemTheme => (
-                loc.settings_theme_follow_title,
-                loc.settings_theme_follow_desc.to_string(),
-            ),
             Self::Theme => (loc.settings_theme_title, loc.settings_theme_desc.to_string()),
             Self::Accent => (loc.settings_accent_title, loc.settings_accent_desc.to_string()),
             Self::UpdatesOnStartup => (
@@ -80,6 +74,15 @@ impl SettingsRow {
                 loc.settings_updates_auto_install_title,
                 loc.settings_updates_auto_install_desc.to_string(),
             ),
+        }
+    }
+
+    /// Horizontal space the row's control needs. The palette tiles and the accent swatches are
+    /// the widest controls on the page; every other row fits the default.
+    fn control_width(self) -> f32 {
+        match self {
+            Self::Theme | Self::Accent => 320.0,
+            _ => 260.0,
         }
     }
 }
@@ -126,7 +129,6 @@ impl SettingsSection {
             ],
             Self::Appearance => &[
                 SettingsRow::Language,
-                SettingsRow::FollowSystemTheme,
                 SettingsRow::Theme,
                 SettingsRow::Accent,
             ],
@@ -401,7 +403,7 @@ fn render_section(
                     widgets::hrule(ui);
                 }
                 let (title, description) = row.text(ctx.loc);
-                render_setting_row(ui, title, &description, t, |ui| {
+                render_setting_row(ui, title, &description, row.control_width(), t, |ui| {
                     render_row_control(ui, *row, ctx);
                 });
                 if *row == SettingsRow::Accent {
@@ -422,13 +424,13 @@ fn render_setting_row<F: FnOnce(&mut Ui)>(
     ui: &mut Ui,
     title: &str,
     subtitle: &str,
+    control_w_estimate: f32,
     t: &Tokens,
     add_control: F,
 ) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
         let available_w = ui.available_width();
-        let control_w_estimate = 260.0;
         let text_w = (available_w - control_w_estimate).max(140.0);
 
         ui.allocate_ui_with_layout(
@@ -505,18 +507,6 @@ fn render_row_control(ui: &mut Ui, row: SettingsRow, ctx: &mut RowContext<'_>) {
         }
         SettingsRow::Language => {
             render_language_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.loc)
-        }
-        SettingsRow::FollowSystemTheme => {
-            let mut follow = ctx.cfg.follow_system_theme;
-            if widgets::toggle_switch(ui, &mut follow).changed() {
-                ctx.state.set_follow_system_theme(follow);
-                ctx.cfg.follow_system_theme = follow;
-                // Whichever way the switch moves, the palette on screen becomes the explicit
-                // choice, so a later launch starts from what the user is looking at now instead
-                // of a stale fallback.
-                ctx.cfg.theme = ctx.state.theme;
-                ctx.changes.config = true;
-            }
         }
         SettingsRow::Theme => {
             render_theme_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.t, ctx.loc)
@@ -777,9 +767,10 @@ fn render_language_control(
 
 /// Colour theme row as palette preview swatches: each tile is a miniature window — a thin accent
 /// strip over a content well — so the palette previews itself instead of carrying a caption. The
-/// name stays as the tooltip and as the accessibility label. While the interface follows the
-/// Windows colour scheme, the selected tile is the palette Windows dictates and picking the other
-/// one takes over, which turns the follow switch off.
+/// first two tiles choose the Dark and Light palettes; the third follows the Windows colour scheme,
+/// previews the palette Windows dictates and carries the Windows mark in its well. The tiles are
+/// alternatives: picking a palette turns the follow tile off and freezes that palette as the
+/// explicit choice, and picking the follow tile makes the palette on screen the fallback.
 fn render_theme_control(
     ui: &mut Ui,
     state: &mut GuiState,
@@ -793,16 +784,16 @@ fn render_theme_control(
         (synector_core::config::AppTheme::Light, loc.settings_theme_light),
     ];
 
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
 
         for (thm, label) in themes {
             // The preview comes from the live palette, so a Tokens change cannot
             // desynchronize the swatches from the theme the user actually gets.
             let palette = Tokens::of(thm);
-            let is_selected = state.theme == thm;
+            let is_selected = !state.follow_system_theme && state.theme == thm;
             let (rect, resp) =
-                ui.allocate_exact_size(vec2(96.0, t.metrics().control_h), Sense::click());
+                ui.allocate_exact_size(vec2(92.0, t.metrics().control_h), Sense::click());
             if resp.clicked() && !is_selected {
                 state.set_theme(thm);
                 cfg.theme = thm;
@@ -838,10 +829,58 @@ fn render_theme_control(
             resp.on_hover_text(label)
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
         }
+
+        // The follow tile previews the palette Windows uses right now; the mark tells it apart
+        // from the two explicit palettes without a caption. An unreadable Windows preference keeps
+        // the palette on screen, which is also what the check would fall back to.
+        let system_theme = synector_core::config::AppTheme::system().unwrap_or(state.theme);
+        let system_palette = Tokens::of(system_theme);
+        let is_selected = state.follow_system_theme;
+        let (rect, resp) =
+            ui.allocate_exact_size(vec2(92.0, t.metrics().control_h), Sense::click());
+        if resp.clicked() && !is_selected {
+            state.set_follow_system_theme(true);
+            cfg.follow_system_theme = true;
+            // The palette on screen becomes the explicit fallback, so a later launch starts from
+            // what the user is looking at now instead of a stale choice.
+            cfg.theme = state.theme;
+            *changed = true;
+        }
+
+        let well = paint_preview_tile(
+            ui,
+            rect,
+            t,
+            system_palette.palette(),
+            is_selected,
+            resp.hovered(),
+        );
+        ui.painter().text(
+            well.center(),
+            egui::Align2::CENTER_CENTER,
+            egui_phosphor::regular::WINDOWS_LOGO,
+            egui::FontId::new(12.0, theme::phosphor()),
+            system_palette.muted,
+        );
+
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::RadioButton,
+                true,
+                is_selected,
+                loc.settings_theme_follow_title,
+            )
+        });
+        resp.on_hover_text(loc.settings_theme_follow_desc)
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
     });
 }
 
-/// Accent colour row: a few presets plus the shared HSVA editor for anything custom.
+/// Accent colour row: standard swatches plus one custom swatch painted with the accent on screen.
+/// The custom swatch is a normal 22 px pill with a pencil mark — it does not grow a separate
+/// button — and clicking it opens the shared inline editor. Selecting a standard swatch sets that
+/// colour and closes the editor; the palette-default swatch stores "no override", so it doubles as
+/// the reset for a custom accent.
 fn render_accent_control(
     ui: &mut Ui,
     state: &mut GuiState,
@@ -853,20 +892,22 @@ fn render_accent_control(
     let accent = crate::theme::parse_accent(state.accent.as_deref());
     let editor_id = accent_editor_id();
 
-    const PRESETS: [(&str, [u8; 3]); 6] = [
+    const PRESETS: [(&str, [u8; 3]); 9] = [
         ("#2d81ff", [0x2d, 0x81, 0xff]),
         ("#8b7bd8", [0x8b, 0x7b, 0xd8]),
         ("#4fb3a0", [0x4f, 0xb3, 0xa0]),
+        ("#3fb950", [0x3f, 0xb9, 0x50]),
         ("#d9a04a", [0xd9, 0xa0, 0x4a]),
+        ("#f0883e", [0xf0, 0x88, 0x3e]),
         ("#e06a86", [0xe0, 0x6a, 0x86]),
+        ("#e5534b", [0xe5, 0x53, 0x4b]),
         ("#9aa0aa", [0x9a, 0xa0, 0xaa]),
     ];
-    // The presets and the two buttons share one wrapped row: in a narrow settings panel the
-    // buttons drop to a second line instead of being clipped.
+
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
         for (hex, rgb) in PRESETS {
-            let selected = accent == Some(rgb);
+            let selected = preset_selected(accent, rgb);
             let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
             ui.painter().circle_filled(
                 rect.center(),
@@ -878,9 +919,16 @@ fn render_accent_control(
             } else if resp.hovered() {
                 ui.painter().circle_stroke(rect.center(), 11.0, t.hairline());
             }
-            if resp.clicked() && !selected {
-                state.set_accent(Some(hex.to_string()));
-                cfg.accent = Some(hex.to_string());
+            // The palette default is also the reset: an accent stored as exactly the default value
+            // (an older build could have saved it) is cleared by clicking the already-selected
+            // swatch, so no override is left behind.
+            let clears_stored_default = rgb == DEFAULT_ACCENT_RGB && state.accent.is_some();
+            if resp.clicked() && (!selected || clears_stored_default) {
+                let value = preset_accent(rgb, hex);
+                state.set_accent(value.clone());
+                cfg.accent = value;
+                // A preset is a complete choice: the inline editor closes with it.
+                ui.data_mut(|d| d.insert_temp(editor_id, false));
                 *changed = true;
             }
             resp.widget_info(|| {
@@ -889,29 +937,71 @@ fn render_accent_control(
             resp.on_hover_text(hex);
         }
 
-        let button_h = t.metrics().control_h;
-        if widgets::compact_button(ui, loc.settings_accent_custom, Kind::Secondary, button_h)
-            .clicked()
-        {
+        // The custom swatch carries the accent currently applied, so it reads as one more pill in
+        // the row. The pencil is the only cue that it opens the picker rather than selecting a
+        // stored colour.
+        let custom_rgb = accent.unwrap_or([t.accent.r(), t.accent.g(), t.accent.b()]);
+        let custom_selected =
+            accent.is_some_and(|rgb| !PRESETS.iter().any(|(_, preset)| *preset == rgb));
+        let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+        ui.painter().circle_filled(
+            rect.center(),
+            9.0,
+            Color32::from_rgb(custom_rgb[0], custom_rgb[1], custom_rgb[2]),
+        );
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            egui_phosphor::regular::PENCIL_SIMPLE,
+            egui::FontId::new(10.0, theme::phosphor()),
+            readable_on_accent(custom_rgb),
+        );
+        if custom_selected {
+            ui.painter().circle_stroke(rect.center(), 11.0, Stroke::new(2.0, t.ink_strong));
+        } else if resp.hovered() {
+            ui.painter().circle_stroke(rect.center(), 11.0, t.hairline());
+        }
+        if resp.clicked() {
             let open = ui.data(|d| d.get_temp::<bool>(editor_id)).unwrap_or(false);
             ui.data_mut(|d| d.insert_temp(editor_id, !open));
         }
-
-        if accent.is_some()
-            && widgets::compact_button(ui, loc.settings_btn_reset, Kind::Secondary, button_h)
-                .clicked()
-        {
-            // Clearing the override brings back the palette accent. The editor closes with
-            // it, otherwise the next frame would write the old custom colour straight back.
-            state.set_accent(None);
-            cfg.accent = None;
-            ui.data_mut(|d| d.insert_temp(editor_id, false));
-            *changed = true;
-        }
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::RadioButton,
+                true,
+                custom_selected,
+                loc.settings_accent_custom,
+            )
+        });
+        resp.on_hover_text(loc.settings_accent_custom);
     });
 }
 
-/// The expanded accent editor, shown under the accent row while its CUSTOM button is on.
+/// The palette's own accent, also the first standard swatch. It is the colour `Settings::accent`
+/// leaves unstored, so selecting it is the reset for a custom accent.
+const DEFAULT_ACCENT_RGB: [u8; 3] = [0x2d, 0x81, 0xff];
+
+/// Whether a standard swatch shows as selected. The palette default counts as selected while no
+/// explicit override is stored, so the row always shows one active choice.
+fn preset_selected(accent: Option<[u8; 3]>, rgb: [u8; 3]) -> bool {
+    accent.map_or(rgb == DEFAULT_ACCENT_RGB, |current| current == rgb)
+}
+
+/// The value a preset click stores: the palette default is stored as "no override".
+fn preset_accent(rgb: [u8; 3], hex: &str) -> Option<String> {
+    (rgb != DEFAULT_ACCENT_RGB).then(|| hex.to_string())
+}
+
+/// Black or white ink for the glyph painted on a swatch of the given colour.
+fn readable_on_accent([r, g, b]: [u8; 3]) -> Color32 {    let luminance = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
+    if luminance > 140.0 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    }
+}
+
+/// The expanded accent editor, shown under the accent row while the custom swatch has it open.
 fn render_accent_editor(
     ui: &mut Ui,
     state: &mut GuiState,
@@ -931,7 +1021,7 @@ fn render_accent_editor(
         crate::components::color_picker::inline_color_editor(ui, &mut rgba, false, t, loc);
     let rgb = [rgba[0], rgba[1], rgba[2]];
     // Only a real interaction commits: the editor writes its own state back every frame, so
-    // opening CUSTOM must not pin the palette accent as a custom colour.
+    // opening the custom swatch must not pin the palette accent as a custom colour.
     if edited && accent != Some(rgb) {
         let hex = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
         state.set_accent(Some(hex.clone()));
@@ -1036,7 +1126,37 @@ mod tests {
 
         assert!(
             state.accent.is_none(),
-            "opening CUSTOM must not commit the palette accent as a custom colour"
+            "opening the custom swatch must not commit the palette accent as a custom colour"
+        );
+    }
+
+    /// The custom swatch keeps its pencil readable on every accent it can show.
+    #[test]
+    fn test_custom_swatch_ink_contrasts_with_its_colour() {
+        assert_eq!(readable_on_accent([0, 0, 0]), Color32::WHITE);
+        assert_eq!(readable_on_accent([255, 255, 255]), Color32::BLACK);
+        assert_eq!(
+            readable_on_accent([0x2d, 0x81, 0xff]),
+            Color32::WHITE,
+            "the palette blue is dark enough for white ink"
+        );
+    }
+
+    /// The first standard swatch is the palette default: it is selected while no override is
+    /// stored, and picking it clears a custom accent instead of storing an override.
+    #[test]
+    fn test_the_palette_default_preset_is_the_reset() {
+        let palette_default =
+            Color32::from_rgb(DEFAULT_ACCENT_RGB[0], DEFAULT_ACCENT_RGB[1], DEFAULT_ACCENT_RGB[2]);
+        assert_eq!(Palette::DARK.accent, palette_default);
+        assert_eq!(Palette::LIGHT.accent, palette_default);
+
+        assert!(preset_selected(None, DEFAULT_ACCENT_RGB));
+        assert!(!preset_selected(None, [0x8b, 0x7b, 0xd8]));
+        assert_eq!(preset_accent(DEFAULT_ACCENT_RGB, "#2d81ff"), None);
+        assert_eq!(
+            preset_accent([0x8b, 0x7b, 0xd8], "#8b7bd8"),
+            Some("#8b7bd8".to_string())
         );
     }
 
@@ -1146,6 +1266,18 @@ mod tests {
                 "block heading {heading:?} must not be painted inside its card"
             );
         }
+        assert!(
+            texts
+                .iter()
+                .any(|(text, _)| text.contains(egui_phosphor::regular::WINDOWS_LOGO)),
+            "the follow-Windows tile must paint its mark: {texts:?}"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|(text, _)| text.contains(egui_phosphor::regular::PENCIL_SIMPLE)),
+            "the custom accent swatch must paint its pencil mark: {texts:?}"
+        );
 
         // The blocks stack top to bottom: the first row of each block is the top edge of that
         // block, and every row of the block sits between that edge and the next block's.
@@ -1244,6 +1376,14 @@ mod tests {
             assert!(
                 !by_row.iter().any(|(title, _)| *title == loc.settings_theme_title),
                 "a row of another block must not match"
+            );
+
+            // The follow-Windows choice lives in the theme tile now; its wording keeps the
+            // theme row discoverable by that query.
+            let by_follow = search_settings("windows", loc);
+            assert!(
+                by_follow.iter().any(|(title, _)| *title == loc.settings_theme_title),
+                "the theme row must stay searchable by the Windows follow wording"
             );
 
             assert!(

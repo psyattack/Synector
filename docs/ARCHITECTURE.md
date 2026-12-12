@@ -135,12 +135,17 @@ The palette is the only user-facing axis: a view asks for a role (`t.sunken`), a
 table renders in both palettes, lifting tinted translucent surfaces off a quiet page wash so every
 role stays readable in the dark and the light one. A user accent re-tints `Palette::accent` and
 derives a readable `accent_ink`; it applies at once instead of fading, because a fade would chase
-the colour picker's drag.
+the colour picker's drag. The accent row offers standard swatches plus one custom swatch painted
+with the accent on screen: clicking it opens the shared inline picker, and selecting a standard
+swatch replaces the accent and closes the picker. The first standard swatch is the palette's own
+accent, selected while no override is stored, and choosing it after a custom colour clears the
+override — the row therefore needs no separate custom or reset button.
 
 Windows decides the interface language once, and the palette continuously if asked to: the first
-launch adopts the Windows UI language and persists it, and *Follow Windows Theme* re-reads the
-Windows light/dark setting at most once a second without a restart. A missing or unreadable value
-keeps the configured theme, and automatic switching raises no toast and writes nothing to disk.
+launch adopts the Windows UI language and persists it, and the *Follow Windows* tile in the theme row
+re-reads the Windows light/dark setting at most once a second without a restart. A missing or
+unreadable value keeps the configured theme, and automatic switching raises no toast and writes
+nothing to disk.
 
 Motion has two owners: the metrics set the durations and `theme::motion` asks Windows whether
 client-area animations are enabled (`SPI_GETCLIENTAREAANIMATION`). When the system says no, every

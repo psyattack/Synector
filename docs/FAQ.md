@@ -260,13 +260,13 @@ and restarts with it.
 
 ### How do I change the appearance?
 
-**Settings → Appearance** holds two independent controls — palette and accent — plus a switch that
-lets Windows pick the palette. The palette swatches switch between the **Dark** and **Light** themes;
-*Follow Windows Theme* makes the palette track the Windows light/dark setting instead, without a
-restart. Picking a swatch by hand turns the switch off and freezes that palette as your choice.
-**Accent colour** offers presets and a custom colour picker for selection, focus rings and active
-controls; **Reset** clears the custom accent back to the palette's own. All choices apply
-immediately.
+**Settings → Appearance** holds two independent controls — palette and accent. **Color Theme** offers
+**Dark**, **Light** and **Follow Windows** tiles; the last one tracks the Windows light/dark setting
+without a restart, and picking a palette tile turns it off and freezes that palette as your choice.
+**Accent colour** shows standard swatches and one custom swatch painted with the accent on screen:
+click the custom swatch to open the inline picker, or click a standard swatch to switch to it. The
+first, blue swatch is the palette's own accent and is selected by default; choosing it after a custom
+colour clears the override, so it doubles as the reset. Every swatch applies immediately.
 
 ## Rules and triggers
 
