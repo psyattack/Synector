@@ -4,14 +4,6 @@ use std::time::{Duration, Instant};
 
 pub const APP_NAME: &str = "Synector";
 
-/// Task Scheduler name for the masked autostart entry. It is namespaced so a foreign task with a
-/// generic service-like name can never be mistaken for, or deleted as, Synector's own task.
-pub const MASKED_TASK_NAME: &str = "Synector_DaemonMasked";
-
-/// Masked task name used before the namespaced name was introduced. It is migrated away, but only
-/// after the task definition proves that it belongs to Synector.
-const LEGACY_MASKED_TASK_NAME: &str = "WindowsServiceHost";
-
 /// How long a verified autostart status is reused. `is_autorun_enabled` is called from every state
 /// snapshot the GUI polls, and verification has to read task definitions with `schtasks`.
 const AUTORUN_STATUS_TTL: Duration = Duration::from_secs(5);
@@ -217,17 +209,13 @@ fn administrator_protection_enabled() -> bool {
     status == ERROR_SUCCESS && mode != 0
 }
 
-fn masked_daemon_path() -> PathBuf {
-    crate::pe_mask::get_masked_daemon_exe()
-}
-
-/// Returns whether a task command points at a Synector executable: the running copy, the masked
-/// daemon image, or another copy of the same executable file name (portable/renamed installs).
-fn command_belongs_to_synector(command: &Path, current_exe: &Path, masked_exe: &Path) -> bool {
+/// Returns whether a task command points at a Synector executable: the running copy, or another
+/// copy of the same executable file name (portable/renamed installs).
+fn command_belongs_to_synector(command: &Path, current_exe: &Path) -> bool {
     if command.as_os_str().is_empty() {
         return false;
     }
-    if paths_equal(command, current_exe) || paths_equal(command, masked_exe) {
+    if paths_equal(command, current_exe) {
         return true;
     }
     let Some(current_name) = current_exe.file_name() else {
@@ -246,13 +234,11 @@ fn task_belongs_to_synector(task_name: &str) -> bool {
     let Ok(current_exe) = std::env::current_exe() else {
         return false;
     };
-    command_belongs_to_synector(&command, &current_exe, &masked_daemon_path())
+    command_belongs_to_synector(&command, &current_exe)
 }
 
 fn is_autorun_enabled_uncached(app_name: &str) -> bool {
-    [app_name, MASKED_TASK_NAME, LEGACY_MASKED_TASK_NAME]
-        .iter()
-        .any(|task_name| task_belongs_to_synector(task_name))
+    task_belongs_to_synector(app_name)
 }
 
 pub fn is_autorun_enabled(app_name: &str) -> bool {
@@ -284,27 +270,17 @@ fn invalidate_autorun_status_cache() {
 /// Repoints the autostart task at the current executable after Synector moved (for example when
 /// a portable copy was replaced by the installer). The task's presence stays the source of truth
 /// for whether autostart is enabled; it is only rewritten when its target is stale.
-pub fn ensure_autorun_target_current(mask_daemon_process: bool) {
+pub fn ensure_autorun_target_current() {
     if !is_autorun_enabled(APP_NAME) {
         return;
     }
-    let expected = if mask_daemon_process {
-        crate::pe_mask::get_masked_daemon_exe()
-    } else {
-        match std::env::current_exe() {
-            Ok(path) => path,
-            Err(_) => return,
-        }
-    };
-    let task_name = if mask_daemon_process {
-        MASKED_TASK_NAME
-    } else {
-        APP_NAME
+    let Ok(expected) = std::env::current_exe() else {
+        return;
     };
     let desired_level = desired_task_run_level();
-    let command_current = scheduled_task_command(task_name)
+    let command_current = scheduled_task_command(APP_NAME)
         .is_some_and(|command| paths_equal(&command, &expected));
-    let level_current = scheduled_task_run_level(task_name)
+    let level_current = scheduled_task_run_level(APP_NAME)
         .is_some_and(|level| level.eq_ignore_ascii_case(desired_level.xml_value()));
     if command_current && level_current {
         return;
@@ -321,7 +297,7 @@ pub fn ensure_autorun_target_current(mask_daemon_process: bool) {
         "AUTORUN",
         &format!("Repointing the autostart task to {}", expected.display()),
     );
-    if let Err(err) = set_autorun_with_mask(APP_NAME, true, mask_daemon_process) {
+    if let Err(err) = set_autorun(APP_NAME, true) {
         synector_core::logging::warn(
             "AUTORUN",
             &format!("Failed to update the autostart task: {err}"),
@@ -367,25 +343,13 @@ fn remove_synector_task(task_name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn enable_autostart(active_name: &str, mask_daemon_process: bool) -> Result<(), String> {
-    let exe_path = if mask_daemon_process {
-        crate::pe_mask::prepare_masked_daemon()
-            .unwrap_or_else(|_| std::env::current_exe().unwrap_or_default())
-    } else {
-        std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?
-    };
+fn enable_autostart(active_name: &str) -> Result<(), String> {
+    let exe_path = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
     if exe_path.as_os_str().is_empty() {
         return Err("Could not resolve the Synector executable path".to_string());
     }
 
     ensure_task_replaceable(active_name)?;
-    // Remove the Synector-owned copy under any other task name (switching mask mode, or the
-    // legacy generic name) after verifying ownership.
-    for task_name in [APP_NAME, MASKED_TASK_NAME, LEGACY_MASKED_TASK_NAME] {
-        if task_name != active_name {
-            remove_synector_task(task_name)?;
-        }
-    }
 
     let cmd = format!("\"{}\" --daemon", exe_path.to_string_lossy());
     let run_level = desired_task_run_level();
@@ -418,39 +382,23 @@ fn enable_autostart(active_name: &str, mask_daemon_process: bool) -> Result<(), 
 }
 
 fn disable_autostart(app_name: &str) -> Result<(), String> {
-    for task_name in [app_name, MASKED_TASK_NAME, LEGACY_MASKED_TASK_NAME] {
-        remove_synector_task(task_name)?;
-    }
+    remove_synector_task(app_name)?;
     if is_autorun_enabled_uncached(app_name) {
         return Err(
-            "Autostart is still enabled after deleting the Synector scheduled tasks".to_string(),
+            "Autostart is still enabled after deleting the Synector scheduled task".to_string(),
         );
     }
     Ok(())
 }
 
-pub fn set_autorun_with_mask(
-    app_name: &str,
-    enable: bool,
-    mask_daemon_process: bool,
-) -> Result<(), String> {
-    let active_name = if mask_daemon_process {
-        MASKED_TASK_NAME
-    } else {
-        app_name
-    };
+pub fn set_autorun(app_name: &str, enable: bool) -> Result<(), String> {
     let result = if enable {
-        enable_autostart(active_name, mask_daemon_process)
+        enable_autostart(app_name)
     } else {
         disable_autostart(app_name)
     };
     invalidate_autorun_status_cache();
     result
-}
-
-pub fn set_autorun(app_name: &str, enable: bool) -> Result<(), String> {
-    let mask = synector_core::config::Settings::read().mask_daemon_process;
-    set_autorun_with_mask(app_name, enable, mask)
 }
 
 #[cfg(test)]
@@ -549,34 +497,19 @@ mod tests {
     }
 
     #[test]
-    fn test_masked_task_name_is_namespaced() {
-        assert!(MASKED_TASK_NAME.contains("Synector"));
-        assert_ne!(MASKED_TASK_NAME, LEGACY_MASKED_TASK_NAME);
-        assert!(!MASKED_TASK_NAME.eq_ignore_ascii_case("WindowsServiceHost"));
-    }
-
-    #[test]
     fn test_command_belongs_to_synector() {
         let current = Path::new("C:\\Program Files\\Synector\\Synector.exe");
-        let masked = Path::new("C:\\Users\\u\\AppData\\Local\\Synector\\bin\\WindowsServiceHost.exe");
 
-        assert!(command_belongs_to_synector(current, current, masked));
+        assert!(command_belongs_to_synector(current, current));
         assert!(command_belongs_to_synector(
             Path::new("D:\\Portable\\Synector.exe"),
-            current,
-            masked
-        ));
-        assert!(command_belongs_to_synector(
-            Path::new("C:\\Users\\u\\AppData\\Local\\Synector\\bin\\windowsservicehost.EXE"),
-            current,
-            masked
+            current
         ));
         assert!(!command_belongs_to_synector(
             Path::new("C:\\Windows\\System32\\cmd.exe"),
-            current,
-            masked
+            current
         ));
-        assert!(!command_belongs_to_synector(Path::new(""), current, masked));
+        assert!(!command_belongs_to_synector(Path::new(""), current));
     }
 
     #[test]

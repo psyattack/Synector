@@ -197,12 +197,11 @@ directory for portable or isolated runs.
 
 | File / folder | Contents |
 |---|---|
-| `settings.json` | Window geometry, tray visibility, custom tray icon, daemon masking, disk logging, language, palette, accent, Windows colour-scheme sync and update preferences |
+| `settings.json` | Window geometry, language, palette, accent, Windows colour-scheme sync and update preferences |
 | `rules.json` | Rule definitions; runtime counters are written zeroed |
 | `library.json` | Overlay and macro presets |
 | `runtime.json` | Per-rule execution counters, last-run timestamps and custom quota-window anchors |
 | `logs\` | Daily diagnostic logs, one file per day, 7-day retention and an 8 MiB cap per file |
-| `bin\` | Masked daemon copy (`WindowsServiceHost.exe`) while process masking is enabled; created on demand and absent otherwise |
 
 Writes are atomic and versioned. While the daemon is running it is the only writer, so back up or
 edit these files with Synector stopped. The write path, quarantine behavior and read caches are in

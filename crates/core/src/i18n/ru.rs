@@ -144,17 +144,8 @@ pub static STRINGS: Strings = Strings {
     settings_search_empty: "НИ ОДНА НАСТРОЙКА НЕ СОВПАЛА С ПОИСКОМ",
     settings_section_general: "Общие",
     settings_section_appearance: "Внешний вид",
-    settings_section_updates: "Обновления",
     settings_autorun_title: "Автозапуск с Windows",
     settings_autorun_desc: "Запускать фоновую службу Synector при входе в систему",
-    settings_tray_icon_title: "Иконка в системном трее",
-    settings_tray_icon_desc: "Пользовательский значок (.ico, .exe) вместо стандартного",
-    settings_hide_tray_icon_title: "Скрыть иконку в трее",
-    settings_hide_tray_icon_desc: "Фоновый демон работает без значка в области уведомлений",
-    settings_mask_daemon_title: "Маскировать процесс демона",
-    settings_mask_daemon_desc: "Запуск фоновой службы под видом системного процесса со стандартной иконкой Windows",
-    settings_logging_title: "Записывать логи на диск",
-    settings_logging_desc: "Остановить запись новых событий в папку logs; существующие файлы журнала сохраняются",
     settings_language_title: "Язык интерфейса",
     settings_language_desc: "Язык для меню, интерфейса и подсказок",
     settings_theme_title: "Тема оформления",
@@ -164,8 +155,6 @@ pub static STRINGS: Strings = Strings {
     settings_updates_auto_install_title: "Автоматическое обновление",
     settings_updates_auto_install_desc: "Автоматически и незаметно скачивать и устанавливать обновления при обнаружении",
     settings_btn_browse: "ОБЗОР...",
-    settings_btn_reset: "СБРОС",
-    settings_tray_icon_placeholder: "C:\\Путь\\К\\иконке.ico или файлу с иконкой",
     settings_theme_dark: "Тёмная",
     settings_theme_light: "Светлая",
     settings_theme_follow_title: "Тема как в Windows",
@@ -1650,9 +1639,7 @@ pub static STRINGS: Strings = Strings {
     // Settings view (U03-004 + SETTINGS-UI needs)
     settings_language_en_desc: "Английский интерфейс",
     settings_language_ru_desc: "Русский интерфейс",
-    settings_mask_restart_required: "Маскировка демона изменена. Перезапустите Synector, чтобы применить.",
     toast_settings_save_failed: "Не удалось сохранить настройки: {}",
-    settings_tray_icon_invalid: "Неверный путь к иконке. Укажите существующий файл .ico, .exe или .dll.",
 
     // Macro studio (U03-008 / U05-010)
     macro_studio_custom_preset_name: "Свой макрос",
@@ -1707,9 +1694,6 @@ pub static STRINGS: Strings = Strings {
     rules_brief_cond_any_file: "ФАЙЛ",
     rules_brief_cond_any_res: "РЕС",
     rules_brief_cond_any_rule: "ПРАВИЛО",
-
-    // I18N-GAP: settings tray-icon filter recorded by CONV-SMALL-A ("Out-of-scope handoff")
-    settings_tray_icon_filter: "Иконки и исполняемые файлы",
 
     // I18N-GAP: GUI state update/offline details recorded by CONV-SMALL-B ("Unmapped")
     toast_update_failed_unexpected: "Не удалось запустить обновление: неожиданный ответ",

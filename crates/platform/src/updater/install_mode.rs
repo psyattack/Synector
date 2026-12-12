@@ -38,11 +38,6 @@ fn installer_install_location() -> Option<PathBuf> {
     (!location.trim().is_empty()).then(|| PathBuf::from(location))
 }
 
-/// Directory holding the masked daemon copy (`WindowsServiceHost.exe`).
-pub fn masked_daemon_dir() -> PathBuf {
-    synector_core::config::AppConfig::config_dir().join("bin")
-}
-
 fn normalized_path(path: &Path) -> String {
     path.to_string_lossy()
         .replace('/', "\\")
@@ -54,22 +49,12 @@ fn same_path(a: &Path, b: &Path) -> bool {
     !a.as_os_str().is_empty() && !b.as_os_str().is_empty() && normalized_path(a) == normalized_path(b)
 }
 
-/// True when the running executable is the masked daemon copy rather than the user's binary.
-pub fn is_masked_daemon_exe(exe: &Path, masked_dir: &Path) -> bool {
-    exe.parent().is_some_and(|parent| same_path(parent, masked_dir))
-}
-
 /// Classifies an executable as a portable copy or as part of an installed application.
-pub fn resolve_install_mode(exe: &Path, install_location: Option<&Path>, masked_dir: &Path) -> InstallMode {
+pub fn resolve_install_mode(exe: &Path, install_location: Option<&Path>) -> InstallMode {
     let (Some(exe_dir), Some(location)) = (exe.parent(), install_location) else {
         return InstallMode::Portable;
     };
     if same_path(exe_dir, location) {
-        return InstallMode::Installed;
-    }
-    // The masked daemon runs from a user-config copy; it still belongs to the installed
-    // application when the installer's directory holds the main executable.
-    if same_path(exe_dir, masked_dir) && location.join("Synector.exe").is_file() {
         return InstallMode::Installed;
     }
     InstallMode::Portable
@@ -91,7 +76,7 @@ pub fn current_install_mode() -> InstallMode {
             return InstallMode::Installed;
         }
     }
-    resolve_install_mode(&exe, install_location.as_deref(), &masked_daemon_dir())
+    resolve_install_mode(&exe, install_location.as_deref())
 }
 
 #[cfg(test)]

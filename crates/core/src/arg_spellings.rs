@@ -39,9 +39,6 @@ pub const ELEVATION_RETRY: &str = "--elevation-retry";
 /// Marks a daemon spawned by the GUI (`--spawned-by-gui`).
 pub const SPAWNED_BY_GUI: &str = "--spawned-by-gui";
 
-/// Reports the launching GUI executable to the spawned daemon (`--gui-exe <path>`).
-pub const GUI_EXE: &str = "--gui-exe";
-
 /// Makes a freshly started process wait for another one to exit (`--wait-for-pid <pid>`).
 ///
 /// The updater starts the new build while the process it replaced is still finishing; a fresh

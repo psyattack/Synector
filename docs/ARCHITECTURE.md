@@ -51,7 +51,7 @@ nothing above it: the rule model and its schema, the configuration sections, the
 localization, logging, structural validation, share codes, the command-line vocabulary and the
 per-action wall-clock ceilings. `synector-platform` holds everything that talks to Windows on behalf
 of both tiers — input simulation, audio endpoints, process control and inspection, telemetry,
-monitors, clipboard, icons, autostart, the single-instance guard, process masking, the bounded
+monitors, clipboard, icons, autostart, the single-instance guard, the bounded
 subprocess runner and update discovery. `synector-daemon` and `synector-ui` sit on top and depend on
 each other never; the `Synector` package in `src/` holds the application binary, which only dispatches.
 `synector-cli` (`crates/cli`) is the separate console front end for rule authoring: it depends on
@@ -107,9 +107,7 @@ classic UAC system, and an unelevated start relaunches itself through `runas` wi
 `--elevation-retry` marker; a launch carrying that marker never elevates again. A task left at the
 old level by an earlier version is repaired by the first start that holds administrator rights, and
 one that cannot be repaired yet logs a warning. The GUI forwards `--no-elevate` to the daemon it
-spawns and reports its own executable path as `--gui-exe <path>`, so a portable update can target the
-real executable after the window is closed (see
-[Installation forms and updates](#installation-forms-and-updates)).
+spawns.
 
 `src/app/` (entered from `src/main.rs`) dispatches in a fixed order: standalone overlay windows →
 runtime argument validation → `--help` → pending-update evaluation → update-file cleanup →
@@ -239,10 +237,8 @@ the daemon replaces an oversized response with a small `Error` response.
 The configuration is split into four independent, versioned JSON files in
 `%LOCALAPPDATA%\Synector\` (relocatable through `SYNECTOR_CONFIG_DIR`). The sections and their
 contents are listed in [README.md#configuration](../README.md#configuration); this section covers
-how they are written. The same directory holds `bin\`, the masked daemon copy, which exists only
-while process masking is enabled: resolving its path never creates the folder. `AppConfig` exists
-only in memory: it is assembled from the sections on load and exchanged over IPC, never written as
-one document.
+how they are written. `AppConfig` exists only in memory: it is assembled from the sections on load
+and exchanged over IPC, never written as one document.
 
 Every write goes through a temporary file that is flushed and renamed over the target, so a crash
 mid-write cannot truncate user data. Every section carries a schema version: an older file is
@@ -547,14 +543,9 @@ confirms itself.
 A failed rename reports the reason and leaves the installation untouched; a failed relaunch restores
 the previous executable. An installed copy downloads the release's setup and starts it silently with
 `/VERYSILENT /UpdateMode=gui|daemon`, letting the installer replace files, refresh the uninstaller
-metadata and restart Synector. With process masking enabled the portable daemon runs from
-`bin\WindowsServiceHost.exe` in the configuration directory, so the updater targets the real
-executable: the GUI reports its own
-path as `--gui-exe <path>` and a running GUI window is the fallback. The GUI prepares the masked copy
-before it spawns the daemon, and every masked daemon start verifies or refreshes it; when preparation
-fails the daemon runs unmasked with the fallback logged. The restart keeps the daemon-only or GUI
-state that was active before. Progress and status surface through the tray menu and overlay
-notifications, and optional auto-install is a setting.
+metadata and restart Synector. The restart keeps the daemon-only or GUI state that was active before.
+Progress and status surface through the tray menu and overlay notifications, and optional
+auto-install is a setting.
 
 Before either path launches what it downloaded, the package is hashed again from a handle that
 denies writes and deletes, and the handle is held until the launch has happened: the digest checked
@@ -569,10 +560,9 @@ installed copy cannot replace its own files, so it reports the failure through t
 keeps running. The marker is removed before a rollback, so a broken build cannot loop. The GUI shows
 the outcome once, from a one-shot notice the failing start leaves behind.
 
-The installer closes running instances and, for updates, removes the stale masked daemon copy
-so it is rebuilt from the new binary. A normal close comes before the forced one, so the daemon can
-flush its runtime counters. On uninstall the installer removes the autostart tasks, the
-masked copy and the application files while keeping the user configuration directory.
+The installer closes running instances before replacing files. A normal close comes before the
+forced one, so the daemon can flush its runtime counters. On uninstall the installer removes the
+autostart task and the application files while keeping the user configuration directory.
 
 ## Rules: organization and editing
 
@@ -602,9 +592,11 @@ configuration folder, while the long-form manual stays in `docs/` and on the pro
 grow the dialog into a second in-app manual; a second copy drifts from the owning documents.
 
 Diagnostics go through `crate::logging` into daily files under `%LOCALAPPDATA%\Synector\logs\`; the
-level comes from `SYNECTOR_LOG` (`off|error|warn|info|debug|trace`, default `info`). File logging can
-also be turned off with the `log_to_disk` setting, which stops new events without deleting existing
-files; `SYNECTOR_LOG=off` remains an independent override. Log identifiers and outcomes only — never
-script bodies, webhook payloads, rule JSON or other user secrets; action errors that may embed script
-output go through the engine's `SensitiveLog` event. Every append and compaction is serialized across
-processes with a named mutex, so the daemon, the GUI and a CLI command cannot interleave a write.
+level comes from `SYNECTOR_LOG` (`off|error|warn|info|debug|trace`, default `info`), and `off` is the
+only switch that stops file logging. Records are buffered and written in batches (8 KiB or one
+second), while `ERROR` and `WARN` records flush at once so a failure or a panic reaches the file
+before an abrupt exit; a graceful daemon or GUI shutdown drains the buffer. Log identifiers and
+outcomes only — never script bodies, webhook payloads, rule JSON or other user secrets; action errors
+that may embed script output go through the engine's `SensitiveLog` event. Every batch write and
+compaction is serialized across processes with a named mutex, so the daemon, the GUI and a CLI command
+cannot interleave a write, and the mutex is taken once per batch instead of once per record.

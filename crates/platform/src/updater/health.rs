@@ -137,8 +137,7 @@ fn confirm(path: &Path, current_version: &str) {
     }
     if std::fs::remove_file(path).is_ok() {
         // The previous build is only retired once the new one has proven itself: until then
-        // <exe>.old is the rollback point. With process masking the running image is the cache
-        // copy, so the real executable is resolved the same way the updater resolved it.
+        // <exe>.old is the rollback point.
         retire_previous_builds();
         synector_core::logging::debug(
             "UPDATER",
@@ -147,17 +146,10 @@ fn confirm(path: &Path, current_version: &str) {
     }
 }
 
-/// Deletes <exe>.old and <exe>.failed next to the images an update may have touched.
+/// Deletes <exe>.old and <exe>.failed next to the running image.
 fn retire_previous_builds() {
-    let mut images = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
-        images.push(exe);
-    }
-    if let Ok(target) = super::portable::resolve_portable_update_target() {
-        images.push(target);
-    }
-    for image in images {
-        crate::updater::remove_old_executable_beside(&image);
+        crate::updater::remove_old_executable_beside(&exe);
     }
 }
 

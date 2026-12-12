@@ -22,15 +22,7 @@ use crate::models::{MacroPreset, OverlayDefinition, Rule};
 pub struct AppConfig {
     // settings.json
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tray_icon_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowState>,
-    #[serde(default)]
-    pub hide_tray_icon: bool,
-    #[serde(default)]
-    pub mask_daemon_process: bool,
-    #[serde(default = "default_true")]
-    pub log_to_disk: bool,
     #[serde(default)]
     pub language: crate::i18n::Language,
     #[serde(default = "default_true")]
@@ -58,11 +50,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            tray_icon_path: None,
             window: None,
-            hide_tray_icon: false,
-            mask_daemon_process: false,
-            log_to_disk: true,
             language: crate::i18n::Language::English,
             check_updates_on_startup: true,
             auto_install_updates: false,
@@ -184,11 +172,7 @@ impl AppConfig {
         RuntimeState::read_from(dir).apply_to(&mut rules);
         let window = settings.window.clone();
         Self {
-            tray_icon_path: settings.tray_icon_path,
             window,
-            hide_tray_icon: settings.hide_tray_icon,
-            mask_daemon_process: settings.mask_daemon_process,
-            log_to_disk: settings.log_to_disk,
             language: settings.language,
             check_updates_on_startup: settings.check_updates_on_startup,
             auto_install_updates: settings.auto_install_updates,
@@ -205,11 +189,7 @@ impl AppConfig {
     pub fn settings(&self) -> Settings {
         Settings {
             version: CONFIG_VERSION,
-            tray_icon_path: self.tray_icon_path.clone(),
             window: self.window.clone(),
-            hide_tray_icon: self.hide_tray_icon,
-            mask_daemon_process: self.mask_daemon_process,
-            log_to_disk: self.log_to_disk,
             language: self.language,
             check_updates_on_startup: self.check_updates_on_startup,
             auto_install_updates: self.auto_install_updates,
@@ -222,11 +202,7 @@ impl AppConfig {
     /// Replaces the settings half of the aggregate with `settings`, keeping rules and
     /// presets untouched.
     pub fn apply_settings(&mut self, settings: Settings) {
-        self.tray_icon_path = settings.tray_icon_path;
         self.window = settings.window;
-        self.hide_tray_icon = settings.hide_tray_icon;
-        self.mask_daemon_process = settings.mask_daemon_process;
-        self.log_to_disk = settings.log_to_disk;
         self.language = settings.language;
         self.check_updates_on_startup = settings.check_updates_on_startup;
         self.auto_install_updates = settings.auto_install_updates;
@@ -384,7 +360,6 @@ mod tests {
     fn app_config_settings_projection_round_trips_every_field() {
         let settings = Settings {
             version: CONFIG_VERSION,
-            tray_icon_path: Some("C:\\icon.ico".to_string()),
             window: Some(WindowState {
                 x: 11.0,
                 y: 22.0,
@@ -392,9 +367,6 @@ mod tests {
                 height: 720.0,
                 is_maximized: true,
             }),
-            hide_tray_icon: true,
-            mask_daemon_process: true,
-            log_to_disk: false,
             language: crate::i18n::Language::Russian,
             check_updates_on_startup: false,
             auto_install_updates: true,

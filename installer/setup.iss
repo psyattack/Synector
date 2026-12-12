@@ -129,23 +129,18 @@ var
   ResultCode: Integer;
 begin
   // The executable is replaced in place, so every instance must be gone first: the GUI, the
-  // tray daemon, overlay windows, the console CLI (Synector-cli.exe) and a masked daemon copy
-  // (WindowsServiceHost.exe) all run from Synector binaries. A normal close comes first so the
-  // daemon can flush its runtime counters; the force pass only catches whatever ignored the
-  // request. The CLI is a standalone process; the explicit pass releases its image so [Files]
-  // can replace it.
+  // tray daemon, overlay windows and the console CLI (Synector-cli.exe) all run from Synector
+  // binaries. A normal close comes first so the daemon can flush its runtime counters; the force
+  // pass only catches whatever ignored the request. The CLI is a standalone process; the explicit
+  // pass releases its image so [Files] can replace it.
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Synector.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Synector-cli.exe /T', '', SW_HIDE,
-    ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM WindowsServiceHost.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
   Sleep(1500);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Synector.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Synector-cli.exe /T', '', SW_HIDE,
-    ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM WindowsServiceHost.exe /T', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
   // Give Windows a moment to release the image handles before [Files] replaces the executable.
   Sleep(1200);
@@ -155,32 +150,16 @@ procedure RemoveScheduledTasks();
 var
   ResultCode: Integer;
 begin
-  // Autostart lives in Task Scheduler tasks named after the application (or the masked daemon).
-  // Synector re-registers it on the next start when the user has autostart enabled. The
-  // WindowsServiceHost name is deleted too so an upgrade from 2.9.2 leaves nothing behind.
+  // Autostart lives in a Task Scheduler task named after the application. Synector re-registers
+  // it on the next start when the user has autostart enabled.
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/delete /tn "Synector" /f', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\schtasks.exe'), '/delete /tn "Synector_DaemonMasked" /f', '', SW_HIDE,
-    ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\schtasks.exe'), '/delete /tn "WindowsServiceHost" /f', '', SW_HIDE,
-    ewWaitUntilTerminated, ResultCode);
-end;
-
-procedure RemoveMaskedDaemonCopy();
-begin
-  // The masked daemon is copied from the executable into the user configuration directory. It is
-  // rebuilt from the new binary on the next start.
-  DelTree(ExpandConstant('{localappdata}\Synector\bin'), True, True, True);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   NeedsRestart := False;
   KillSynectorProcesses();
-  // A deployment-style silent install keeps the existing masked copy so a portable autostart
-  // task keeps working; updates and interactive installs rebuild it from the new binary.
-  if (UpdateMode <> '') or (not WizardSilent()) then
-    RemoveMaskedDaemonCopy();
   Result := '';
 end;
 
@@ -190,6 +169,5 @@ begin
   begin
     KillSynectorProcesses();
     RemoveScheduledTasks();
-    RemoveMaskedDaemonCopy();
   end;
 end;

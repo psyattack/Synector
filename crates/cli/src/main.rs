@@ -12,7 +12,9 @@ fn main() {
     }
 
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if !synector_cli::run(&arguments) {
+    let handled = synector_cli::run(&arguments);
+    synector_core::logging::flush();
+    if !handled {
         eprintln!("error: no rule-authoring command given");
         eprintln!("{}", synector_cli::USAGE);
         std::process::exit(2);

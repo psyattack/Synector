@@ -110,7 +110,7 @@ re-detected — change it in **Settings → Appearance**.
 
 ### How do updates work?
 
-The daemon checks GitHub Releases at startup and then every six hours while **Settings → Updates →
+The daemon checks GitHub Releases at startup and then every six hours while **Settings → General →
 Automatic Update Checks** is enabled, and opening **About** runs the same check — at most once every
 fifteen minutes, and never while a check or a download is already running or a release is already
 known — so a long session can find a release without restarting. A newer release is named on the About
@@ -154,9 +154,8 @@ the daemon.
   file.
 
 The log level comes from `SYNECTOR_LOG` (`off`, `error`, `warn`, `info`, `debug`, `trace`; default
-`info`) and is read at start-up. **Settings → General** (*Write Logs to Disk*) stops new events from
-being written without deleting the files already on disk; the environment variable stays an
-independent override.
+`info`) and is read at start-up; `off` is the only switch that stops file logging. Records are written
+in batches, while errors and warnings reach the file immediately.
 
 ### How do I back up or move my setup?
 
@@ -214,7 +213,9 @@ timing, so it also registers in DirectInput games.
 ### Where do I find a setting?
 
 Settings is a dialog opened from the gear glyph in the window header: one scrollable column of
-untitled blocks — general, appearance and update settings — with its own search field across the top.
+untitled blocks — general and appearance settings — with its own search field across the top. The
+first block holds autostart and the automatic update options; the second holds the language, the
+palette and the accent.
 The field keeps only the rows whose title or description matches the query, and a query that names a
 block keeps that whole block. Every switch and picker saves as you change it: there is no Save button
 and no restart unless a row says otherwise. The installed version and the **Data & Configuration**

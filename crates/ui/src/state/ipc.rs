@@ -61,7 +61,7 @@ pub(super) enum IpcJobKind {
     /// Result of an inline step test; stored in egui temp data under the view's own id.
     TestStep { result_id: egui::Id, test_id: u64 },
     OverlayPosition { overlay_id: String },
-    SaveSettings { revision: u64, restart_required: bool },
+    SaveSettings { revision: u64 },
     /// A preset-library write executed through `state::library_write`; the payload lives in
     /// `GuiState::library_writes` until the result is applied.
     LibraryWrite { key: u64 },
@@ -620,10 +620,9 @@ impl GuiState {
             IpcJobKind::OverlayPosition { overlay_id } => {
                 self.apply_overlay_position_result(overlay_id, result)
             }
-            IpcJobKind::SaveSettings {
-                revision,
-                restart_required,
-            } => self.apply_settings_save_result(*revision, *restart_required, result),
+            IpcJobKind::SaveSettings { revision } => {
+                self.apply_settings_save_result(*revision, result)
+            }
             IpcJobKind::LibraryWrite { key } => self.apply_library_write_result(*key, result),
             IpcJobKind::Background => {
                 if let Err(error) = result {
@@ -827,18 +826,11 @@ impl GuiState {
 
     /// Queues a settings write and returns the draft revision it belongs to. A confirmation for
     /// this revision lets the settings view drop its unsaved draft.
-    pub fn request_save_settings(
-        &mut self,
-        cfg: synector_core::config::Settings,
-        restart_required: bool,
-    ) -> u64 {
+    pub fn request_save_settings(&mut self, cfg: synector_core::config::Settings) -> u64 {
         self.settings_revision += 1;
         let revision = self.settings_revision;
         self.enqueue_ipc(
-            IpcJobKind::SaveSettings {
-                revision,
-                restart_required,
-            },
+            IpcJobKind::SaveSettings { revision },
             IpcRequest::SaveSettings(cfg.clone()),
             Some(DirectWrite::Settings(Box::new(cfg))),
         );
@@ -851,21 +843,12 @@ impl GuiState {
             .is_some_and(|saved| saved >= revision)
     }
 
-    fn apply_settings_save_result(
-        &mut self,
-        revision: u64,
-        restart_required: bool,
-        result: Result<IpcResponse, String>,
-    ) {
+    fn apply_settings_save_result(&mut self, revision: u64, result: Result<IpcResponse, String>) {
         match Self::mutation_failure(result) {
             None => {
                 self.settings_saved_revision = Some(revision);
-                let loc = self.loc();
-                self.set_toast(if restart_required {
-                    loc.settings_mask_restart_required
-                } else {
-                    loc.toast_config_saved
-                });
+                let message = self.loc().toast_config_saved;
+                self.set_toast(message);
                 self.daemon_sync.force();
             }
             Some(failure) => {
@@ -1040,31 +1023,24 @@ mod tests {
     }
 
     #[test]
-    fn test_settings_save_success_requests_restart_notice_and_confirms_the_revision() {
+    fn test_settings_save_success_confirms_the_revision() {
         let mut state = GuiState::new();
         state.language = synector_core::i18n::Language::English;
         let en = synector_core::i18n::get(synector_core::i18n::Language::English);
 
         state.apply_ipc_result(IpcJobResult {
-            kind: IpcJobKind::SaveSettings {
-                revision: 3,
-                restart_required: true,
-            },
+            kind: IpcJobKind::SaveSettings { revision: 3 },
             result: Ok(IpcResponse::Ok),
         });
         assert_eq!(
             state.toasts.last_message().expect("success is reported"),
-            en.settings_mask_restart_required
+            en.toast_config_saved
         );
         assert!(state.settings_write_confirmed(3));
         assert!(!state.settings_write_confirmed(4), "a newer draft is still unsaved");
-        assert_ne!(en.settings_mask_restart_required, en.toast_config_saved);
 
         state.apply_ipc_result(IpcJobResult {
-            kind: IpcJobKind::SaveSettings {
-                revision: 4,
-                restart_required: false,
-            },
+            kind: IpcJobKind::SaveSettings { revision: 4 },
             result: Ok(IpcResponse::Ok),
         });
         assert_eq!(
@@ -1081,10 +1057,7 @@ mod tests {
         let en = synector_core::i18n::get(synector_core::i18n::Language::English);
 
         state.apply_ipc_result(IpcJobResult {
-            kind: IpcJobKind::SaveSettings {
-                revision: 1,
-                restart_required: false,
-            },
+            kind: IpcJobKind::SaveSettings { revision: 1 },
             result: Err("disk full".into()),
         });
         assert!(

@@ -42,7 +42,6 @@ pub(crate) enum Argument {
     SpawnedByGui,
     RunRule,
     OverlayWindow,
-    GuiExe,
     WaitForPid,
     Help,
     // Standalone overlay fast path.
@@ -142,12 +141,6 @@ pub(crate) const ARGS: &[ArgSpec] = &[
     ArgSpec {
         spelling: synector_core::arg_spellings::OVERLAY_WINDOW_SHORT,
         argument: Argument::OverlayWindow,
-        claims: &[Surface::Runtime],
-        arity: Arity::Value,
-    },
-    ArgSpec {
-        spelling: synector_core::arg_spellings::GUI_EXE,
-        argument: Argument::GuiExe,
         claims: &[Surface::Runtime],
         arity: Arity::Value,
     },
@@ -517,7 +510,7 @@ mod tests {
             args(&["--run-rule", "-custom-rule-id"]),
             args(&["--overlay-window", "overlay_1"]),
             args(&["-o", "overlay_1"]),
-            args(&["--gui-exe", "C:\\Program Files\\Synector\\Synector.exe"]),
+            args(&["--wait-for-pid", "1234"]),
             args(&["--gui", "--no-elevate", "--spawned-by-gui"]),
         ];
         for case in valid {
@@ -562,7 +555,7 @@ mod tests {
 
     #[test]
     fn test_validate_runtime_arguments_rejects_missing_values() {
-        for flag in ["--run-rule", "-r", "--gui-exe", "--overlay-window", "-o"] {
+        for flag in ["--run-rule", "-r", "--wait-for-pid", "--overlay-window", "-o"] {
             assert_eq!(
                 validate_runtime_arguments(&args(&[flag])),
                 Err(RuntimeArgumentError::MissingValue(flag.into())),
@@ -584,11 +577,11 @@ mod tests {
             validate_runtime_arguments(&args(&["--run-rule", "--gui"])),
             Err(RuntimeArgumentError::MissingValue("--run-rule".into()))
         );
-        // A following flag is not a value: `--gui-exe --daemon` must not treat `--daemon` as a
-        // path and then open the GUI.
+        // A following flag is not a value: `--wait-for-pid --daemon` must not treat `--daemon` as
+        // a pid and then open the GUI.
         assert_eq!(
-            validate_runtime_arguments(&args(&["--gui-exe", "--daemon"])),
-            Err(RuntimeArgumentError::MissingValue("--gui-exe".into()))
+            validate_runtime_arguments(&args(&["--wait-for-pid", "--daemon"])),
+            Err(RuntimeArgumentError::MissingValue("--wait-for-pid".into()))
         );
     }
 
@@ -728,7 +721,6 @@ mod tests {
         "-h",
         "--service",
         "--spawned-by-gui",
-        "--gui-exe",
         "--overlay-window",
         "--wait-for-pid",
         // The marker of this process's own `runas` relaunch; the user never types it.

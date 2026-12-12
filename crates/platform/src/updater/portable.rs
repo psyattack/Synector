@@ -1,88 +1,15 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use super::install_mode::{is_masked_daemon_exe, masked_daemon_dir};
-
 /// Ceiling for the executable extracted from a portable update archive.
 ///
 /// The release executable is about 30 MiB; this limit only has to bound a corrupt or malicious
 /// archive, not to track the real binary size.
 const MAX_PORTABLE_EXE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// Executable of the running Synector GUI process, if one exists.
-#[cfg(windows)]
-fn gui_process_exe_path() -> Option<PathBuf> {
-    use windows::core::{w, PWSTR};
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId};
-
-    unsafe {
-        let hwnd = FindWindowW(None, w!("Synector")).ok()?;
-        if hwnd.0.is_null() {
-            return None;
-        }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == 0 {
-            return None;
-        }
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buffer = [0u16; 1024];
-        let mut size = buffer.len() as u32;
-        let result = QueryFullProcessImageNameW(
-            process,
-            PROCESS_NAME_FORMAT(0),
-            PWSTR(buffer.as_mut_ptr()),
-            &mut size,
-        );
-        let _ = CloseHandle(process);
-        result.ok()?;
-        let path = PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize]));
-        (!path.as_os_str().is_empty()).then_some(path)
-    }
-}
-
-/// The executable a portable update has to replace.
-///
-/// With process masking enabled the portable daemon runs from `...\Synector\bin\WindowsServiceHost.exe`.
-/// Staging the update there would leave the user's real executable untouched, and
-/// `prepare_masked_daemon` would copy the old executable back over it on the next start. The real
-/// target is therefore the executable that launched the GUI: the daemon records it from the
-/// `--gui-exe` argument, which stays valid after the GUI window closes (tray-only updates); a
-/// running GUI window is only the fallback for a daemon started outside that handshake. Without
-/// either the target cannot be established, so the update fails instead of being silently
-/// reverted later.
+/// The executable a portable update has to replace: the running image itself.
 pub fn resolve_portable_update_target() -> Result<PathBuf, String> {
-    let current = std::env::current_exe()
-        .map_err(|e| format!("Failed to resolve current exe path: {e}"))?;
-    if !is_masked_daemon_exe(&current, &masked_daemon_dir()) {
-        return Ok(current);
-    }
-    match resolve_portable_target_from(crate::runtime_env::launching_gui_exe(), gui_process_exe_path) {
-        Some(path) => Ok(path),
-        None => Err(
-            "The running daemon is a masked copy and the Synector GUI executable could not be \
-             located; start Synector normally and retry the update"
-                .to_string(),
-        ),
-    }
-}
-
-/// Chooses the real executable from the two available sources: the path the GUI handed to the
-/// daemon at spawn time (preferred, it survives the window closing) and the executable of a
-/// currently open GUI window. A recorded path that no longer exists falls back to the window
-/// lookup instead of staging the update onto a stale file.
-pub fn resolve_portable_target_from(
-    recorded: Option<PathBuf>,
-    running_gui: impl FnOnce() -> Option<PathBuf>,
-) -> Option<PathBuf> {
-    if let Some(path) = recorded.filter(|path| path.is_file()) {
-        return Some(path);
-    }
-    running_gui()
+    std::env::current_exe().map_err(|e| format!("Failed to resolve current exe path: {e}"))
 }
 
 /// The application entry read from a portable archive.

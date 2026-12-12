@@ -6,7 +6,6 @@
 //! so a permanent failure (icon-less binary, inaccessible process) is never retried.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 
@@ -47,17 +46,12 @@ enum IconLoadRequest {
         pid: u32,
         name: String,
     },
-    Path {
-        key: String,
-        texture_name: String,
-        path: String,
-    },
 }
 
 impl IconLoadRequest {
     fn key(&self) -> &str {
         match self {
-            Self::Process { key, .. } | Self::Path { key, .. } => key,
+            Self::Process { key, .. } => key,
         }
     }
 }
@@ -102,19 +96,6 @@ impl ProcessIconCache {
                 key: key.clone(),
                 pid,
                 name: name.to_owned(),
-            });
-        }
-        self.cache.get(&key).and_then(|opt| opt.as_ref())
-    }
-
-    pub fn get_icon_from_path(&mut self, ctx: &Context, path: &str) -> Option<&TextureHandle> {
-        let key = format!("path:{}", path.to_lowercase());
-        self.collect_ready(ctx);
-        if !self.cache.contains_key(&key) && !self.pending.contains(&key) {
-            self.enqueue(IconLoadRequest::Path {
-                texture_name: format!("path_icon_{}", path),
-                key: key.clone(),
-                path: path.to_owned(),
             });
         }
         self.cache.get(&key).and_then(|opt| opt.as_ref())
@@ -179,26 +160,16 @@ impl ProcessIconCache {
 
 fn icon_worker(requests: Receiver<IconLoadRequest>, results: mpsc::Sender<IconLoadResult>) {
     while let Ok(request) = requests.recv() {
-        let result = match request {
-            IconLoadRequest::Process {
-                key,
-                texture_name,
-                pid,
-                name,
-            } => IconLoadResult {
-                key,
-                texture_name,
-                image: load_process_image(pid, &name),
-            },
-            IconLoadRequest::Path {
-                key,
-                texture_name,
-                path,
-            } => IconLoadResult {
-                key,
-                texture_name,
-                image: load_path_image(&path),
-            },
+        let IconLoadRequest::Process {
+            key,
+            texture_name,
+            pid,
+            name,
+        } = request;
+        let result = IconLoadResult {
+            key,
+            texture_name,
+            image: load_process_image(pid, &name),
         };
         if results.send(result).is_err() {
             break;
@@ -224,43 +195,6 @@ fn load_process_image(pid: u32, name: &str) -> Option<ColorImage> {
     {
         extract_process_icon(pid, name)
     }
-}
-
-/// Loads a display texture source from a file: shell containers and `.ico` go through the
-/// shared Win32 extractor, image containers through the decoder, with one shell fallback.
-fn load_path_image(path: &str) -> Option<ColorImage> {
-    let path_buf = Path::new(path);
-    if !path_buf.exists() {
-        return None;
-    }
-
-    let ext = path_buf
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let shell_only = synector_platform::rule_icon::is_shell_icon_container(&ext);
-
-    if shell_only || ext == "ico" {
-        if let Some(rgba) = synector_platform::rule_icon::shell_icon_rgba(path) {
-            return Some(color_image(rgba));
-        }
-        if shell_only {
-            return None;
-        }
-    }
-
-    if let Ok(img) = image::open(path_buf) {
-        return Some(color_image(img.to_rgba8()));
-    }
-
-    // A single shell extraction fallback for non-container paths whose image decoding failed;
-    // there is deliberately no second attempt.
-    if !shell_only && ext != "ico" {
-        return synector_platform::rule_icon::shell_icon_rgba(path).map(color_image);
-    }
-
-    None
 }
 
 /// The 64 px display texture shared by every icon source; larger bitmaps are thumbnailed once.
@@ -369,20 +303,13 @@ mod tests {
     #[test]
     fn test_icon_request_queue_is_bounded_and_deduplicated() {
         let mut cache = ProcessIconCache::new();
-        let missing = |index: usize| {
-            format!(
-                "{}synector-icon-test-{}-{}.png",
-                std::env::temp_dir().display(),
-                std::process::id(),
-                index
-            )
-        };
         let enqueue_missing = |cache: &mut ProcessIconCache, index: usize| {
-            let path = missing(index);
-            cache.enqueue(IconLoadRequest::Path {
-                key: format!("path:{}", path),
-                texture_name: format!("path_icon_{}", path),
-                path,
+            let name = format!("synector-icon-test-{}-{}.exe", std::process::id(), index);
+            cache.enqueue(IconLoadRequest::Process {
+                key: name.to_lowercase(),
+                texture_name: format!("proc_icon_{name}"),
+                pid: 0,
+                name,
             });
         };
 
@@ -402,14 +329,13 @@ mod tests {
     fn test_failed_icon_load_is_cached_and_not_retried() {
         let ctx = Context::default();
         let mut cache = ProcessIconCache::new();
-        let path = format!(
-            "{}synector-icon-test-missing-{}.png",
-            std::env::temp_dir().display(),
+        let name = format!(
+            "synector-icon-test-missing-{}.exe",
             std::process::id()
         );
-        let key = format!("path:{}", path.to_lowercase());
+        let key = name.to_lowercase();
 
-        assert!(cache.get_icon_from_path(&ctx, &path).is_none());
+        assert!(cache.get_icon(&ctx, 0, &name).is_none());
         assert!(cache.pending.contains(&key));
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -423,7 +349,7 @@ mod tests {
             "a failed load must be cached as None"
         );
 
-        assert!(cache.get_icon_from_path(&ctx, &path).is_none());
+        assert!(cache.get_icon(&ctx, 0, &name).is_none());
         assert!(
             !cache.pending.contains(&key),
             "a cached failure must not be retried"

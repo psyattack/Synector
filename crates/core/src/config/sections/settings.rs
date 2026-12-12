@@ -1,8 +1,7 @@
 //! `settings.json`: rarely written host preferences.
 //!
-//! Window geometry, tray, disk logging, language, theme (including following the Windows colour
-//! scheme) and update behaviour. Reads are served through the process cache; every successful
-//! save invalidates it.
+//! Window geometry, language, theme (including following the Windows colour scheme) and update
+//! behaviour. Reads are served through the process cache; every successful save invalidates it.
 
 use std::path::{Path, PathBuf};
 
@@ -110,24 +109,14 @@ impl AppTheme {
 // settings.json
 // ---------------------------------------------------------------------------
 
-/// Rarely written host preferences: window geometry, tray, disk logging, language, theme,
-/// the Windows colour-scheme sync and update behaviour.
+/// Rarely written host preferences: window geometry, language, theme, the Windows colour-scheme
+/// sync and update behaviour.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Settings {
     #[serde(default = "default_version")]
     pub version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tray_icon_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowState>,
-    #[serde(default)]
-    pub hide_tray_icon: bool,
-    #[serde(default)]
-    pub mask_daemon_process: bool,
-    /// Write diagnostic events into `logs\`. Disabling stops new writes at once and keeps the
-    /// files already on disk; every process reads the flag at start-up.
-    #[serde(default = "default_true")]
-    pub log_to_disk: bool,
     #[serde(default)]
     pub language: crate::i18n::Language,
     #[serde(default = "default_true")]
@@ -150,11 +139,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             version: CONFIG_VERSION,
-            tray_icon_path: None,
             window: None,
-            hide_tray_icon: false,
-            mask_daemon_process: false,
-            log_to_disk: true,
             language: crate::i18n::Language::English,
             check_updates_on_startup: true,
             auto_install_updates: false,
@@ -283,9 +268,7 @@ mod tests {
             }),
             language: crate::i18n::Language::Russian,
             theme: AppTheme::Light,
-            hide_tray_icon: true,
             check_updates_on_startup: false,
-            log_to_disk: false,
             ..Default::default()
         };
         settings.version = 0;
@@ -295,9 +278,7 @@ mod tests {
         assert_eq!(decoded.version, CONFIG_VERSION);
         assert_eq!(decoded.language, crate::i18n::Language::Russian);
         assert_eq!(decoded.theme, AppTheme::Light);
-        assert!(decoded.hide_tray_icon);
         assert!(!decoded.check_updates_on_startup);
-        assert!(!decoded.log_to_disk);
         assert_eq!(decoded.window.as_ref().map(|w| w.is_maximized), Some(true));
         assert_eq!(stray_temp_files(&dir), 0);
     }
@@ -412,16 +393,6 @@ mod tests {
         settings.accent = Some("#8b7bd8".to_string());
         let decoded: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
         assert_eq!(decoded.accent.as_deref(), Some("#8b7bd8"));
-    }
-
-    #[test]
-    fn log_to_disk_defaults_to_enabled_for_an_older_section() {
-        let decoded: Settings =
-            serde_json::from_str(r#"{"version":1,"theme":"dark"}"#).expect("settings decode");
-        assert!(
-            decoded.log_to_disk,
-            "a section written before the field existed must keep logging to disk"
-        );
     }
 
     #[test]

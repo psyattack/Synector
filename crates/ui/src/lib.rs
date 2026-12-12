@@ -356,6 +356,7 @@ impl SynectorApp {
             persist_window_state(ws);
         }
         self.state.cleanup_on_exit();
+        synector_core::logging::flush();
     }
 }
 

@@ -50,10 +50,9 @@ pub fn request_shutdown() {
     DAEMON_SHUTDOWN.request();
     // The tray message loop blocks in `GetMessageW` and only re-checks its run flag after a
     // message, so a shutdown requested from another thread (the IPC `ShutdownDaemon` handler) has
-    // to stop the flag and wake the loop. Hiding the icon posts that wake-up message and is a
-    // no-op for a process that is already exiting; in headless mode there is no window at all.
+    // to stop the flag and wake the loop. In headless mode there is no window at all.
     crate::tray::RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
-    crate::tray::set_tray_visible(false);
+    crate::tray::wake_message_loop();
 }
 
 pub(super) fn wait_for_shutdown_request() {
@@ -72,4 +71,5 @@ pub(crate) fn run_shutdown_sequence(
     stop_engine();
     hide_overlays();
     flush_state();
+    synector_core::logging::flush();
 }

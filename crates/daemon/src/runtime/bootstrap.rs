@@ -1,4 +1,3 @@
-use synector_platform::runtime_env::{launching_gui_exe, record_launching_gui_exe};
 use super::loops;
 use super::shutdown::{request_shutdown, run_shutdown_sequence, wait_for_shutdown_request};
 use synector_core::config::AppConfig;
@@ -6,15 +5,12 @@ use crate::engine::DaemonEngine;
 use crate::hotkeys;
 use crate::ipc_server::IpcServer;
 use crate::overlay_manager;
-use synector_platform::pe_mask;
 use crate::rule_call;
 use crate::tray::TrayManager;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub(crate) fn run() {
-    record_launch();
-
     let _instance_guard = match synector_platform::single_instance::SingleInstanceGuard::acquire_daemon() {
         Some(guard) => guard,
         None => {
@@ -61,22 +57,9 @@ pub(crate) fn run() {
 
     log_service_started();
 
-    run_tray_or_headless(&rt, Arc::clone(&engine), &config);
+    run_tray_or_headless(&rt, Arc::clone(&engine));
 
     shutdown(&rt, engine);
-}
-
-fn record_launch() {
-    let args: Vec<String> = std::env::args().collect();
-    record_launching_gui_exe(&args);
-    // Recorded once here; the updater targets this executable for a portable update while this
-    // daemon runs as the masked copy, even after the GUI window is gone.
-    if let Some(gui_exe) = launching_gui_exe() {
-        synector_core::logging::debug(
-            "DAEMON",
-            &format!("Launched by GUI executable: {}", gui_exe.display()),
-        );
-    }
 }
 
 fn log_startup() {
@@ -117,35 +100,11 @@ fn prepare_state() -> AppConfig {
         && !cfg!(test)
         && !synector_platform::autorun::is_autorun_enabled(synector_platform::autorun::APP_NAME)
     {
-        let _ = synector_platform::autorun::set_autorun_with_mask(
-            synector_platform::autorun::APP_NAME,
-            true,
-            config.mask_daemon_process,
-        );
+        let _ = synector_platform::autorun::set_autorun(synector_platform::autorun::APP_NAME, true);
     }
 
-    // Reconcile state that can outlive an update or an installation: a stale masked daemon copy
-    // and an autostart task pointing at an old portable location.
-    if config.mask_daemon_process {
-        if let Err(err) = pe_mask::prepare_masked_daemon() {
-            // The daemon keeps running unmasked; make the fallback visible instead of silently
-            // appearing as a successful masked deployment.
-            synector_core::logging::error(
-                "DAEMON",
-                &format!("Could not prepare the masked daemon image; running unmasked: {err}"),
-            );
-        }
-    } else if !pe_mask::running_from_masked_copy() {
-        // Masking was disabled while a masked copy from an earlier run is still deployed. This
-        // daemon is not that copy, so the stale image can be removed here.
-        pe_mask::cleanup_masked_daemon();
-    } else {
-        synector_core::logging::debug(
-            "DAEMON",
-            "Masking is disabled but this daemon is the masked copy; keeping the running image",
-        );
-    }
-    synector_platform::autorun::ensure_autorun_target_current(config.mask_daemon_process);
+    // Reconcile an autostart task that points at an old portable location.
+    synector_platform::autorun::ensure_autorun_target_current();
 
     config
 }
@@ -289,19 +248,9 @@ fn log_service_started() {
     println!("[DAEMON] Service started. 0.0% CPU, listening on Named Pipe.");
 }
 
-fn run_tray_or_headless(
-    rt: &tokio::runtime::Runtime,
-    engine: Arc<Mutex<DaemonEngine>>,
-    config: &AppConfig,
-) {
+fn run_tray_or_headless(rt: &tokio::runtime::Runtime, engine: Arc<Mutex<DaemonEngine>>) {
     // Run native Win32 Tray on main thread
-    match TrayManager::new(
-        config.tray_icon_path.clone(),
-        config.hide_tray_icon,
-        config.mask_daemon_process,
-        Arc::clone(&engine),
-        rt.handle().clone(),
-    ) {
+    match TrayManager::new(Arc::clone(&engine), rt.handle().clone()) {
         Ok(tray) => {
             tray.run_message_loop();
             // The tray message loop ends only on an explicit shutdown request.

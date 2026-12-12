@@ -47,7 +47,7 @@ link the CLI crate, and a crate must not reach into a layer above it.
 |---|---|
 | `src/` (the `Synector` package) | Application entry and runtime dispatch: `main.rs`, `src/app/`, `build.rs` (icon, VERSIONINFO, manifest). |
 | `synector-core` (`crates/core`) | Rule model and schema, persisted configuration, IPC protocol, localization, logging, structural validation, share codes, the command-line vocabulary and the action wall-clock ceilings. |
-| `synector-platform` (`crates/platform`) | Everything that talks to Windows for both tiers: input simulation, audio endpoints, process control and inspection, telemetry, monitors, overlay live text, clipboard, icons, autostart, the single-instance guard, process masking, the bounded subprocess runner and update discovery/staging. |
+| `synector-platform` (`crates/platform`) | Everything that talks to Windows for both tiers: input simulation, audio endpoints, process control and inspection, telemetry, monitors, overlay live text, clipboard, icons, autostart, the single-instance guard, the bounded subprocess runner and update discovery/staging. |
 | `synector-daemon` (`crates/daemon`) | Rule engine, triggers, runtime state, IPC server, tray, Lua runtime and update application. |
 | `synector-ui` (`crates/ui`) | eframe/egui rendering tree: rule builder, studios, overlay windows, theme and GUI state. |
 | `synector-cli` (`crates/cli`) | Console CLI executable and rule-authoring implementation: argument parsing, commands, schema/template discovery, offline/daemon write paths, share import/export, and its own Windows resources. |

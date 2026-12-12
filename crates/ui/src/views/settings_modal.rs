@@ -5,7 +5,7 @@
 
 use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use crate::components::modal::{render_modal_header, Modal, ModalHeader};
-use crate::components::widgets::{self, Kind};
+use crate::components::widgets;
 use crate::state::GuiState;
 use crate::theme::{self, Palette, Tokens};
 use synector_core::i18n::Strings;
@@ -16,56 +16,29 @@ use synector_core::i18n::Strings;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SettingsRow {
     Autorun,
-    TrayIcon,
-    HideTrayIcon,
-    MaskDaemon,
-    DiskLogging,
+    UpdatesOnStartup,
+    AutoInstallUpdates,
     Language,
     Theme,
     Accent,
-    UpdatesOnStartup,
-    AutoInstallUpdates,
 }
 
 impl SettingsRow {
     /// Every row exactly once, for the page-order and catalog-text guards in the tests.
     #[cfg(test)]
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 6] = [
         Self::Autorun,
-        Self::TrayIcon,
-        Self::HideTrayIcon,
-        Self::MaskDaemon,
-        Self::DiskLogging,
+        Self::UpdatesOnStartup,
+        Self::AutoInstallUpdates,
         Self::Language,
         Self::Theme,
         Self::Accent,
-        Self::UpdatesOnStartup,
-        Self::AutoInstallUpdates,
     ];
 
     /// Title and description the row shows, both from the catalog.
     fn text(self, loc: &Strings) -> (&'static str, String) {
         match self {
             Self::Autorun => (loc.settings_autorun_title, loc.settings_autorun_desc.to_string()),
-            Self::TrayIcon => (
-                loc.settings_tray_icon_title,
-                loc.settings_tray_icon_desc.to_string(),
-            ),
-            Self::HideTrayIcon => (
-                loc.settings_hide_tray_icon_title,
-                loc.settings_hide_tray_icon_desc.to_string(),
-            ),
-            Self::MaskDaemon => (
-                loc.settings_mask_daemon_title,
-                loc.settings_mask_daemon_desc.to_string(),
-            ),
-            Self::DiskLogging => (
-                loc.settings_logging_title,
-                loc.settings_logging_desc.to_string(),
-            ),
-            Self::Language => (loc.settings_language_title, loc.settings_language_desc.to_string()),
-            Self::Theme => (loc.settings_theme_title, loc.settings_theme_desc.to_string()),
-            Self::Accent => (loc.settings_accent_title, loc.settings_accent_desc.to_string()),
             Self::UpdatesOnStartup => (
                 loc.settings_updates_startup_title,
                 loc.settings_updates_startup_desc.to_string(),
@@ -74,6 +47,9 @@ impl SettingsRow {
                 loc.settings_updates_auto_install_title,
                 loc.settings_updates_auto_install_desc.to_string(),
             ),
+            Self::Language => (loc.settings_language_title, loc.settings_language_desc.to_string()),
+            Self::Theme => (loc.settings_theme_title, loc.settings_theme_desc.to_string()),
+            Self::Accent => (loc.settings_accent_title, loc.settings_accent_desc.to_string()),
         }
     }
 
@@ -93,15 +69,11 @@ impl SettingsRow {
 enum SettingsSection {
     General,
     Appearance,
-    Updates,
 }
 
 /// The page order the renderer walks. The search field walks the same table.
-const SETTINGS_SECTIONS: [SettingsSection; 3] = [
-    SettingsSection::General,
-    SettingsSection::Appearance,
-    SettingsSection::Updates,
-];
+const SETTINGS_SECTIONS: [SettingsSection; 2] =
+    [SettingsSection::General, SettingsSection::Appearance];
 
 /// Vertical gap between the blocks, and therefore also between the search field and the first
 /// block: the field hands this spacing to the layout, so the page keeps one rhythm.
@@ -114,7 +86,6 @@ impl SettingsSection {
         match self {
             Self::General => loc.settings_section_general,
             Self::Appearance => loc.settings_section_appearance,
-            Self::Updates => loc.settings_section_updates,
         }
     }
 
@@ -122,19 +93,13 @@ impl SettingsSection {
         match self {
             Self::General => &[
                 SettingsRow::Autorun,
-                SettingsRow::TrayIcon,
-                SettingsRow::HideTrayIcon,
-                SettingsRow::MaskDaemon,
-                SettingsRow::DiskLogging,
+                SettingsRow::UpdatesOnStartup,
+                SettingsRow::AutoInstallUpdates,
             ],
             Self::Appearance => &[
                 SettingsRow::Language,
                 SettingsRow::Theme,
                 SettingsRow::Accent,
-            ],
-            Self::Updates => &[
-                SettingsRow::UpdatesOnStartup,
-                SettingsRow::AutoInstallUpdates,
             ],
         }
     }
@@ -288,7 +253,7 @@ pub(crate) fn render_settings_body(ui: &mut Ui, state: &mut GuiState) {
     if changes.config {
         // The write runs on the IPC worker; the draft survives until the daemon confirms the
         // exact revision, so a failed or slow write never loses the edit or claims success.
-        let revision = state.request_save_settings(cfg.clone(), changes.mask);
+        let revision = state.request_save_settings(cfg.clone());
         ui.data_mut(|d| {
             d.insert_temp(
                 pending_settings_id(),
@@ -345,13 +310,10 @@ fn accent_editor_id() -> egui::Id {
     egui::Id::unique("settings-accent-editor")
 }
 
-/// Which settings edits a frame produced: `config` asks for a write at the end of the frame,
-/// `mask` additionally asks for the restart notice (masking is applied only when the daemon
-/// starts).
+/// Which settings edits a frame produced: `config` asks for a write at the end of the frame.
 #[derive(Default)]
 struct SettingsChanges {
     config: bool,
-    mask: bool,
 }
 
 /// One settings write awaiting its result. The revision lets a confirmation drop exactly the
@@ -478,33 +440,6 @@ fn render_row_control(ui: &mut Ui, row: SettingsRow, ctx: &mut RowContext<'_>) {
                 ctx.state.toggle_autorun(autorun_val);
             }
         }
-        SettingsRow::TrayIcon => {
-            render_tray_icon_control(ui, ctx.state, ctx.cfg, ctx.changes, ctx.t, ctx.loc)
-        }
-        SettingsRow::HideTrayIcon => {
-            if widgets::toggle_switch(ui, &mut ctx.cfg.hide_tray_icon).changed() {
-                ctx.changes.config = true;
-            }
-        }
-        // The daemon applies masking deployment only at start-up, and `ShutdownDaemon` also posts
-        // WM_CLOSE to this GUI window (dropping unsaved drafts). The view therefore persists the
-        // preference through the normal commit path and tells the user a restart is required; it
-        // never stops the daemon from the frame thread.
-        SettingsRow::MaskDaemon => {
-            if widgets::toggle_switch(ui, &mut ctx.cfg.mask_daemon_process).changed() {
-                ctx.changes.config = true;
-                ctx.changes.mask = true;
-            }
-        }
-        // Disabling takes effect in this process immediately and in the daemon when it saves the
-        // section; the log files already written are left alone, and turning the switch back on
-        // resumes appending to the same day's file.
-        SettingsRow::DiskLogging => {
-            if widgets::toggle_switch(ui, &mut ctx.cfg.log_to_disk).changed() {
-                ctx.changes.config = true;
-                synector_core::logging::set_disk_logging_enabled(ctx.cfg.log_to_disk);
-            }
-        }
         SettingsRow::Language => {
             render_language_control(ui, ctx.state, ctx.cfg, &mut ctx.changes.config, ctx.loc)
         }
@@ -532,194 +467,6 @@ fn render_row_control(ui: &mut Ui, row: SettingsRow, ctx: &mut RowContext<'_>) {
             });
         }
     }
-}
-
-/// Editable text and validation state of the tray-icon path field, kept in egui's temporary
-/// data so typing is not persisted until the field loses focus.
-#[derive(Clone, Default)]
-struct TrayIconPathEdit {
-    text: String,
-    invalid: bool,
-}
-
-/// Why a typed tray-icon path cannot be stored.
-#[derive(Debug, PartialEq, Eq)]
-enum TrayIconPathError {
-    /// The file does not exist (the daemon would silently fall back to the default icon).
-    Missing,
-    /// The extension is not one the daemon's icon loader understands.
-    Unsupported,
-}
-
-/// Validates a typed tray-icon path with the same rules the daemon's loader applies: the file
-/// must exist and be an `.ico`, `.exe` or `.dll`. Returns the normalized value to persist,
-/// `None` for an empty field, or the reason it was rejected.
-fn validate_tray_icon_path(raw: &str) -> Result<Option<String>, TrayIconPathError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    let path = std::path::Path::new(trimmed);
-    // The daemon expands `%VAR%` segments before loading, so such a path cannot be checked
-    // for existence here; only its extension is validated.
-    if !trimmed.contains('%') && !path.is_file() {
-        return Err(TrayIconPathError::Missing);
-    }
-    let supported = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "ico" | "exe" | "dll"));
-    if !supported {
-        return Err(TrayIconPathError::Unsupported);
-    }
-    Ok(Some(trimmed.to_string()))
-}
-
-/// Tray-icon row: a live thumbnail of the effective icon, the editable path and the reset button.
-fn render_tray_icon_control(
-    ui: &mut Ui,
-    state: &mut GuiState,
-    cfg: &mut synector_core::config::Settings,
-    changes: &mut SettingsChanges,
-    t: &Tokens,
-    loc: &Strings,
-) {
-    let edit_id = egui::Id::unique("settings_tray_icon_edit");
-    let input_id = egui::Id::unique("settings_tray_icon_input");
-    let mut edit = ui.data(|d| d.get_temp::<TrayIconPathEdit>(edit_id)).unwrap_or_default();
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-
-        // Live preview button matching the exact size of the input line next to it.
-        let control_h = theme::control_height(ui);
-        let preview_size = vec2(control_h, control_h);
-        let (p_rect, p_resp) = ui.allocate_exact_size(preview_size, Sense::click());
-        let p_hovered = p_resp.hovered();
-        let p_stroke = if p_hovered { Stroke::new(1.0, t.line_strong) } else { t.hairline() };
-        ui.painter().rect(p_rect, t.card_corner(), t.bg, p_stroke, egui::StrokeKind::Inside);
-
-        let mut icon_rendered = false;
-        if let Some(ref path) = cfg.tray_icon_path {
-            if let Some(tex) = state.icon_cache.get_icon_from_path(ui.ctx(), path) {
-                let img_rect = Rect::from_center_size(p_rect.center(), vec2(22.0, 22.0));
-                ui.painter().image(
-                    tex.id(),
-                    img_rect,
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-                icon_rendered = true;
-            }
-        }
-
-        // By default, display the official application logo icon (not a simple glyph)
-        if !icon_rendered {
-            if let Some(app_tex) = state.icon_cache.get_app_icon(ui.ctx()) {
-                let img_rect = Rect::from_center_size(p_rect.center(), vec2(22.0, 22.0));
-                ui.painter().image(
-                    app_tex.id(),
-                    img_rect,
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-                icon_rendered = true;
-            }
-        }
-
-        if !icon_rendered {
-            let icon_glyph = egui_phosphor::regular::APP_WINDOW;
-            let galley = egui::WidgetText::from(
-                egui::RichText::new(icon_glyph)
-                    .font(egui::FontId::new(16.0, theme::phosphor()))
-                    .color(t.muted),
-            ).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::FontSelection::Default);
-            widgets::paint_centred(ui, p_rect, galley, t.muted);
-        }
-
-        // Clicking the preview box opens the file picker
-        if p_resp
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-        {
-            if let Some(file) = rfd::FileDialog::new()
-                .add_filter(loc.settings_tray_icon_filter, &["ico", "exe", "dll"])
-                .pick_file()
-            {
-                let picked = file.to_string_lossy().to_string();
-                cfg.tray_icon_path = Some(picked.clone());
-                edit.text = picked;
-                edit.invalid = false;
-                changes.config = true;
-            }
-        }
-
-        let has_reset = cfg.tray_icon_path.is_some();
-        let reset_w = if has_reset {
-            widgets::button_width(ui, loc.settings_btn_reset, 0.0) + 8.0
-        } else {
-            0.0
-        };
-        let input_w = (ui.available_width() - reset_w - 8.0).clamp(60.0, 240.0);
-
-        // The typed path is committed on focus loss / Enter instead of on every keystroke:
-        // each keystroke used to persist settings.json and reload the tray icon. The draft
-        // lives in egui's temporary data so the field does not jump back while being typed.
-        let focused = ui.memory(|m| m.has_focus(input_id));
-        let stored = cfg.tray_icon_path.clone().unwrap_or_default();
-        let mut path = if focused || edit.invalid { edit.text.clone() } else { stored.clone() };
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut path)
-                .id(input_id)
-                .hint_text(loc.settings_tray_icon_placeholder)
-                .desired_width(input_w)
-                .min_size(vec2(input_w, control_h))
-                .align(egui::Align2::LEFT_CENTER)
-                .margin(vec2(8.0, 6.0)),
-        );
-        if response.changed() {
-            edit.text = path.clone();
-            edit.invalid = false;
-        }
-        if response.lost_focus() {
-            match validate_tray_icon_path(&path) {
-                Ok(next) if next != cfg.tray_icon_path => {
-                    cfg.tray_icon_path = next;
-                    edit.invalid = false;
-                    changes.config = true;
-                }
-                Ok(_) => edit.invalid = false,
-                Err(_) => {
-                    // Keep the rejected text in the field (outlined in red) so the user can
-                    // correct it, and report why it was not stored.
-                    edit.text = path.clone();
-                    edit.invalid = true;
-                    synector_core::logging::warn("GUI", "Rejected an invalid tray icon path");
-                    state.set_toast(loc.settings_tray_icon_invalid);
-                }
-            }
-        }
-        if !focused && !edit.invalid {
-            edit.text = stored;
-        }
-        if edit.invalid {
-            ui.painter().rect_stroke(
-                response.rect,
-                t.card_corner(),
-                Stroke::new(1.0, t.bad),
-                egui::StrokeKind::Inside,
-            );
-        }
-
-        if has_reset && widgets::button(ui, loc.settings_btn_reset, Kind::Secondary, 0.0).clicked() {
-            cfg.tray_icon_path = None;
-            edit.text.clear();
-            edit.invalid = false;
-            changes.config = true;
-        }
-    });
-
-    ui.data_mut(|d| d.insert_temp(edit_id, edit));
 }
 
 /// Interface language row.
@@ -1464,85 +1211,6 @@ mod tests {
         assert_ne!(en.settings_language_ru_desc, ru.settings_language_ru_desc);
     }
 
-    /// U03-007: typing is not persisted; only an existing icon file with a supported extension
-    /// is accepted on commit.
-    #[test]
-    fn test_validate_tray_icon_path_accepts_only_existing_icon_files() {
-        let dir = std::env::temp_dir().join(format!("synector-tray-icon-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        let icon = dir.join("icon.ico");
-        std::fs::write(&icon, b"stub").expect("write icon");
-        let upper = dir.join("ICON.ICO");
-        std::fs::write(&upper, b"stub").expect("write upper-case icon");
-        let text = dir.join("icon.txt");
-        std::fs::write(&text, b"stub").expect("write text file");
-
-        assert_eq!(validate_tray_icon_path(""), Ok(None));
-        assert_eq!(validate_tray_icon_path("   "), Ok(None));
-        assert_eq!(
-            validate_tray_icon_path(&format!("  {}  ", icon.display())),
-            Ok(Some(icon.display().to_string()))
-        );
-        assert!(
-            matches!(validate_tray_icon_path(&upper.display().to_string()), Ok(Some(_))),
-            "extensions are case-insensitive like the icon loader"
-        );
-        assert_eq!(
-            validate_tray_icon_path(&text.display().to_string()),
-            Err(TrayIconPathError::Unsupported)
-        );
-        assert_eq!(
-            validate_tray_icon_path("%USERPROFILE%\\icon.ico"),
-            Ok(Some("%USERPROFILE%\\icon.ico".to_string())),
-            "the daemon expands %VAR% paths, so they are stored without an existence check"
-        );
-        assert_eq!(
-            validate_tray_icon_path(&dir.join("missing.ico").display().to_string()),
-            Err(TrayIconPathError::Missing)
-        );
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// I18N-GAP: the tray-icon file dialog filter is a catalog value, not a view literal.
-    #[test]
-    fn test_tray_icon_dialog_filter_comes_from_the_catalog() {
-        let en = synector_core::i18n::get(synector_core::i18n::Language::English);
-        let ru = synector_core::i18n::get(synector_core::i18n::Language::Russian);
-        assert_eq!(en.settings_tray_icon_filter, concat!("Icons & ", "Executables"));
-        assert_ne!(en.settings_tray_icon_filter, ru.settings_tray_icon_filter);
-        let source = include_str!("settings_modal.rs");
-        assert!(
-            !source.contains(concat!("\"Icons & ", "Executables\"")),
-            "the native dialog filter literal is back in the view"
-        );
-    }
-
-    /// U03-NEW-01: the mask row and its commit path must never request a daemon shutdown. That
-    /// request also posts WM_CLOSE to this GUI window and would drop unsaved drafts; masking is
-    /// applied on the next daemon start instead. The needle is built with `concat!` so the scan
-    /// cannot match this test, and the scan stops at `#[cfg(test)]` and skips comment lines
-    /// (the row's explanatory comment names the request).
-    #[test]
-    fn test_mask_setting_never_requests_a_daemon_shutdown() {
-        let source = include_str!("settings_modal.rs");
-        let production = source
-            .split_once("#[cfg(test)]")
-            .map(|(production, _)| production)
-            .unwrap_or(source);
-        let production = production
-            .lines()
-            .filter(|line| !line.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let shutdown_request = concat!("Shutdown", "Daemon");
-        assert!(
-            !production.contains(shutdown_request),
-            "the settings view must not stop the daemon: masking applies on the next start and \
-             {shutdown_request} also closes the GUI, dropping unsaved drafts"
-        );
-    }
 
     /// SPACING: the gap from the search field to the first block is the gap the blocks keep
     /// between each other, so the field does not float above the page.

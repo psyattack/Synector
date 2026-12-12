@@ -143,17 +143,8 @@ pub struct Strings {
     pub settings_search_empty: &'static str,
     pub settings_section_general: &'static str,
     pub settings_section_appearance: &'static str,
-    pub settings_section_updates: &'static str,
     pub settings_autorun_title: &'static str,
     pub settings_autorun_desc: &'static str,
-    pub settings_tray_icon_title: &'static str,
-    pub settings_tray_icon_desc: &'static str,
-    pub settings_hide_tray_icon_title: &'static str,
-    pub settings_hide_tray_icon_desc: &'static str,
-    pub settings_mask_daemon_title: &'static str,
-    pub settings_mask_daemon_desc: &'static str,
-    pub settings_logging_title: &'static str,
-    pub settings_logging_desc: &'static str,
     pub settings_language_title: &'static str,
     pub settings_language_desc: &'static str,
     pub settings_theme_title: &'static str,
@@ -163,8 +154,6 @@ pub struct Strings {
     pub settings_updates_auto_install_title: &'static str,
     pub settings_updates_auto_install_desc: &'static str,
     pub settings_btn_browse: &'static str,
-    pub settings_btn_reset: &'static str,
-    pub settings_tray_icon_placeholder: &'static str,
     pub settings_theme_dark: &'static str,
     pub settings_theme_light: &'static str,
     pub settings_theme_follow_title: &'static str,
@@ -1658,9 +1647,7 @@ pub struct Strings {
     // Settings view (U03-004 + SETTINGS-UI needs)
     pub settings_language_en_desc: &'static str,
     pub settings_language_ru_desc: &'static str,
-    pub settings_mask_restart_required: &'static str,
     pub toast_settings_save_failed: &'static str,
-    pub settings_tray_icon_invalid: &'static str,
 
     // Macro studio (U03-008 / U05-010)
     pub macro_studio_custom_preset_name: &'static str,
@@ -1715,9 +1702,6 @@ pub struct Strings {
     pub rules_brief_cond_any_file: &'static str,
     pub rules_brief_cond_any_res: &'static str,
     pub rules_brief_cond_any_rule: &'static str,
-
-    // I18N-GAP: settings tray-icon filter recorded by CONV-SMALL-A ("Out-of-scope handoff")
-    pub settings_tray_icon_filter: &'static str,
 
     // I18N-GAP: GUI state update/offline details recorded by CONV-SMALL-B ("Unmapped")
     pub toast_update_failed_unexpected: &'static str,

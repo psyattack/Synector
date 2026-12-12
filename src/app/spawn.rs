@@ -1,8 +1,8 @@
-//! Background-daemon start-up: the serialized spawn guard, masked-image preparation and the pipe
-//! wait that proves the daemon is ready before the GUI connects.
+//! Background-daemon start-up: the serialized spawn guard and the pipe wait that proves the daemon
+//! is ready before the GUI connects.
 //!
-//! The child argument list is written here — `--daemon --spawned-by-gui [--gui-exe <path>]
-//! [--no-elevate]` — and is checked against the shared runtime vocabulary by the tests.
+//! The child argument list is written here — `--daemon --spawned-by-gui [--no-elevate]` — and is
+//! checked against the shared runtime vocabulary by the tests.
 
 use std::env;
 use std::process::Command;
@@ -21,10 +21,10 @@ const DAEMON_START_POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// `no_elevate` is the user's `--no-elevate` opt-out, computed once by the launch context: it
 /// must cover the whole process tree, not just the GUI, so the child inherits it.
 ///
-/// Check, masked-image preparation and spawn are serialized behind a short-lived named mutex, so
-/// two concurrent launches (double-click, or the mask-switch worker racing start-up) cannot both
-/// spawn a daemon. The child is inspected while the pipe is awaited, so a failed or immediately
-/// exited daemon is reported instead of silently opening a disconnected GUI.
+/// Check and spawn are serialized behind a short-lived named mutex, so two concurrent launches
+/// (double-click, or a second start racing start-up) cannot both spawn a daemon. The child is
+/// inspected while the pipe is awaited, so a failed or immediately exited daemon is reported
+/// instead of silently opening a disconnected GUI.
 pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
     if IpcClient::is_daemon_running() {
         synector_core::logging::debug("DAEMON", "Background daemon is already running");
@@ -45,18 +45,7 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
         return Ok(());
     }
 
-    let mask_daemon_process = synector_core::config::Settings::read().mask_daemon_process;
-    let exe_path = if mask_daemon_process {
-        synector_platform::pe_mask::prepare_masked_daemon().unwrap_or_else(|err| {
-            synector_core::logging::warn(
-                "DAEMON",
-                &format!("Could not prepare masked daemon image: {err}"),
-            );
-            env::current_exe().unwrap_or_default()
-        })
-    } else {
-        env::current_exe().unwrap_or_default()
-    };
+    let exe_path = env::current_exe().unwrap_or_default();
 
     if !exe_path.exists() {
         synector_core::logging::error(
@@ -73,10 +62,7 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
     }
 
     let mut cmd = Command::new(&exe_path);
-    cmd.args(daemon_spawn_arguments(
-        env::current_exe().ok().as_deref(),
-        no_elevate,
-    ));
+    cmd.args(daemon_spawn_arguments(no_elevate));
     cmd.stdin(std::process::Stdio::null());
     cmd.stdout(std::process::Stdio::null());
     cmd.stderr(std::process::Stdio::null());
@@ -99,8 +85,7 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
     );
 
     // Wait for the pipe to become available, but notice a child that already exited (lost
-    // single-instance race, failed masked-image copy, config failure) instead of waiting out
-    // the whole timeout.
+    // single-instance race, configuration failure) instead of waiting out the whole timeout.
     let deadline = Instant::now() + DAEMON_START_TIMEOUT;
     while Instant::now() < deadline {
         if IpcClient::is_daemon_running() {
@@ -127,22 +112,11 @@ pub(crate) fn ensure_daemon_running(no_elevate: bool) -> Result<(), String> {
 }
 
 /// Arguments for the background daemon child.
-///
-/// `--gui-exe` hands the launching GUI executable to the daemon so the updater can replace the
-/// real executable for a portable installation with process masking: the daemon then runs from
-/// the masked copy, which is only a cache, and the GUI window may already be closed.
-fn daemon_spawn_arguments(
-    gui_exe: Option<&std::path::Path>,
-    no_elevate: bool,
-) -> Vec<std::ffi::OsString> {
+fn daemon_spawn_arguments(no_elevate: bool) -> Vec<std::ffi::OsString> {
     let mut arguments: Vec<std::ffi::OsString> = vec![
         synector_core::arg_spellings::DAEMON.into(),
         synector_core::arg_spellings::SPAWNED_BY_GUI.into(),
     ];
-    if let Some(gui_exe) = gui_exe {
-        arguments.push(synector_core::arg_spellings::GUI_EXE.into());
-        arguments.push(gui_exe.as_os_str().to_owned());
-    }
     // The user's --no-elevate opt-out must cover the whole process tree, not just the GUI.
     if no_elevate {
         arguments.push(synector_core::arg_spellings::NO_ELEVATE.into());
@@ -163,30 +137,13 @@ fn wait_for_daemon_pipe(timeout: Duration) -> Option<()> {
 
 #[cfg(test)]
 mod tests {
-    /// The packaged image carries the application icon from uild.rs, so the pass that produces
-    /// the masked daemon copy must find and remove it. The test lives in the binary package
-    /// because only its targets are linked with those resources.
-    #[test]
-    fn test_strip_pe_icon_roundtrip_on_the_packaged_image() {
-        let Ok(current) = std::env::current_exe() else {
-            return;
-        };
-        let temp = std::env::temp_dir().join(format!("synector_pe_icon_{}.exe", std::process::id()));
-        if std::fs::copy(&current, &temp).is_err() {
-            return;
-        }
-        let stripped = synector_platform::pe_mask::strip_pe_icon(&temp);
-        let _ = std::fs::remove_file(&temp);
-        assert!(stripped, "the packaged image must carry an icon resource to strip");
-    }
-
     use super::*;
     use crate::app::args::{validate_runtime_arguments, LaunchContext};
 
-    fn daemon_child_launch(gui_exe: Option<&std::path::Path>, no_elevate: bool) -> LaunchContext {
+    fn daemon_child_launch(no_elevate: bool) -> LaunchContext {
         let mut process_argv = vec!["Synector.exe".to_string()];
         process_argv.extend(
-            daemon_spawn_arguments(gui_exe, no_elevate)
+            daemon_spawn_arguments(no_elevate)
                 .iter()
                 .map(|argument| argument.to_string_lossy().into_owned()),
         );
@@ -196,53 +153,16 @@ mod tests {
     #[test]
     fn test_daemon_spawn_arguments_pass_runtime_argument_validation() {
         // The daemon child must never be rejected by the runtime check: it is spawned with
-        // --daemon --spawned-by-gui [--gui-exe <path>] [--no-elevate].
-        let gui_exe = std::path::Path::new("C:\\Program Files\\Synector\\Synector.exe");
+        // --daemon --spawned-by-gui [--no-elevate].
         for no_elevate in [false, true] {
-            let launch = daemon_child_launch(Some(gui_exe), no_elevate);
+            let launch = daemon_child_launch(no_elevate);
             assert_eq!(validate_runtime_arguments(launch.argv()), Ok(()));
             // The child lands on the daemon path with the opt-out propagated.
             assert!(launch.is_daemon());
             assert_eq!(launch.no_elevate(), no_elevate);
         }
         assert_eq!(
-            validate_runtime_arguments(daemon_child_launch(None, false).argv()),
-            Ok(())
-        );
-    }
-
-    #[test]
-    fn test_daemon_spawn_arguments_pass_the_launching_gui_exe() {
-        let gui_exe = std::path::Path::new("C:\\Program Files\\Synector\\Synector.exe");
-        let spawn = daemon_spawn_arguments(Some(gui_exe), false);
-        assert_eq!(
-            spawn,
-            vec![
-                std::ffi::OsString::from("--daemon"),
-                std::ffi::OsString::from("--spawned-by-gui"),
-                std::ffi::OsString::from("--gui-exe"),
-                gui_exe.as_os_str().to_owned(),
-            ]
-        );
-
-        // The daemon parser must recover exactly the path the GUI passed, spaces included.
-        let daemon_argv: Vec<String> = spawn
-            .iter()
-            .map(|argument| argument.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(
-            synector_platform::runtime_env::parse_gui_exe_argument(&daemon_argv).as_deref(),
-            Some(gui_exe)
-        );
-
-        // --no-elevate still covers the daemon process and does not disturb the path.
-        let spawn = daemon_spawn_arguments(Some(gui_exe), true);
-        assert_eq!(spawn.last(), Some(&std::ffi::OsString::from("--no-elevate")));
-        assert_eq!(spawn.get(2), Some(&std::ffi::OsString::from("--gui-exe")));
-
-        // Without a resolvable GUI path no dangling empty --gui-exe value is emitted.
-        assert_eq!(
-            daemon_spawn_arguments(None, false),
+            daemon_spawn_arguments(false),
             vec![
                 std::ffi::OsString::from("--daemon"),
                 std::ffi::OsString::from("--spawned-by-gui"),

@@ -7,13 +7,11 @@
 //! in place, a notice line explains the restart and the newest events stay at the end, so the name
 //! never changes, no extra files appear and one chatty rule cannot produce an unbounded log.
 //!
-//! Disk logging can also be turned off entirely from Settings (`log_to_disk` in `settings.json`):
-//! the logger then drops every event and stops opening the daily file, while the files already on
-//! disk stay untouched — re-enabling resumes appending to the same day's file. [`init`] seeds the
-//! flag, so no process creates a log file for a run that started with logging disabled; the
-//! daemon and the GUI pass a runtime change to [`set_disk_logging_enabled`]. The environment
-//! variable stays an independent override: `SYNECTOR_LOG=off` disables logging even when the
-//! setting is on.
+//! Records are buffered in memory and written in batches ([`FLUSH_BYTES`] or [`FLUSH_INTERVAL`]),
+//! while `ERROR` and `WARN` records flush immediately; [`flush`] drains the buffer at a graceful
+//! exit. A chatty rule therefore costs one write per batch instead of one write per event, and the
+//! cross-process mutex is taken once per flush rather than once per record. `SYNECTOR_LOG=off`
+//! disables file logging for a process.
 //!
 //! The logger is dependency-free and must never take a process down: an I/O failure drops that
 //! event, the first failure of a day is reported once on stderr and the open is not retried
@@ -31,8 +29,8 @@ use std::any::Any;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, NaiveDate};
 
@@ -49,6 +47,14 @@ pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 /// Messages longer than this many characters are truncated before they are written.
 const MAX_MESSAGE_CHARS: usize = 4096;
+
+/// Pending lines are written in one batch once this many bytes accumulated. Small enough to keep
+/// a low-volume log close to real time, large enough that a busy process is not one write per line.
+const FLUSH_BYTES: usize = 8 * 1024;
+
+/// A pending batch is also written once this much time passed, so a line logged right before an
+/// idle period does not wait for [`FLUSH_BYTES`].
+const FLUSH_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Severity of a log event; also the filtering threshold configured through [`ENV_VAR`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -107,22 +113,30 @@ impl Level {
 }
 
 /// A logger bound to a directory. [`init`] installs the process-wide instance.
+///
+/// Records are buffered in memory and flushed in batches, so a chatty process does not issue one
+/// file write per event; `Error` and `Warn` records flush immediately so a failure or a panic is
+/// on disk even if the process never gets to a regular flush.
 pub struct Logger {
     dir: PathBuf,
     max_level: Level,
     max_file_bytes: u64,
-    /// Mirrors the `log_to_disk` setting: when off, events are dropped before they reach the file.
-    disk_enabled: AtomicBool,
     open: Mutex<Option<OpenLog>>,
     /// First I/O failure of the day. Until the date changes the open is not attempted again.
     failure: Mutex<Option<LogFailure>>,
+    /// Test-only: write every record at once so a test can read the file immediately.
+    flush_each_event: bool,
 }
 
 #[derive(Debug)]
 struct OpenLog {
     date: String,
+    /// Bytes already in the file; pending buffer bytes are not included until they are flushed.
     size: u64,
     file: File,
+    /// Complete lines waiting for the next flush.
+    buffer: Vec<u8>,
+    last_flush: Instant,
 }
 
 #[derive(Debug)]
@@ -190,15 +204,16 @@ mod cross_process {
 
 impl Logger {
     /// Creates a logger that will write into `dir`; the directory is created on the first write
-    /// or when [`init`] primes the daily file. Disk logging starts enabled.
+    /// or when [`init`] primes the daily file.
     pub fn new(dir: impl Into<PathBuf>, max_level: Level) -> Self {
         Self {
             dir: dir.into(),
             max_level,
             max_file_bytes: MAX_FILE_BYTES,
-            disk_enabled: AtomicBool::new(true),
             open: Mutex::new(None),
             failure: Mutex::new(None),
+            // Tests read the file right after a record; production batches the writes.
+            flush_each_event: cfg!(test),
         }
     }
 
@@ -208,9 +223,9 @@ impl Logger {
             dir: dir.into(),
             max_level,
             max_file_bytes,
-            disk_enabled: AtomicBool::new(true),
             open: Mutex::new(None),
             failure: Mutex::new(None),
+            flush_each_event: true,
         }
     }
 
@@ -219,20 +234,9 @@ impl Logger {
         self.max_level
     }
 
-    /// Turns writing to disk on or off. Disabling takes effect on the next event and leaves the
-    /// files already written untouched; enabling resumes appending to the current day's file.
-    pub fn set_disk_enabled(&self, enabled: bool) {
-        self.disk_enabled.store(enabled, Ordering::Relaxed);
-    }
-
-    /// Whether this logger currently writes events to disk.
-    pub fn disk_enabled(&self) -> bool {
-        self.disk_enabled.load(Ordering::Relaxed)
-    }
-
     /// Writes one event when `level` passes the configured threshold.
     pub fn log(&self, level: Level, category: &str, message: &str) {
-        if !self.disk_enabled() || !self.max_level.allows(level) {
+        if !self.max_level.allows(level) {
             return;
         }
         self.write(Local::now(), level, category, message);
@@ -244,19 +248,30 @@ impl Logger {
             return;
         }
         let line = format_line(&now, level, category, message);
-        let line_bytes = line.len() as u64 + 1;
 
-        // Serialize the whole append/compaction with the other Synector processes, so a
-        // compaction cannot truncate an event appended between its read and `set_len`.
-        let _file_lock = cross_process::lock();
         let mut open = self
             .open
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if open.as_ref().is_none_or(|current| current.date != date) {
-            match self.open_day(&date) {
+            // Finish the previous day before switching files.
+            if let Some(mut previous) = open.take() {
+                if let Err(error) = self.flush(&mut previous) {
+                    self.record_failure(
+                        &previous.date,
+                        &format!("cannot write to the daily log file: {error}"),
+                    );
+                    return;
+                }
+            }
+            let opened = {
+                // Opening, pruning and compaction are serialized with the other processes too.
+                let _file_lock = cross_process::lock();
+                self.open_day(&date)
+                    .inspect(|_| self.prune(now.date_naive()))
+            };
+            match opened {
                 Ok(current) => {
-                    self.prune(now.date_naive());
                     *open = Some(current);
                     self.clear_failure();
                 }
@@ -270,43 +285,72 @@ impl Logger {
             }
         }
 
-        let full = open.as_ref().is_some_and(|current| {
-            current.size > 0 && current.size.saturating_add(line_bytes) > self.max_file_bytes
-        });
-        if full {
-            let mut compact_error = None;
-            if let Some(current) = open.as_mut() {
-                // Another process may have compacted the file already; trust the handle, not the
-                // cached size, before dropping somebody else's fresh events.
-                if let Ok(metadata) = current.file.metadata() {
-                    current.size = metadata.len();
-                }
-                if current.size.saturating_add(line_bytes) > self.max_file_bytes {
-                    if let Err(error) = self.compact_file(current) {
-                        compact_error = Some(error);
-                    }
-                }
-            }
-            if let Some(error) = compact_error {
+        let Some(current) = open.as_mut() else {
+            return;
+        };
+        current.buffer.extend_from_slice(line.as_bytes());
+        current.buffer.push(b'\n');
+
+        // Error and warning records are flushed at once so a failure or a panic survives an
+        // abrupt exit; routine records ride the batch until it is large or a second old.
+        let flush_now = self.flush_each_event
+            || level <= Level::Warn
+            || current.buffer.len() >= FLUSH_BYTES
+            || current.last_flush.elapsed() >= FLUSH_INTERVAL
+            || current.size.saturating_add(current.buffer.len() as u64) > self.max_file_bytes;
+        if flush_now {
+            let date = current.date.clone();
+            if let Err(error) = self.flush(current) {
                 self.record_failure(
                     &date,
-                    &format!("cannot compact the daily log file: {error}"),
+                    &format!("cannot write to the daily log file: {error}"),
                 );
                 *open = None;
-                return;
             }
         }
+    }
 
-        let mut write_error = None;
-        if let Some(current) = open.as_mut() {
-            match writeln!(current.file, "{line}") {
-                Ok(()) => current.size = current.size.saturating_add(line_bytes),
-                Err(error) => write_error = Some(error),
+    /// Writes the pending batch of one open file. The cross-process lock covers the append and a
+    /// possible compaction, so another Synector process cannot truncate bytes appended between the
+    /// read and the rewrite.
+    fn flush(&self, open: &mut OpenLog) -> std::io::Result<()> {
+        open.last_flush = Instant::now();
+        if open.buffer.is_empty() {
+            return Ok(());
+        }
+        let _file_lock = cross_process::lock();
+        open.file.write_all(&open.buffer)?;
+        open.size = open.size.saturating_add(open.buffer.len() as u64);
+        open.buffer.clear();
+
+        if open.size >= self.max_file_bytes {
+            // Another process may have compacted the file already; trust the handle, not the
+            // cached size, before dropping somebody else's fresh events.
+            if let Ok(metadata) = open.file.metadata() {
+                open.size = metadata.len();
+            }
+            if open.size >= self.max_file_bytes {
+                self.compact_file(open)?;
             }
         }
-        if let Some(error) = write_error {
-            self.record_failure(&date, &format!("cannot write to the daily log file: {error}"));
-            *open = None;
+        Ok(())
+    }
+
+    /// Flushes the pending batch of the process-wide logger.
+    fn flush_pending(&self) {
+        let mut open = self
+            .open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(current) = open.as_mut() {
+            let date = current.date.clone();
+            if let Err(error) = self.flush(current) {
+                self.record_failure(
+                    &date,
+                    &format!("cannot write to the daily log file: {error}"),
+                );
+                *open = None;
+            }
         }
     }
 
@@ -383,6 +427,8 @@ impl Logger {
                 .create(true)
                 .append(true)
                 .open(self.path_for(date))?,
+            buffer: Vec::new(),
+            last_flush: Instant::now(),
         };
         open.size = open
             .file
@@ -473,13 +519,12 @@ impl Logger {
 
 static GLOBAL: OnceLock<Logger> = OnceLock::new();
 
-/// Installs the process-wide logger, reading the threshold from [`ENV_VAR`] and the
-/// `log_to_disk` setting from `settings.json`. Later calls are ignored, so every process can call
-/// it defensively.
+/// Installs the process-wide logger, reading the threshold from [`ENV_VAR`]. Later calls are
+/// ignored, so every process can call it defensively.
 ///
-/// The first call primes today's file unless logging is off (by environment or by setting): an
-/// unwritable logs directory is reported once on stderr and returned in the [`InitReport`], and
-/// the open is not retried until the next day.
+/// The first call primes today's file unless logging is off by environment: an unwritable logs
+/// directory is reported once on stderr and returned in the [`InitReport`], and the open is not
+/// retried until the next day.
 pub fn init() -> InitReport {
     let (max_level, problem) = match std::env::var(ENV_VAR) {
         Ok(raw) if !raw.trim().is_empty() => match Level::parse(&raw) {
@@ -496,16 +541,15 @@ pub fn init() -> InitReport {
     };
 
     if GLOBAL.get().is_none() {
-        // Each process reads the setting itself, so the daemon, the GUI, the CLI and an overlay
-        // window all agree without one having to notify the others at start-up. A missing or
-        // unreadable section keeps disk logging on, which matches the default.
-        let disk_enabled = crate::config::Settings::read().log_to_disk;
         let logger = Logger::new(log_dir(), max_level);
-        logger.set_disk_enabled(disk_enabled);
-        if max_level != Level::Off && disk_enabled {
+        if max_level != Level::Off {
             logger.prime();
         }
-        let _ = GLOBAL.set(logger);
+        if GLOBAL.set(logger).is_ok() && max_level != Level::Off && !cfg!(test) {
+            if let Some(logger) = GLOBAL.get() {
+                spawn_flush_timer(logger);
+            }
+        }
     }
     if let Some(problem) = problem {
         warn("LOGGING", &problem);
@@ -566,13 +610,23 @@ pub fn level() -> Level {
     GLOBAL.get().map_or(Level::Off, Logger::max_level)
 }
 
-/// Turns disk logging of the process-wide logger on or off. It applies the `log_to_disk` setting
-/// to this process at runtime: events stop reaching the file immediately, and the files already
-/// on disk stay untouched. A no-op before [`init`].
-pub fn set_disk_logging_enabled(enabled: bool) {
+/// Flushes buffered records of the process-wide logger. A no-op before [`init`].
+pub fn flush() {
     if let Some(logger) = GLOBAL.get() {
-        logger.set_disk_enabled(enabled);
+        logger.flush_pending();
     }
+}
+
+/// Starts the one detached timer that drains the buffer once per [`FLUSH_INTERVAL`], so a record
+/// logged right before an idle period reaches the file without waiting for the next event. The
+/// thread lives as long as the process and is intentionally never joined.
+fn spawn_flush_timer(logger: &'static Logger) {
+    let _ = std::thread::Builder::new()
+        .name("synector-log-flush".to_string())
+        .spawn(move || loop {
+            std::thread::sleep(FLUSH_INTERVAL);
+            logger.flush_pending();
+        });
 }
 
 /// Writes one event through the process-wide logger; a no-op before [`init`].
@@ -797,6 +851,45 @@ mod tests {
     }
 
     #[test]
+    fn test_info_records_wait_for_the_batch_flush() {
+        let (mut logger, dir) = temp_logger("batched", Level::Info);
+        logger.flush_each_event = false;
+        logger.log(Level::Info, "DAEMON", "buffered line");
+
+        let files = read_logs(&dir);
+        assert_eq!(files.len(), 1, "opening the day creates the file");
+        assert!(
+            !files[0].1.contains("buffered line"),
+            "an info record must wait for the batch: {}",
+            files[0].1
+        );
+
+        logger.flush_pending();
+        let files = read_logs(&dir);
+        assert!(
+            files[0].1.contains("buffered line"),
+            "the flush must write the pending record"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_error_records_flush_at_once() {
+        let (mut logger, dir) = temp_logger("flush-error", Level::Info);
+        logger.flush_each_event = false;
+        logger.log(Level::Error, "PANIC", "immediate line");
+
+        let files = read_logs(&dir);
+        assert!(
+            files[0].1.contains("immediate line"),
+            "an error record must reach the file without waiting for the timer"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_level_filters_events_and_creates_no_file() {
         let (logger, dir) = temp_logger("filtered", Level::Warn);
         logger.log(Level::Info, "DAEMON", "too quiet");
@@ -816,43 +909,6 @@ mod tests {
         let (logger, dir) = temp_logger("disabled", Level::Off);
         logger.log(Level::Error, "PANIC", "never written");
         assert!(!dir.exists());
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_disk_logging_toggle_stops_writes_and_keeps_existing_events() {
-        let (logger, dir) = temp_logger("disk-toggle", Level::Info);
-        logger.log(Level::Info, "DAEMON", "written before disabling");
-
-        logger.set_disk_enabled(false);
-        assert!(!logger.disk_enabled());
-        logger.log(Level::Info, "DAEMON", "dropped while disabled");
-
-        let files = read_logs(&dir);
-        assert_eq!(files.len(), 1, "disabling must not remove the current file");
-        let (name, content) = &files[0];
-        assert!(content.contains("written before disabling"), "{content}");
-        assert!(!content.contains("dropped while disabled"), "{content}");
-
-        logger.set_disk_enabled(true);
-        logger.log(Level::Info, "DAEMON", "written after enabling");
-        let content = fs::read_to_string(dir.join(name)).expect("read the daily file");
-        assert!(content.contains("written after enabling"), "{content}");
-        assert_eq!(content.lines().count(), 2, "{content}");
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_disk_logging_disabled_at_start_creates_no_directory() {
-        let (logger, dir) = temp_logger("disk-off", Level::Info);
-        logger.set_disk_enabled(false);
-        logger.log(Level::Error, "PANIC", "never written");
-        assert!(
-            !dir.exists(),
-            "a run started with disk logging off must not create the logs directory"
-        );
 
         let _ = fs::remove_dir_all(&dir);
     }

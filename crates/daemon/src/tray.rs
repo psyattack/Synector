@@ -28,7 +28,7 @@ mod tests {
 
         let hwnd = HWND(0x1234 as *mut core::ffi::c_void);
         let icon = HICON(0x5678 as *mut core::ffi::c_void);
-        let nid = build_tray_icon_data(hwnd, false, icon);
+        let nid = build_tray_icon_data(hwnd, icon);
         assert_eq!(nid.cbSize, std::mem::size_of::<NOTIFYICONDATAW>() as u32);
         assert_eq!(nid.hWnd, hwnd);
         assert_eq!(nid.uID, 1);
@@ -40,12 +40,6 @@ mod tests {
         assert_eq!(
             String::from_utf16_lossy(&nid.szTip[.."Synector".len()]),
             "Synector"
-        );
-
-        let masked = build_tray_icon_data(hwnd, true, icon);
-        assert_eq!(
-            String::from_utf16_lossy(&masked.szTip[.."Windows Service Host".len()]),
-            "Windows Service Host"
         );
     }
 

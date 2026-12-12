@@ -43,8 +43,7 @@ Reports are especially useful for:
 - the local webhook server (`127.0.0.1:48123`): request handling, payload limits and endpoints;
 - `SYN1:` share codes: checksum verification, bounded decoding, re-identification and bundling of
   presets and overlays;
-- elevation and autostart: `runas`, Task Scheduler registration, the masked daemon copy
-  (`WindowsServiceHost.exe`) and update-file handling;
+- elevation and autostart: `runas`, Task Scheduler registration and update-file handling;
 - overlay processes and their command-line data;
 - unintended disclosure of user secrets in logs, error messages or IPC responses.
 

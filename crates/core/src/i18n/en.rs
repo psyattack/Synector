@@ -144,17 +144,8 @@ pub static STRINGS: Strings = Strings {
     settings_search_empty: "NO SETTINGS MATCH THE SEARCH",
     settings_section_general: "General",
     settings_section_appearance: "Appearance",
-    settings_section_updates: "Updates",
     settings_autorun_title: "Start with Windows",
     settings_autorun_desc: "Launch background service on system login",
-    settings_tray_icon_title: "System Tray Icon",
-    settings_tray_icon_desc: "Custom icon (.ico, .exe) instead of default",
-    settings_hide_tray_icon_title: "Hide Tray Icon",
-    settings_hide_tray_icon_desc: "Run background daemon silently without tray notification icon",
-    settings_mask_daemon_title: "Mask Daemon as System Service",
-    settings_mask_daemon_desc: "Disguise background process as system service with generic Windows icon",
-    settings_logging_title: "Write Logs to Disk",
-    settings_logging_desc: "Stop writing new events to the logs folder; existing log files are kept",
     settings_language_title: "Interface Language",
     settings_language_desc: "Select language for navigation, menus and tooltips",
     settings_theme_title: "Color Theme",
@@ -164,8 +155,6 @@ pub static STRINGS: Strings = Strings {
     settings_updates_auto_install_title: "Automatic Updates",
     settings_updates_auto_install_desc: "Automatically download and install updates silently when available",
     settings_btn_browse: "BROWSE...",
-    settings_btn_reset: "RESET",
-    settings_tray_icon_placeholder: "C:\\Path\\To\\icon.ico or executable with icon",
     settings_theme_dark: "Dark",
     settings_theme_light: "Light",
     settings_theme_follow_title: "Follow Windows Theme",
@@ -1650,9 +1639,7 @@ pub static STRINGS: Strings = Strings {
     // Settings view (U03-004 + SETTINGS-UI needs)
     settings_language_en_desc: "English interface",
     settings_language_ru_desc: "Russian interface",
-    settings_mask_restart_required: "Daemon masking updated. Restart Synector to apply it.",
     toast_settings_save_failed: "Failed to save settings: {}",
-    settings_tray_icon_invalid: "Invalid icon path. Choose an existing .ico, .exe or .dll file.",
 
     // Macro studio (U03-008 / U05-010)
     macro_studio_custom_preset_name: "Custom Macro",
@@ -1707,9 +1694,6 @@ pub static STRINGS: Strings = Strings {
     rules_brief_cond_any_file: "FILE",
     rules_brief_cond_any_res: "RES",
     rules_brief_cond_any_rule: "RULE",
-
-    // I18N-GAP: settings tray-icon filter recorded by CONV-SMALL-A ("Out-of-scope handoff")
-    settings_tray_icon_filter: "Icons & Executables",
 
     // I18N-GAP: GUI state update/offline details recorded by CONV-SMALL-B ("Unmapped")
     toast_update_failed_unexpected: "Update failed: unexpected response",
