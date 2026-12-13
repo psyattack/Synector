@@ -156,7 +156,7 @@ Use Conventional Commits with a short scope, matching the existing history:
 feat(ui): add unit-aware duration inputs
 fix(engine): preserve counters when only the quota limit changes
 docs(readme): document SHA-256 checksums
-chore(release): bump version to 2.9.0
+chore(release): bump version to 0.19.0
 ```
 
 Keep a pull request focused on one concern. Fill in `.github/PULL_REQUEST_TEMPLATE.md`, list the

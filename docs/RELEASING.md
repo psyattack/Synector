@@ -45,10 +45,16 @@ is pushed. Entry shape:
   release before this one. The notes are UTF-8 in and out — PowerShell 7, which the Windows runner
   image already carries, with no byte-order mark — and the step refuses a body that already carries
   mojibake or a BOM instead of publishing broken symbols.
+- Without a previous tag — the first release of a sequence — the header carries no compare link:
+  `## [X.Y.Z] - YYYY-MM-DD`. `bump.py` writes that shape when `git describe` finds no tag.
 
 ## Steps
 
-1. Pick the SemVer bump: breaking change — major, new feature — minor, fixes only — patch.
+1. Pick the SemVer bump: breaking change — major, new feature — minor, fixes only — patch. While the
+   major version is 0 the project is pre-1.0 and makes no compatibility promise — the rule format,
+   configuration files and settings may change in a minor release — so a breaking change is a
+   **minor** bump there. 1.0.0 is a statement that those formats are stable, not a reaction to one
+   release.
 2. Update `Cargo.toml` as described in [Version source](#version-source); `Cargo.lock` follows.
 3. Write the `CHANGELOG.md` section per [Changelog entry](#changelog-entry).
 4. Run `cargo check`, `cargo test` and `cargo clippy -- -D warnings` on the release commit.

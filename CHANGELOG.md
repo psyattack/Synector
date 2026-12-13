@@ -1,6 +1,12 @@
 # Changelog
 
-## [3.8.0](https://github.com/psyattack/Synector/compare/v3.7.0...v3.8.0) - 2026-12-13
+## [0.19.0] - 2026-12-13
+
+### Changed
+- Version Numbering (breaking): Synector is pre-1.0, so releases carry 0.x numbers from now on. A 0.x number says the rule format, the configuration files and the settings may change in a minor release without a migration, as several earlier releases already did; 1.0.0 will mark the point where they are stable. The releases published under the old scheme (1.x through 3.x) were withdrawn from GitHub, and every version in this file was renumbered into the new sequence, so the release that was 3.8.0 is now 0.18.0. This release republishes that build under the new number; nothing in the application changed.
+
+
+## [0.18.0](https://github.com/psyattack/Synector/compare/5762a822f6d21434f703f9620f5a756bae8e4a09...77835b7f0cd7e4812560c78e8b5dd5b78bdf9e88) - 2026-12-13
 
 ### Added
 - Collapsible Rule Sections: the rule editor is split into **RULE DETAILS**, **TRIGGERS**, **PRE-CONDITIONS** and **ACTION PIPELINE**, and clicking a section heading collapses or expands it. Each rule remembers its collapsed sections for the session, and nothing is written into the rule or the configuration.
@@ -28,7 +34,7 @@
 </details>
 
 
-## [3.7.0](https://github.com/psyattack/Synector/compare/v3.6.0...v3.7.0) - 2026-12-12
+## [0.17.0](https://github.com/psyattack/Synector/compare/84f5c5b075ad879c2cf9ff821c6c0b0c8dd210e8...5762a822f6d21434f703f9620f5a756bae8e4a09) - 2026-12-12
 
 ### Added
 - Update Checks in About: the About dialog now owns the update state. The version line offers **Check for updates**, reads **Checking for updates…** while the request runs and names a newer release as a link that opens its release notes, and the result arrives as a toast, including "you are running the latest version". The check is available whether or not automatic checks are enabled, and opening the dialog never starts a request on its own.
@@ -63,7 +69,7 @@
 </details>
 
 
-## [3.6.0](https://github.com/psyattack/Synector/compare/v3.5.0...v3.6.0) - 2026-12-12
+## [0.16.0](https://github.com/psyattack/Synector/compare/ffdc72df2dda02345d669e8a7321e793c72ac324...84f5c5b075ad879c2cf9ff821c6c0b0c8dd210e8) - 2026-12-12
 
 ### Added
 - About Dialog: a new info glyph in the header opens **About** with the version, the credits and links to the published documentation, the project site, the repository, releases and the issue tracker. Links open in your browser, and the dialog keeps working while the daemon is offline. The in-app **Guide** is gone; its editor shortcuts and `SYN_*` notes now live in the FAQ and the scripting documentation.
@@ -97,7 +103,7 @@
 </details>
 
 
-## [3.5.0](https://github.com/psyattack/Synector/compare/v3.4.0...v3.5.0) - 2026-12-10
+## [0.15.0](https://github.com/psyattack/Synector/compare/7793fcb615a5d893abdf0b1075967cd12625e0fe...ffdc72df2dda02345d669e8a7321e793c72ac324) - 2026-12-10
 
 ### Added
 - Multi-Tag Rule Filter: the rules-list tag filter now takes several tags at once and shows only the rules that carry every selected tag. The picker keeps its popup open while tags are toggled, lists them as selectable rows with a hover and a selection tint instead of checkboxes, drops a tag once its last rule disappears, and summarises several picks as a count in both catalogs.
@@ -135,7 +141,7 @@
 </details>
 
 
-## [3.4.0](https://github.com/psyattack/Synector/compare/v3.3.0...v3.4.0) - 2026-12-05
+## [0.14.0](https://github.com/psyattack/Synector/compare/31f1d905ffabe481cdd361f34e81bcb643c95d46...7793fcb615a5d893abdf0b1075967cd12625e0fe) - 2026-12-05
 
 ### Added
 - Multiple Triggers per Rule: a rule now carries any number of trigger entries — hotkey, process, window, schedule, webhook, file, system event or resource threshold — and any of them starts the same pipeline, so one rule can answer a hotkey, a process start and a daily schedule at once. **ADD TRIGGER** adds a card, the entries are alternatives with no AND/OR combining, and cooldown, quota and the enable switch stay rule-wide. A rule without any trigger now runs only when you start it: **TEST RUN**, `--run-rule` or a `rule_control` call.
@@ -146,7 +152,7 @@
 - Toast Stack: confirmations and failures are up to three toasts that stack at the bottom of the window, a repeated message restarts its toast, a click dismisses one, and hovering the stack spreads the cards and holds their countdowns.
 
 ### Changed
-- Rule Format (breaking): the `trigger` key is replaced by a `triggers` list and the `manual` trigger variant is gone — omit `triggers` for a rule that runs only on demand. `custom_icon_path` is removed with no migration, so an icon has to be picked again, and a rule with an empty `actions` list is now rejected. Rules, files and share codes written by 3.3.0 and earlier are refused per rule, with the rule id and the offending keys named in the log, and share payloads are at version 2. Export your rules before upgrading and rewrite them with `"triggers": [...]`, an inline icon and at least one action.
+- Rule Format (breaking): the `trigger` key is replaced by a `triggers` list and the `manual` trigger variant is gone — omit `triggers` for a rule that runs only on demand. `custom_icon_path` is removed with no migration, so an icon has to be picked again, and a rule with an empty `actions` list is now rejected. Rules, files and share codes written by 0.13.0 and earlier are refused per rule, with the rule id and the offending keys named in the log, and share payloads are at version 2. Export your rules before upgrading and rewrite them with `"triggers": [...]`, an inline icon and at least one action.
 - Rules List and Editor: the per-rule share button is gone in favour of the **SHARE** dialog, Delete is red and asks for confirmation, and Reset stays in the editor footer instead of swapping places with Clone.
 
 ### Fixed
@@ -173,7 +179,7 @@
 </details>
 
 
-## [3.3.0](https://github.com/psyattack/Synector/compare/v3.2.0...v3.3.0) - 2026-11-26
+## [0.13.0](https://github.com/psyattack/Synector/compare/eabbf281b65e44311e210b5a88d95ca37a0d529c...31f1d905ffabe481cdd361f34e81bcb643c95d46) - 2026-11-26
 
 ### Added
 - Process and Overlay Lifetimes: a Start Process or Overlay step now picks how long the tool it starts lives. Leave running (the default) keeps it after the rule finishes, Stop with the run closes it whenever that run ends, fails or is stopped, and Stop with the triggering process keeps it until the app that triggered the rule exits (offered on On Process Start rules; a rule call or test run without a process stops with the run instead). The Lifetime selector replaces the old Auto-close checkbox, and a step bound to the triggering app is marked (BOUND) right on its chip in the rules list.
@@ -206,7 +212,7 @@
 </details>
 
 
-## [3.2.0](https://github.com/psyattack/Synector/compare/v3.1.1...v3.2.0) - 2026-11-25
+## [0.12.0](https://github.com/psyattack/Synector/compare/0d7a0a2df2305530dbb47223eac03163f60a605e...eabbf281b65e44311e210b5a88d95ca37a0d529c) - 2026-11-25
 
 ### Added
 - Process Trigger Events: a process trigger now switches between On Process Start and On Process Exit, so one rule can run its action chain when a program closes as well as when it opens. Pre-conditions, cooldown, quota and analytics apply to both events, and the rule list marks each rule with PROC START or PROC EXIT. With Single Instance, start fires for the first instance and exit for the last one.
@@ -240,7 +246,7 @@
 </details>
 
 
-## [3.1.1](https://github.com/psyattack/Synector/compare/v3.1.0...v3.1.1) - 2026-11-25
+## [0.11.1](https://github.com/psyattack/Synector/compare/be48722b218ab801e6907ba607f06349271c9387...0d7a0a2df2305530dbb47223eac03163f60a605e) - 2026-11-25
 
 ### Changed
 - Rule Icon Reset: a rule's custom icon is now cleared by hovering the icon tile and clicking the reset glyph shown over it, instead of a separate reset button next to the rule name.
@@ -256,7 +262,7 @@
 </details>
 
 
-## [3.1.0](https://github.com/psyattack/Synector/compare/v3.0.1...v3.1.0) - 2026-11-25
+## [0.11.0](https://github.com/psyattack/Synector/compare/da30c6bc58d52e42407370760fdc041fbd3ac80d...be48722b218ab801e6907ba607f06349271c9387) - 2026-11-25
 
 ### Added
 - Interface Skins and Accent Colour: Settings > Appearance offers a Classic or Modern skin that changes control sizes, density and spacing independently of the dark or light palette, plus a custom accent colour for selection, focus rings and active controls.
@@ -308,7 +314,7 @@
 </details>
 
 
-## [3.0.1](https://github.com/psyattack/Synector/compare/v3.0.0...v3.0.1) - 2026-11-22
+## [0.10.1](https://github.com/psyattack/Synector/compare/1b39e4f71ce1c4b8586b957b655d9f714d74545b...da30c6bc58d52e42407370760fdc041fbd3ac80d) - 2026-11-22
 
 ### Changed
 - Scripting API: Lua scripts reach every helper through `syn` (`syn.get`, `syn.set`, `syn.log`, `syn.run_cmd`, `syn.overlay_*`) instead of `ph`, and PowerShell scripts read the run context from `SYN_*` environment variables instead of `PH_*`. The old names are removed rather than aliased, so a script that still uses `ph` needs updating; the script editor and the in-app guide already show the new names.
@@ -321,7 +327,7 @@
 </details>
 
 
-## [3.0.0](https://github.com/psyattack/Synector/compare/v2.9.2...v3.0.0) - 2026-11-22
+## [0.10.0](https://github.com/psyattack/Synector/compare/10a6e6509033dfd4513d33f1ffe5039711b74413...1b39e4f71ce1c4b8586b957b655d9f714d74545b) - 2026-11-22
 
 ### Added
 - Linked Rules: one rule can call another rule and stop a running one. A call starts the target's pipeline immediately or waits for it to finish, respects the target's enabled state, conditions, cooldown and quota, refuses direct self-calls and cycles, and tells the called pipeline which rule called it.
@@ -365,12 +371,12 @@
 ### Fixed
 - **gui:** keep a nested modal's scrim above the card below (by @psyattack in 6e21e3a)
 - **cli:** keep the executable path out of the argument parser (by @psyattack in fdfde6d)
-- **audit:** resolve all findings from the 2.9.2 code audit (by @psyattack in 9ae2249)
+- **audit:** resolve all findings from the 0.9.2 code audit (by @psyattack in 9ae2249)
 
 </details>
 
 
-## [2.9.2](https://github.com/psyattack/Synector/compare/v2.9.1...v2.9.2) - 2026-11-20
+## [0.9.2](https://github.com/psyattack/Synector/compare/eb9e1233e762251430716364be528c175292ef51...10a6e6509033dfd4513d33f1ffe5039711b74413) - 2026-11-20
 
 ### Changed
 - Updated Libraries: The interface framework and supporting libraries were upgraded to their latest versions, bringing upstream bug fixes and stability improvements.
@@ -389,7 +395,7 @@
 </details>
 
 
-## [2.9.1](https://github.com/psyattack/Synector/compare/v2.9.0...v2.9.1) - 2026-11-20
+## [0.9.1](https://github.com/psyattack/Synector/compare/d8ec0ba7f16bfad03424529d0af2260ce7841938...eb9e1233e762251430716364be528c175292ef51) - 2026-11-20
 
 ### Added
 - System Event Triggers: Rules can now react to sleep, resume, monitor on/off and plug-and-play device connect/disconnect events.
@@ -410,7 +416,7 @@
 </details>
 
 
-## [2.9.0](https://github.com/psyattack/Synector/compare/v2.8.0...v2.9.0) - 2026-11-19
+## [0.9.0](https://github.com/psyattack/Synector/compare/72add3c39523ef24a48ddd78f622fa2959e8728f...d8ec0ba7f16bfad03424529d0af2260ce7841938) - 2026-11-19
 
 ### Added
 - Windows Installer: Synector now ships as `Synector-Setup-<version>-Windows-x64.exe` next to the portable zip. Installed copies update by running the new setup silently, downloads are verified against GitHub release SHA-256 digests, and a new `install.cmd` / `install.ps1` bootstrap offers install, portable, update, and uninstall options from a single menu.
@@ -422,7 +428,7 @@
 - Accessibility: Editor controls are now associated with labels and exposed through the accessibility layer, making the interface usable with screen readers and UI automation tools.
 
 ### Changed
-- Configuration Storage: Settings, rules, presets, and runtime counters now live in separate versioned files written atomically, and an unreadable file is quarantined instead of being silently replaced. Configuration from 2.8.0 and older is not migrated, so upgrade using exported rules or share codes.
+- Configuration Storage: Settings, rules, presets, and runtime counters now live in separate versioned files written atomically, and an unreadable file is quarantined instead of being silently replaced. Configuration from 0.8.0 and older is not migrated, so upgrade using exported rules or share codes.
 - Share Code Compatibility: Codes created by older versions (`PH1:`) are no longer accepted; re-export them from the updated app.
 - Lower Disk Load: Configuration reads are cached and runtime counters are flushed in batches, so long automation sessions no longer write to disk on every execution.
 - Smoother Window Handling: Main-window geometry is saved after dragging stops instead of on every frame, and overlay positions are persisted without blocking the UI.
@@ -452,7 +458,7 @@
 </details>
 
 
-## [2.8.0](https://github.com/psyattack/Synector/compare/v2.7.0...v2.8.0) - 2026-11-15
+## [0.8.0](https://github.com/psyattack/Synector/compare/199d0296a1dfc4e3d0ec2656d4baa1ab6c209dc1...72add3c39523ef24a48ddd78f622fa2959e8728f) - 2026-11-15
 
 ### Added
 - Template Presets for Overlays and Macros: Save and reuse HUD overlays and macro sequences across rules using the new Preset library. Easily browse, load, delete, or detach presets into independent copies directly within Overlay Studio, Macro Studio, or the Rule Inspector.
@@ -489,7 +495,7 @@
 </details>
 
 
-## [2.7.0](https://github.com/psyattack/Synector/compare/v2.6.0...v2.7.0) - 2026-11-03
+## [0.7.0](https://github.com/psyattack/Synector/compare/47e10614ac8de8dac5280884fcb6f87d96871768...199d0296a1dfc4e3d0ec2656d4baa1ab6c209dc1) - 2026-11-03
 
 ### Added
 - Rule Tagging and Filtering: Organize automation rules with custom colored tags and icons. Tag filter dropdowns allow quickly viewing rules by category, with tag management integrated directly into the Inspector.
@@ -529,7 +535,7 @@
 </details>
 
 
-## [2.6.0](https://github.com/psyattack/ProcessHandler/compare/v2.5.0...v2.6.0) - 2026-10-30
+## [0.6.0](https://github.com/psyattack/Synector/compare/d2f598a0cd4d363ba25d42873c926a94e93e2123...47e10614ac8de8dac5280884fcb6f87d96871768) - 2026-10-30
 
 ### Added
 - Standalone GPU Overlay Window: Overlays now run in an isolated, high-performance borderless window with hardware acceleration, seamless non-client hit testing, and smooth 60 FPS animations.
@@ -558,7 +564,7 @@
 </details>
 
 
-## [2.5.0](https://github.com/psyattack/ProcessHandler/compare/v2.4.0...v2.5.0) - 2026-10-28
+## [0.5.0](https://github.com/psyattack/Synector/compare/21486c774f8d98372f826eb2522b5315e1a2b629...d2f598a0cd4d363ba25d42873c926a94e93e2123) - 2026-10-28
 
 ### Added
 - HUD Overlay Studio: Added an on-screen overlay visual designer featuring a 1:1 canvas, snap-to-grid alignment, pan and zoom navigation, element rotation, and live screen calibration.
@@ -588,7 +594,7 @@
 </details>
 
 
-## [2.4.0](https://github.com/psyattack/ProcessHandler/compare/v2.3.0...v2.4.0) - 2026-10-25
+## [0.4.0](https://github.com/psyattack/Synector/compare/0e403004e6ae3de6fc90353251fd561d456f6515...21486c774f8d98372f826eb2522b5315e1a2b629) - 2026-10-25
 
 ### Added
 - Discord Rich Presence: Added actions to broadcast custom game and application status directly to Discord via local IPC, including activity details, custom image assets, elapsed session timers, interactive buttons, and automatic status clearing when a target process exits.
@@ -610,7 +616,7 @@
 </details>
 
 
-## [2.3.0](https://github.com/psyattack/ProcessHandler/compare/v2.2.0...v2.3.0) - 2026-10-24
+## [0.3.0](https://github.com/psyattack/Synector/compare/7cf03cf33f0162bb0354f513697a2344d840308b...0e403004e6ae3de6fc90353251fd561d456f6515) - 2026-10-24
 
 ### Added
 - Extended Rule Pre-conditions: Added system event checks (user idle duration, session lock/unlock, AC/battery power) and resource thresholds (monitoring sustained process CPU % and RAM MB) to rule prerequisites and conditional branches.
@@ -636,7 +642,7 @@
 </details>
 
 
-## [2.2.0](https://github.com/psyattack/ProcessHandler/compare/v2.1.0...v2.2.0) - 2026-10-23
+## [0.2.0](https://github.com/psyattack/Synector/compare/935867c5fdae238598bdca1d1ff49a1b324a8b8a...7cf03cf33f0162bb0354f513697a2344d840308b) - 2026-10-23
 
 ### Added
 - Rule Pre-conditions: Rules can now be gated by prerequisites before running. Supported checks include running process status, active foreground window focus, time and day-of-week schedule windows, power source (AC power vs battery), and file or directory existence.
@@ -660,7 +666,7 @@
 </details>
 
 
-## [2.1.0](https://github.com/psyattack/ProcessHandler/compare/v2.0.0...v2.1.0) - 2026-10-23
+## [0.1.0](https://github.com/psyattack/Synector/compare/73bab655354024b0fdbbeb3db3a31e28de1fe608...935867c5fdae238598bdca1d1ff49a1b324a8b8a) - 2026-10-23
 
 ### Added
 - In-game 3D camera turn and relative mouse movement support in macro recorder and playback.
